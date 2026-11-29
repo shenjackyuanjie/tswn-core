@@ -163,10 +163,10 @@ function playersFromBattleReplayStates(states) {
         }));
 }
 
-/** 单场固定正整数采样量，限制在 WASM u32 可表示的范围内。 */
+/** 单场固定正整数采样量，与 Core 的 10000 场上限一致。 */
 export function normalizeStateRateRounds(value) {
     const rounds = Number(value);
-    return Number.isSafeInteger(rounds) && rounds > 0 ? Math.min(rounds, 0xffffffff) : 10000;
+    return Number.isSafeInteger(rounds) && rounds > 0 ? Math.min(rounds, 10000) : 10000;
 }
 
 /** 创建一个增量驱动的 WASM 会话。启动时不拉取任何帧。
