@@ -113,7 +113,21 @@ export function createRateChart(host, onSeek) {
       ctx.setTransform(scale,0,0,scale,0,0);
       ctx.drawImage(image,0,0,width,height);
       const blob = await new Promise(resolve=>canvas.toBlob(resolve,'image/png')); if(!blob) throw new Error('PNG 生成失败');
-      const downloadUrl = URL.createObjectURL(blob), link = document.createElement('a');
+      const downloadUrl = URL.createObjectURL(blob);
+      if (matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
+        const dialog = document.querySelector('#rateExport');
+        const image = dialog.querySelector('img'), link = dialog.querySelector('a');
+        image.src = link.href = downloadUrl;
+        dialog.addEventListener('close', () => {
+          image.removeAttribute('src');
+          link.removeAttribute('href');
+          URL.revokeObjectURL(downloadUrl);
+        }, {once: true});
+        dialog.querySelector('button').onclick = () => dialog.close();
+        dialog.showModal();
+        return;
+      }
+      const link = document.createElement('a');
       link.href = downloadUrl; link.download = 'namerena-winrate-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';
       document.body.append(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(downloadUrl),60000);
     } finally { URL.revokeObjectURL(url); }
