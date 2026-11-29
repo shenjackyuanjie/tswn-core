@@ -35,6 +35,9 @@
 
 ## Runtime 基准与快照
 
+- [下游固定小队初始化 fixed30 对照](reports/runtime-0.7.2-kodu-teams-fixed30-benchmark.md)：RC4 字节混入与四局交错初始化的三轮同机 A/B。
+- [下游 RC4 字节混入 fixed30 对照](reports/runtime-0.7.2-kodu-rc4-fixed30-benchmark.md)：基线与优化各 3 轮，差异处于本次测量波动范围。
+
 - [0.7.0 fixed30 快照 · 9888bebc](reports/runtime-0.7.0-9888bebc-fixed30-benchmark.md)：20 轮完整 fixed30（单线程 / 自动线程各 10 轮）、噪声与突发负载记录。
 - [0.5.0 发版基准 · 749fcd1](reports/runtime-0.5.0-749fcd1-release-benchmark.md)。
 - [0.4.3 发版基准 · 9d3a3b9](reports/runtime-0.4.3-9d3a3b9-release-benchmark.md)。
@@ -45,6 +48,9 @@
 - [CQP / CQD Runtime 基线](reports/cqp-runtime-baseline.md)。
 
 ## 固定输入与原始结果
+
+下游 RC4 对照的逐轮和逐 case 数据见 [基线 JSON](fixed30_2026-11-29_kodu_rc4_base_runs.json) 与 [优化 JSON](fixed30_2026-11-29_kodu_rc4_optimized_runs.json)。
+固定小队组合优化见 [基线 JSON](fixed30_2026-11-29_kodu_teams_base_runs.json) 与 [优化 JSON](fixed30_2026-11-29_kodu_teams_optimized_runs.json)。
 
 下列文件保留原命名和路径，供现有脚本及历史复现使用。`reports/` 中的手写报告通过相对链接关联原始数据，不要求与 JSON 同名。
 

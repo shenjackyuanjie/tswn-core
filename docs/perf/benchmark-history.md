@@ -1,5 +1,8 @@
 # 性能追踪与历史比较
 
+下游 `c4517f0` 的 RC4 字节混入优化三轮同机对照见 [fixed30 报告](reports/runtime-0.7.2-kodu-rc4-fixed30-benchmark.md)，该对照未确认稳定收益。
+同一基线叠加固定小队交错初始化的独立三轮对照见 [固定小队报告](reports/runtime-0.7.2-kodu-teams-fixed30-benchmark.md)。
+
 专项记录：[无武器路径成本简报与主线同步（2026-10-29）](reports/performance-branch-2026-10-29.md)。历史优化数字采集于合入新战斗逻辑之前的代码，当前收益需要按最新代码重新测量。
 
 本文用于长期记录 `tswn_core` 在 `tswn-cli bench win-rate` 路径上的性能结果，方便横向比较：

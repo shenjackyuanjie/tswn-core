@@ -1,0 +1,885 @@
+{
+  "meta": {
+    "generated_at": "2026-11-29T15:18:36.697Z",
+    "commit": "c4517f060565a299f6dc25d71cee108c1c144cf6",
+    "version": "0.7.2",
+    "label": "下游 c4517f0 基线",
+    "dir": "D:\\namerena\\tswn-core\\target\\kodu-pr-performance\\target\\fixed30-paired\\base",
+    "rounds": 6,
+    "command": "perf_runtime -i docs/perf/fixed_cases_30 -n 13000 --threads 1|0"
+  },
+  "invariants": {
+    "rounds": 6,
+    "total_games_per_round": [
+      390000
+    ],
+    "wins_per_round": [
+      150850
+    ],
+    "errors_total": 0,
+    "guard_exhausted_total": 0,
+    "non_zero_exit": 0
+  },
+  "rounds": [
+    {
+      "threads": 0,
+      "round": 1,
+      "wall_s": 0.627,
+      "start": "23:11:27",
+      "end": "23:11:27",
+      "load_before": 7,
+      "load_after": 6,
+      "exit": 0,
+      "overall_us_per_game": 1.456019,
+      "core_us_per_game": 0.816693,
+      "stress_us_per_game": 2.800361,
+      "total_games": 390000,
+      "wins": 150850,
+      "errors": 0,
+      "guard": 0
+    },
+    {
+      "threads": 0,
+      "round": 2,
+      "wall_s": 0.65,
+      "start": "23:13:34",
+      "end": "23:13:35",
+      "load_before": 15,
+      "load_after": 20,
+      "exit": 0,
+      "overall_us_per_game": 1.505382,
+      "core_us_per_game": 0.865914,
+      "stress_us_per_game": 2.903044,
+      "total_games": 390000,
+      "wins": 150850,
+      "errors": 0,
+      "guard": 0
+    },
+    {
+      "threads": 0,
+      "round": 3,
+      "wall_s": 0.688,
+      "start": "23:13:52",
+      "end": "23:13:52",
+      "load_before": 15,
+      "load_after": 9,
+      "exit": 0,
+      "overall_us_per_game": 1.583524,
+      "core_us_per_game": 0.827074,
+      "stress_us_per_game": 3.215303,
+      "total_games": 390000,
+      "wins": 150850,
+      "errors": 0,
+      "guard": 0
+    },
+    {
+      "threads": 1,
+      "round": 1,
+      "wall_s": 9.867,
+      "start": "23:11:14",
+      "end": "23:11:23",
+      "load_before": 9,
+      "load_after": 6,
+      "exit": 0,
+      "overall_us_per_game": 24.289416,
+      "core_us_per_game": 11.314891,
+      "stress_us_per_game": 53.106074,
+      "total_games": 390000,
+      "wins": 150850,
+      "errors": 0,
+      "guard": 0
+    },
+    {
+      "threads": 1,
+      "round": 2,
+      "wall_s": 9.806,
+      "start": "23:13:21",
+      "end": "23:13:31",
+      "load_before": 10,
+      "load_after": 14,
+      "exit": 0,
+      "overall_us_per_game": 24.904103,
+      "core_us_per_game": 11.388475,
+      "stress_us_per_game": 54.442866,
+      "total_games": 390000,
+      "wins": 150850,
+      "errors": 0,
+      "guard": 0
+    },
+    {
+      "threads": 1,
+      "round": 3,
+      "wall_s": 10.136,
+      "start": "23:13:39",
+      "end": "23:13:49",
+      "load_before": 7,
+      "load_after": 18,
+      "exit": 0,
+      "overall_us_per_game": 25.066181,
+      "core_us_per_game": 11.685901,
+      "stress_us_per_game": 55.28975,
+      "total_games": 390000,
+      "wins": 150850,
+      "errors": 0,
+      "guard": 0
+    }
+  ],
+  "groups": {
+    "threads_1": {
+      "overall": {
+        "median": 24.904103,
+        "kept_median": 24.904103,
+        "kept_rounds": 3,
+        "rounds": 3,
+        "min": 24.289416,
+        "max": 25.066181,
+        "spread_pct": 3.2,
+        "cv_pct": 1.66,
+        "values": [
+          24.289416,
+          24.904103,
+          25.066181
+        ]
+      },
+      "core_1v1_2v2": {
+        "median": 11.388475,
+        "kept_median": 11.388475,
+        "kept_rounds": 3,
+        "rounds": 3,
+        "min": 11.314891,
+        "max": 11.685901,
+        "spread_pct": 3.28,
+        "cv_pct": 1.71,
+        "values": [
+          11.314891,
+          11.388475,
+          11.685901
+        ]
+      },
+      "one_v_one": {
+        "median": 7.285344,
+        "kept_median": 7.252019,
+        "kept_rounds": 2,
+        "rounds": 3,
+        "min": 7.218694,
+        "max": 7.633638,
+        "spread_pct": 5.75,
+        "cv_pct": 3.02,
+        "values": [
+          7.285344,
+          7.218694,
+          7.633638
+        ]
+      },
+      "two_v_two": {
+        "median": 19.033072,
+        "kept_median": 19.033072,
+        "kept_rounds": 3,
+        "rounds": 3,
+        "min": 18.702395,
+        "max": 19.115049,
+        "spread_pct": 2.21,
+        "cv_pct": 1.15,
+        "values": [
+          18.702395,
+          19.033072,
+          19.115049
+        ]
+      },
+      "stress_multi": {
+        "median": 54.442866,
+        "kept_median": 54.442866,
+        "kept_rounds": 3,
+        "rounds": 3,
+        "min": 53.106074,
+        "max": 55.28975,
+        "spread_pct": 4.11,
+        "cv_pct": 2.03,
+        "values": [
+          53.106074,
+          54.442866,
+          55.28975
+        ]
+      },
+      "ffa_4": {
+        "median": 22.296148,
+        "kept_median": 22.248786,
+        "kept_rounds": 2,
+        "rounds": 3,
+        "min": 22.201425,
+        "max": 23.595215,
+        "spread_pct": 6.28,
+        "cv_pct": 3.43,
+        "values": [
+          22.296148,
+          23.595215,
+          22.201425
+        ]
+      }
+    },
+    "threads_0": {
+      "overall": {
+        "median": 1.505382,
+        "kept_median": 1.505382,
+        "kept_rounds": 3,
+        "rounds": 3,
+        "min": 1.456019,
+        "max": 1.583524,
+        "spread_pct": 8.76,
+        "cv_pct": 4.24,
+        "values": [
+          1.456019,
+          1.505382,
+          1.583524
+        ]
+      },
+      "core_1v1_2v2": {
+        "median": 0.827074,
+        "kept_median": 0.827074,
+        "kept_rounds": 3,
+        "rounds": 3,
+        "min": 0.816693,
+        "max": 0.865914,
+        "spread_pct": 6.03,
+        "cv_pct": 3.1,
+        "values": [
+          0.816693,
+          0.865914,
+          0.827074
+        ]
+      },
+      "one_v_one": {
+        "median": 0.611652,
+        "kept_median": 0.611652,
+        "kept_rounds": 3,
+        "rounds": 3,
+        "min": 0.58824,
+        "max": 0.626128,
+        "spread_pct": 6.44,
+        "cv_pct": 3.14,
+        "values": [
+          0.611652,
+          0.626128,
+          0.58824
+        ]
+      },
+      "two_v_two": {
+        "median": 1.264937,
+        "kept_median": 1.264937,
+        "kept_rounds": 3,
+        "rounds": 3,
+        "min": 1.192601,
+        "max": 1.305523,
+        "spread_pct": 9.47,
+        "cv_pct": 4.56,
+        "values": [
+          1.192601,
+          1.305523,
+          1.264937
+        ]
+      },
+      "stress_multi": {
+        "median": 2.903044,
+        "kept_median": 2.903044,
+        "kept_rounds": 3,
+        "rounds": 3,
+        "min": 2.800361,
+        "max": 3.215303,
+        "spread_pct": 14.82,
+        "cv_pct": 7.27,
+        "values": [
+          2.800361,
+          2.903044,
+          3.215303
+        ]
+      },
+      "ffa_4": {
+        "median": 1.478778,
+        "kept_median": 1.478778,
+        "kept_rounds": 3,
+        "rounds": 3,
+        "min": 1.443314,
+        "max": 1.544608,
+        "spread_pct": 7.02,
+        "cv_pct": 3.45,
+        "values": [
+          1.478778,
+          1.443314,
+          1.544608
+        ]
+      }
+    }
+  },
+  "cases": [
+    {
+      "input": "01_1v1-6a2ace7473581042.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 6426,
+      "median": 2.737469,
+      "kept_median": 2.737469,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 2.724777,
+      "max": 2.763931,
+      "spread_pct": 1.44,
+      "cv_pct": 0.73,
+      "values": [
+        2.763931,
+        2.724777,
+        2.737469
+      ]
+    },
+    {
+      "input": "02_1v1-e7c53243721e6551.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 6302,
+      "median": 3.007746,
+      "kept_median": 3.007327,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 3.006908,
+      "max": 3.039054,
+      "spread_pct": 1.07,
+      "cv_pct": 0.61,
+      "values": [
+        3.006908,
+        3.007746,
+        3.039054
+      ]
+    },
+    {
+      "input": "03_1v1-54ab99b39babdf0f.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 8127,
+      "median": 5.524023,
+      "kept_median": 5.524023,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 5.481585,
+      "max": 5.5744,
+      "spread_pct": 1.69,
+      "cv_pct": 0.84,
+      "values": [
+        5.524023,
+        5.481585,
+        5.5744
+      ]
+    },
+    {
+      "input": "04_ffa_4-65b64b29a44b050a.txt",
+      "mode": "ffa_4",
+      "total_games": 13000,
+      "wins": 2751,
+      "median": 9.574831,
+      "kept_median": 9.574631,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 9.574431,
+      "max": 9.761577,
+      "spread_pct": 1.95,
+      "cv_pct": 1.12,
+      "values": [
+        9.574831,
+        9.574431,
+        9.761577
+      ]
+    },
+    {
+      "input": "05_2v2-413b8db64b73aeb3.txt",
+      "mode": "2v2",
+      "total_games": 13000,
+      "wins": 6764,
+      "median": 10.416746,
+      "kept_median": 10.416746,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 10.307223,
+      "max": 10.636592,
+      "spread_pct": 3.2,
+      "cv_pct": 1.6,
+      "values": [
+        10.416746,
+        10.307223,
+        10.636592
+      ]
+    },
+    {
+      "input": "06_1v1-496bdc41e43ca13d.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 5759,
+      "median": 9.512362,
+      "kept_median": 9.512362,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 9.324846,
+      "max": 9.597223,
+      "spread_pct": 2.92,
+      "cv_pct": 1.47,
+      "values": [
+        9.512362,
+        9.324846,
+        9.597223
+      ]
+    },
+    {
+      "input": "07_ffa_4-fe06fba31f6f20b2.txt",
+      "mode": "ffa_4",
+      "total_games": 13000,
+      "wins": 1733,
+      "median": 14.976838,
+      "kept_median": 14.9786,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 14.757638,
+      "max": 14.980362,
+      "spread_pct": 1.51,
+      "cv_pct": 0.86,
+      "values": [
+        14.980362,
+        14.976838,
+        14.757638
+      ]
+    },
+    {
+      "input": "08_ffa_4-d649d69f2c13f317.txt",
+      "mode": "ffa_4",
+      "total_games": 13000,
+      "wins": 6940,
+      "median": 21.462269,
+      "kept_median": 21.462269,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 21.394715,
+      "max": 21.5153,
+      "spread_pct": 0.56,
+      "cv_pct": 0.28,
+      "values": [
+        21.5153,
+        21.394715,
+        21.462269
+      ]
+    },
+    {
+      "input": "09_2v2-7a387c5039aaacd7.txt",
+      "mode": "2v2",
+      "total_games": 13000,
+      "wins": 7665,
+      "median": 17.995923,
+      "kept_median": 18.00705,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 17.856077,
+      "max": 18.018177,
+      "spread_pct": 0.91,
+      "cv_pct": 0.49,
+      "values": [
+        18.018177,
+        17.995923,
+        17.856077
+      ]
+    },
+    {
+      "input": "10_ffa_6-26e1ca494ce74ca8.txt",
+      "mode": "ffa_6",
+      "total_games": 13000,
+      "wins": 1935,
+      "median": 17.8491,
+      "kept_median": 17.8491,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 17.684031,
+      "max": 17.941938,
+      "spread_pct": 1.46,
+      "cv_pct": 0.73,
+      "values": [
+        17.684031,
+        17.8491,
+        17.941938
+      ]
+    },
+    {
+      "input": "11_2v2-7fe66144e8c9c30e.txt",
+      "mode": "2v2",
+      "total_games": 13000,
+      "wins": 6117,
+      "median": 19.627992,
+      "kept_median": 19.627992,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 19.564592,
+      "max": 19.684054,
+      "spread_pct": 0.61,
+      "cv_pct": 0.3,
+      "values": [
+        19.564592,
+        19.684054,
+        19.627992
+      ]
+    },
+    {
+      "input": "12_ffa_8-f9ed6e2bccd03417.txt",
+      "mode": "ffa_8",
+      "total_games": 13000,
+      "wins": 2377,
+      "median": 31.432731,
+      "kept_median": 31.432731,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 31.365262,
+      "max": 31.603954,
+      "spread_pct": 0.76,
+      "cv_pct": 0.39,
+      "values": [
+        31.365262,
+        31.603954,
+        31.432731
+      ]
+    },
+    {
+      "input": "13_3v3v3-9798f76820f40b15.txt",
+      "mode": "3v3v3",
+      "total_games": 13000,
+      "wins": 4455,
+      "median": 30.063869,
+      "kept_median": 30.084069,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 29.677246,
+      "max": 30.104269,
+      "spread_pct": 1.44,
+      "cv_pct": 0.79,
+      "values": [
+        29.677246,
+        30.063869,
+        30.104269
+      ]
+    },
+    {
+      "input": "14_ffa_4-6088edc9d20c52cb.txt",
+      "mode": "ffa_4",
+      "total_games": 13000,
+      "wins": 1258,
+      "median": 24.971123,
+      "kept_median": 24.971123,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 24.731338,
+      "max": 25.159915,
+      "spread_pct": 1.73,
+      "cv_pct": 0.86,
+      "values": [
+        25.159915,
+        24.971123,
+        24.731338
+      ]
+    },
+    {
+      "input": "15_ffa_8-9ebee8b9ec8167a2.txt",
+      "mode": "ffa_8",
+      "total_games": 13000,
+      "wins": 1061,
+      "median": 52.747715,
+      "kept_median": 52.747715,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 52.196438,
+      "max": 53.162277,
+      "spread_pct": 1.85,
+      "cv_pct": 0.92,
+      "values": [
+        52.747715,
+        52.196438,
+        53.162277
+      ]
+    },
+    {
+      "input": "16_ffa_4-192153f9f0a94ca5.txt",
+      "mode": "ffa_4",
+      "total_games": 13000,
+      "wins": 2748,
+      "median": 40.2943,
+      "kept_median": 40.272315,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 40.250331,
+      "max": 47.058969,
+      "spread_pct": 16.92,
+      "cv_pct": 9.21,
+      "values": [
+        40.250331,
+        47.058969,
+        40.2943
+      ]
+    },
+    {
+      "input": "17_ffa_8-2579e5a067210672.txt",
+      "mode": "ffa_8",
+      "total_games": 13000,
+      "wins": 1327,
+      "median": 69.603931,
+      "kept_median": 69.603931,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 66.255869,
+      "max": 75.180246,
+      "spread_pct": 13.47,
+      "cv_pct": 6.41,
+      "values": [
+        66.255869,
+        69.603931,
+        75.180246
+      ]
+    },
+    {
+      "input": "18_3v3v3-54668369326a8790.txt",
+      "mode": "3v3v3",
+      "total_games": 13000,
+      "wins": 5744,
+      "median": 63.553769,
+      "kept_median": 63.553769,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 62.983938,
+      "max": 66.0455,
+      "spread_pct": 4.86,
+      "cv_pct": 2.54,
+      "values": [
+        66.0455,
+        62.983938,
+        63.553769
+      ]
+    },
+    {
+      "input": "19_3v3v3-3dffbc5675879b9a.txt",
+      "mode": "3v3v3",
+      "total_games": 13000,
+      "wins": 2828,
+      "median": 83.190577,
+      "kept_median": 83.375135,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 76.588508,
+      "max": 83.559692,
+      "spread_pct": 9.1,
+      "cv_pct": 4.84,
+      "values": [
+        76.588508,
+        83.190577,
+        83.559692
+      ]
+    },
+    {
+      "input": "20_3v3v3-60d217cac8e880d6.txt",
+      "mode": "3v3v3",
+      "total_games": 13000,
+      "wins": 3388,
+      "median": 87.383077,
+      "kept_median": 87.383077,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 84.484462,
+      "max": 88.051123,
+      "spread_pct": 4.22,
+      "cv_pct": 2.19,
+      "values": [
+        84.484462,
+        88.051123,
+        87.383077
+      ]
+    },
+    {
+      "input": "21_1v1-2cf20e674201187f.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 5790,
+      "median": 6.655738,
+      "kept_median": 6.581019,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 6.5063,
+      "max": 7.527223,
+      "spread_pct": 15.69,
+      "cv_pct": 8,
+      "values": [
+        7.527223,
+        6.655738,
+        6.5063
+      ]
+    },
+    {
+      "input": "22_1v1-e6497125749fa0a3.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 6297,
+      "median": 6.174215,
+      "kept_median": 6.174215,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 5.630423,
+      "max": 6.503492,
+      "spread_pct": 15.51,
+      "cv_pct": 7.22,
+      "values": [
+        6.503492,
+        5.630423,
+        6.174215
+      ]
+    },
+    {
+      "input": "23_1v1-d985a03666ef702e.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 5759,
+      "median": 13.329885,
+      "kept_median": 13.329885,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 12.696908,
+      "max": 13.548515,
+      "spread_pct": 6.71,
+      "cv_pct": 3.35,
+      "values": [
+        13.329885,
+        12.696908,
+        13.548515
+      ]
+    },
+    {
+      "input": "24_1v1-fb453d38e6c4cf02.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 8127,
+      "median": 6.988515,
+      "kept_median": 6.95705,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 6.925585,
+      "max": 8.224392,
+      "spread_pct": 18.75,
+      "cv_pct": 9.92,
+      "values": [
+        6.925585,
+        6.988515,
+        8.224392
+      ]
+    },
+    {
+      "input": "25_1v1-d9ead8dd53251df2.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 7513,
+      "median": 13.271938,
+      "kept_median": 13.271938,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 12.749131,
+      "max": 15.554662,
+      "spread_pct": 22.01,
+      "cv_pct": 10.77,
+      "values": [
+        12.749131,
+        13.271938,
+        15.554662
+      ]
+    },
+    {
+      "input": "26_1v1-7822d33f277cc830.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 4060,
+      "median": 7.827215,
+      "kept_median": 7.724869,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 7.622523,
+      "max": 8.915731,
+      "spread_pct": 16.97,
+      "cv_pct": 8.56,
+      "values": [
+        7.622523,
+        8.915731,
+        7.827215
+      ]
+    },
+    {
+      "input": "27_1v1-e4d73d1d7ae3ebe9.txt",
+      "mode": "1v1",
+      "total_games": 13000,
+      "wins": 5875,
+      "median": 4.707431,
+      "kept_median": 4.690577,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 4.673723,
+      "max": 5.186577,
+      "spread_pct": 10.97,
+      "cv_pct": 5.91,
+      "values": [
+        4.673723,
+        4.707431,
+        5.186577
+      ]
+    },
+    {
+      "input": "28_2v2-f5743e32254e64e5.txt",
+      "mode": "2v2",
+      "total_games": 13000,
+      "wins": 7665,
+      "median": 26.127992,
+      "kept_median": 26.259246,
+      "kept_rounds": 2,
+      "rounds": 3,
+      "min": 22.829315,
+      "max": 26.3905,
+      "spread_pct": 15.6,
+      "cv_pct": 7.9,
+      "values": [
+        22.829315,
+        26.3905,
+        26.127992
+      ]
+    },
+    {
+      "input": "29_2v2-b1e08a4b5faf6712.txt",
+      "mode": "2v2",
+      "total_games": 13000,
+      "wins": 6813,
+      "median": 19.896777,
+      "kept_median": 19.896777,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 19.535208,
+      "max": 20.035454,
+      "spread_pct": 2.56,
+      "cv_pct": 1.3,
+      "values": [
+        19.535208,
+        19.896777,
+        20.035454
+      ]
+    },
+    {
+      "input": "30_2v2-a2fa863c153307e2.txt",
+      "mode": "2v2",
+      "total_games": 13000,
+      "wins": 7246,
+      "median": 20.406185,
+      "kept_median": 20.406185,
+      "kept_rounds": 3,
+      "rounds": 3,
+      "min": 19.923954,
+      "max": 21.850331,
+      "spread_pct": 9.67,
+      "cv_pct": 4.84,
+      "values": [
+        21.850331,
+        19.923954,
+        20.406185
+      ]
+    }
+  ]
+}
