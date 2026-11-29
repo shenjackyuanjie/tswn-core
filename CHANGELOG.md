@@ -5,7 +5,7 @@
 ## 未发布 · 2026-11-29 Boss 挑战与回放
 
 - Core 接入八云紫、天童爱丽丝、FOX 与 RABBIT 小队、RC 和涵虚。战报用 `dialogue` 标识 Boss 台词并独立分行，WASM 和 Python 沿用相同的片段语义。见 [核心更新日志](crates/tswn_core/CHANGELOG.md#boss-与战斗回放)。
-- WASM 回放页可从「对局设置」选 Boss。双队胜率在每个回合采满后落点，横轴自动缩放并随播放、后退和快退同步。手机支持从播放栏打开设置和长按保存胜率图。见 [WASM 回放说明](crates/tswn_wasm/examples/README.md#双队实时胜率)。
+- WASM 回放页可从「对局设置」选 Boss。胜率面板沿用 KODU16 的队员头像和双队胜率色块，滑块可查看历史回合。全程曲线在每回合采满后落点，随后退和快退同步。手机支持从播放栏打开设置和长按保存胜率图。见 [WASM 回放说明](crates/tswn_wasm/examples/README.md#双队实时胜率)。
 
 ## 未发布 · 2026-11-28 固定阵容胜率热路径优化
 
