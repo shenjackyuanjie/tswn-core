@@ -1,6 +1,24 @@
 use super::*;
 use crate::runtime::EntityIdx;
 
+#[test]
+fn boss_dialogue_is_a_separate_structured_row() {
+    let mut session = BattleSession::new("rin@!\n\nyuri@!\nseed:dialogue", BattleOptions::default()).unwrap();
+    let mut found = false;
+    while let Some(frame) = session.next_frame().unwrap() {
+        for event in frame.updates.iter().filter(|event| event.message_template.starts_with("[0]: ")) {
+            assert_eq!((event.tone, event.score, event.target_id), ("dialogue", 1, None));
+            found = true;
+        }
+        for row in frame.rows {
+            if row.clips.iter().any(|clip| clip.tone == "dialogue") {
+                assert_eq!(row.clips.len(), 1);
+            }
+        }
+    }
+    assert!(found);
+}
+
 fn session(max_rounds: usize) -> BattleSession {
     BattleSession::new(
         "left@red\n\nright@blue\n",

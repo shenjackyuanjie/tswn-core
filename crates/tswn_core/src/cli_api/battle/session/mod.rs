@@ -1006,6 +1006,9 @@ fn update_from_runtime(update: &RunUpdate, names: &HashMap<PlrId, String>, displ
 
 /// 按更新类型与消息内容把更新分类为回放 tone。
 fn classify_tone(update: &crate::RunUpdate) -> ReplayTone {
+    if update.dialogue {
+        return ReplayTone::Dialogue;
+    }
     if matches!(update.update_type, UpdateType::Win) {
         return ReplayTone::Knockout;
     }

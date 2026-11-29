@@ -39,7 +39,7 @@ impl CombatRuntime {
                 8 => "[0]: 等等  它沉没或浮起  怎不到达  梦的沙堤",
                 _ => "[0]: ......",
             };
-            self.rosmontic_message(actor, text, updates);
+            self.boss_structured_dialogue(actor, None, text, updates);
             if turn == 8 {
                 self.entities.get_mut(actor).unwrap().runtime.hp = 0;
                 self.drain_summon_explode_self_death_into(actor, updates);
@@ -77,7 +77,7 @@ impl CombatRuntime {
             let low = runtime.hp <= 199;
             let atp = (0..3).map(|_| runtime.get_at(true, &mut self.rng)).fold(0.0, f64::max);
             if low {
-                self.rosmontic_message(actor, "[0]:[我将在此成为英雄！]", updates);
+                self.boss_structured_dialogue(actor, None, "[0]:[我将在此成为英雄！]", updates);
             }
             self.rosmontic_message(
                 actor,
