@@ -18,6 +18,9 @@ enum PlainBossDefend {
 impl CombatRuntime {
     /// 驱散命中：清除目标正面状态并按档位扣除 MP。
     pub fn apply_disperse_hit_into(&mut self, caster: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
+        if self.rv_immune(target) {
+            return;
+        }
         // 净化也能解除科研 Boss 的铁壁、蓄势、剪枝与嘲讽交换。
         self.dispel_squall_effects(target, updates);
         self.dispel_rosmontic_into(target, updates);
@@ -139,6 +142,12 @@ impl CombatRuntime {
         on_damage: PlainAttackOnDamage,
     ) {
         if self.has_boss_entities {
+            // 法术与专属攻击共用的前防御入口，禁止目盲攻击触发反击或命中回调。
+            if self.miss_squad_blinded_attack(defend_value.caster(), target, updates) {
+                defend_value.set_atp(0.0);
+                return;
+            }
+            self.remaining_pre_defend(target, defend_value, updates);
             self.pcb_letty_shield(target, updates);
             // 来源：KODU16。大妖精支付自己的反射消耗，成功后本次入射威力归零。
             if self.is_rosmontic_boss(target, "daiyousei")
@@ -469,6 +478,9 @@ impl CombatRuntime {
             // 被子衍生物在睡5觉/钻被/猴儿冰冻期间固定 0 伤，不再借用超大护盾。
             if self.quilt_minion_sleeping(target) {
                 defend_value.set_damage(0);
+                return;
+            }
+            if self.has_boss_entities && self.remaining_defend(target, defend_value, updates) {
                 return;
             }
             if self.pcb_defend(target, defend_value, updates) {
@@ -829,7 +841,11 @@ impl CombatRuntime {
                 return;
             }
             // 来源：KODU16。无名的决意在首次致死时恢复 199 HP，并中止死亡链。
-            if self.revive_megia_into(target, updates) || self.revive_pcb_into(target, updates) {
+            if self.rv_reraise(target, updates)
+                || self.remaining_revive(target, updates)
+                || self.revive_megia_into(target, updates)
+                || self.revive_pcb_into(target, updates)
+            {
                 return;
             }
         }
@@ -849,6 +865,14 @@ impl CombatRuntime {
 
     /// 执行击杀者的 KILL hook。
     pub fn drain_kill_hooks_into(&mut self, caster: EntityIdx, killed_target: EntityIdx, updates: &mut RunUpdates) {
+        // 美游击杀敌方本体后增加威力并提前行动。
+        if self.is_rosmontic_boss(caster, "ribbit4")
+            && self.plain_effective_team(caster) != self.plain_effective_team(killed_target)
+            && !self.entities.get(killed_target).unwrap().runtime.is_combat_minion()
+        {
+            self.ros_power(caster, 1.0, 0.5);
+            self.ros_advance(caster, 2048);
+        }
         let kill_skill_plan = self.scheduler.skill_hook_plan(&self.entities, &self.registry, caster, ProcMask::KILL);
         self.drain_plain_kill_skill_plan_into(&kill_skill_plan, killed_target, updates);
         let kill_state_plan = self.scheduler.state_hook_plan(&self.entities, caster, ProcMask::KILL);
@@ -890,7 +914,8 @@ impl CombatRuntime {
         fire_state_key: Option<u32>,
         updates: &mut RunUpdates,
     ) -> bool {
-        let amount = self.quilt_damage(target, amount);
+        // 涵虚减伤进入所有实际扣血入口。
+        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
         if amount < 0 {
             self.apply_plain_absorb_heal_into(caster, target, amount.saturating_neg(), updates);
             return false;
@@ -902,8 +927,10 @@ impl CombatRuntime {
         let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let was_alive = target_entity.runtime.alive;
+        let survived_hit = target_entity.runtime.hp > 0;
         self.record_squall_damage(caster, target, actual_damage);
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
+        self.return_void_after_damage(caster, target, actual_damage, updates);
         self.relay_quilt_damage(caster, target, amount, updates);
         // 原版 damage 先调用命中回调（含火球免疫随机数），再由 onDamaged 登记反击。
         if amount > 0
@@ -912,6 +939,10 @@ impl CombatRuntime {
             self.apply_fire_on_damage(target, key);
         }
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
+        // 火球与净化走独立扣血入口，同样只让存活的小在实际受伤后反雷。
+        if actual_damage > 0 && survived_hit && fire_state_key.is_some() {
+            self.rc_thunder_on_attack(target, caster, updates);
+        }
         was_alive
             && self
                 .entities
@@ -928,7 +959,8 @@ impl CombatRuntime {
         updates: &mut RunUpdates,
         replay: fn(usize, usize, i32) -> crate::runtime::update::RunUpdate,
     ) -> bool {
-        let amount = self.quilt_damage(target, amount);
+        // 涵虚减伤进入所有实际扣血入口。
+        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
         let Some(target_entity) = self.entities.get_mut(target) else {
             panic!("unknown runtime damage target entity: {}", target.0);
         };
@@ -941,6 +973,7 @@ impl CombatRuntime {
         let team = target_entity.runtime.team;
         self.record_squall_damage(caster, target, actual_damage);
         updates.add(replay(caster.0 as usize, target.0 as usize, amount));
+        self.return_void_after_damage(caster, target, actual_damage, updates);
         self.relay_quilt_damage(caster, target, amount, updates);
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
         if killed {
@@ -957,7 +990,8 @@ impl CombatRuntime {
         amount: i32,
         updates: &mut RunUpdates,
     ) -> bool {
-        let amount = self.quilt_damage(target, amount);
+        // 涵虚减伤进入所有实际扣血入口。
+        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
         let target_entity = self
             .entities
             .get_mut(target)
@@ -967,6 +1001,7 @@ impl CombatRuntime {
         let was_alive = target_entity.runtime.alive;
         self.record_squall_damage(caster, target, actual_damage);
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
+        self.return_void_after_damage(caster, target, actual_damage, updates);
         self.relay_quilt_damage(caster, target, amount, updates);
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
         was_alive
@@ -984,7 +1019,12 @@ impl CombatRuntime {
         amount: i32,
         updates: &mut RunUpdates,
     ) -> bool {
-        let amount = self.quilt_damage(target, amount);
+        // 回避净化也回避该次伤害。
+        if self.rv_immune(target) {
+            return false;
+        }
+        // 涵虚减伤进入所有实际扣血入口。
+        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
         if amount < 0 {
             self.apply_plain_absorb_heal_into(caster, target, amount.saturating_neg(), updates);
             return false;
@@ -995,13 +1035,19 @@ impl CombatRuntime {
         let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let was_alive = target_entity.runtime.alive;
+        let survived_hit = target_entity.runtime.hp > 0;
         self.record_squall_damage(caster, target, actual_damage);
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
         if amount > 0 {
             self.apply_disperse_hit_into(caster, target, updates);
         }
+        self.return_void_after_damage(caster, target, actual_damage, updates);
         self.relay_quilt_damage(caster, target, amount, updates);
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
+        // 火球与净化走独立扣血入口，同样只让存活的小在实际受伤后反雷。
+        if actual_damage > 0 && survived_hit {
+            self.rc_thunder_on_attack(target, caster, updates);
+        }
         was_alive
             && self
                 .entities
@@ -1139,6 +1185,10 @@ impl CombatRuntime {
 
     /// 魔法攻击的回避判定，取施法者魔法命中与目标魔法闪避。
     pub fn magic_attack_dodged(&mut self, caster: EntityIdx, target: EntityIdx) -> bool {
+        // 控制类法术也无法绕过闪光目盲，目标冻结时同样失效。
+        if caster != target && self.squad_attack_blinded(caster) {
+            return true;
+        }
         let Some(target_entity) = self.entities.get(target) else {
             panic!("unknown runtime magic attack dodge target entity: {}", target.0);
         };
@@ -1200,6 +1250,13 @@ impl CombatRuntime {
 
     /// 目标对指定状态是否免疫：Boss 与加成角色按阈值判定。
     pub fn status_immune(&mut self, target: EntityIdx, status: &'static str) -> bool {
+        // 专属回避确定免疫净化和背刺。
+        if matches!(status, "assassinate" | "disperse") && self.rv_immune(target) {
+            return true;
+        }
+        if self.remaining_child_immune(target, status) {
+            return true;
+        }
         let Some(target_entity) = self.entities.get(target) else {
             panic!("unknown runtime {status} immune target entity: {}", target.0);
         };

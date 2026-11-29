@@ -83,6 +83,49 @@ fn boss_icon(raw_name: &str) -> Option<&'static [u8]> {
     if modifiers.split(['@', '+']).next()? != "!" {
         return None;
     }
+    // 整队入口沿用队长徽章，成员仍显示各自原图。
+    let name = match name {
+        "fox" | "fox_" => "fox1",
+        "ribbit" | "ribbit_" => "ribbit1",
+        _ => super::boss_combat_name(name),
+    };
+    // 30 枚 Rosmontic 徽章沿用 KODU16 的 16×16 RGBA 像素表（2160b078）。
+    const ROSMONTIC_NAMES: [&str; 30] = [
+        "AL1S",
+        "alice",
+        "chen",
+        "cirno",
+        "daiyousei",
+        "flandre",
+        "fox1",
+        "fox2",
+        "fox3",
+        "fox4",
+        "hong",
+        "koakuma",
+        "letty",
+        "marisa",
+        "megia",
+        "patchouli",
+        "phantom",
+        "ran",
+        "reimu",
+        "remilia",
+        "ribbit1",
+        "ribbit2",
+        "ribbit3",
+        "ribbit4",
+        "rin",
+        "rumia",
+        "sakuya",
+        "youmu",
+        "yukari",
+        "yuyuko",
+    ];
+    const ROSMONTIC_RGBA: &[u8; 30 * 1024] = include_bytes!("rosmontic_rgba.bin");
+    if let Ok(index) = ROSMONTIC_NAMES.binary_search(&name) {
+        return Some(&ROSMONTIC_RGBA[index * 1024..(index + 1) * 1024]);
+    }
     let index = BOSS_ICONS.binary_search(&name).ok()?;
     Some(&BOSS_RGBA[index * 1024..(index + 1) * 1024])
 }
@@ -169,11 +212,16 @@ pub fn render_icon_vec(icon: &IconResult) -> Vec<u8> {
 #[cfg(feature = "png_render")]
 pub fn render_icon_png(icon: &IconResult) -> Vec<u8> { encode_rgba_png(&render_icon_vec(icon)) }
 
-/// 把 16x16 RGBA 像素编码为 PNG。
+/// 按实际像素数编码 16×16 普通图标或 32×32 Boss 徽章。
 #[cfg(feature = "png_render")]
 fn encode_rgba_png(flat: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
-    let mut encoder = png::Encoder::new(&mut out, 16, 16);
+    let side = match flat.len() {
+        1024 => 16,
+        4096 => 32,
+        length => panic!("unsupported icon RGBA byte length: {length}"),
+    };
+    let mut encoder = png::Encoder::new(&mut out, side, side);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder
@@ -203,7 +251,7 @@ pub fn render_icon_b64_from_name(name: &str) -> String {
     format!("data:image/png;base64,{}", base64_encode(&render_icon_png_from_name(name)))
 }
 
-/// 便捷包装器: 通过玩家名称渲染 → RGBA 像素数据 (1024 字节)。
+/// 通过名称获取 RGBA 像素。普通图标为 16×16，咦的徽章为 32×32。
 pub fn render_icon_vec_from_name(name: &str) -> Vec<u8> {
     // Squall Boss 与同名队伍角色共用程序生成图标；smdd（曙光）固定使用 nan@nan 的图标。
     if name == "咦" || name == "咦@" || name.starts_with("咦@") {
@@ -213,6 +261,8 @@ pub fn render_icon_vec_from_name(name: &str) -> Vec<u8> {
         .split_once('@')
         .filter(|(_, modifiers)| modifiers.split(['@', '+']).next() == Some("!"))
         .and_then(|(base, _)| match base {
+            "rc" => Some("RbCl@RbCl"),
+            "ReturnVoid" => Some("涵虚@涵虚"),
             "Squall" => Some("Squall@Squall"),
             "smdd" => Some("nan@nan"),
             "新纪元" => Some("新纪元@新纪元"),

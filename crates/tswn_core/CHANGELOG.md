@@ -2,6 +2,12 @@
 
 ## 未发布
 
+### Boss 与战斗回放
+
+- 接入八云紫、天童爱丽丝、FOX 四人、RABBIT 四人、RC 和涵虚，沿用下游的小队展开、两档难度、专属召唤物及图标。普通名字与带 `@!` 的 Boss 身份分别解析。[小队机制](https://github.com/KODU16/tswn-core-clever/commit/2160b078) · [RC](https://github.com/KODU16/tswn-core-clever/commit/76248d44) · [涵虚](https://github.com/KODU16/tswn-core-clever/commit/bea2edf1)
+- 修正「咦」的 32×32 徽章在 PNG 与 Base64 接口中的编码尺寸，回放和挑战菜单均可载入该头像。
+- Squall 的交付预告与普通攻击从新行开始。Boss 台词由 Core 标记为 `dialogue` 并独占一行，回放消费者可直接使用片段内的角色引用。
+
 ### 固定阵容胜率热路径优化
 
 - 在注册表构建时解析内置受伤技能，沿用钩子登记顺序。普通防御跳过空钩子计划，仅在实际发起被动决策请求时复制技能导出名。

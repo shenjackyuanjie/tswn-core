@@ -5,6 +5,17 @@
 
 use super::*;
 
+#[cfg(feature = "png_render")]
+#[test]
+fn png_encoding_uses_actual_boss_badge_dimensions() {
+    // PNG 的 IHDR 应记录徽章原始尺寸，包括咦的 32×32 徽章。
+    for (name, side) in [("mario@!", 16u32), ("咦@!", 32), ("quilt@!", 16)] {
+        let png = render_icon_png_from_name(name);
+        assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), side, "{name}");
+        assert_eq!(u32::from_be_bytes(png[20..24].try_into().unwrap()), side, "{name}");
+    }
+}
+
 /// 把 PNG 字节解码为 RGBA 像素，供渲染结果比对。
 fn png_to_rgba(png_bytes: &[u8]) -> Vec<u8> {
     let decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));

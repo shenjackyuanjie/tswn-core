@@ -458,6 +458,9 @@ impl PlayerTemplate {
         } else {
             Self::new(id, player.name.clone(), team, status.max_hp, status.attack).with_magic(status.magic)
         };
+        if flags.contains(PlayerKindFlags::BOSS) && player.name.ends_with('_') {
+            template.name = player.combat_name().to_owned();
+        }
         template.id_key_name.clone_from(&player.id_key_name);
         template.clan_name.clone_from(&player.clan_name);
         template.display_name.clone_from(&player.display_name);

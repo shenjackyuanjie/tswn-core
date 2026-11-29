@@ -59,6 +59,9 @@ impl CombatRuntime {
         let state = self.ros_state(actor);
         let old = f64::from_bits(state.stat_scale_bits[index]);
         let old = if old == 0.0 { 1.0 } else { old };
+        if factor == 0.0 {
+            state.zero_stat_mask |= 1 << index;
+        }
         state.stat_scale_bits[index] = (old * factor).to_bits();
         state.stat_add[index] = (f64::from(state.stat_add[index]) * factor) as i32 + delta;
         let r = &mut self.entities.get_mut(actor).unwrap().runtime;
@@ -129,11 +132,13 @@ impl CombatRuntime {
                 self.rosmontic_message(actor, "[0]的[世界]结束了", updates);
             }
         }
+        self.begin_remaining_action(actor, updates);
         self.begin_pcb_action(actor, updates);
     }
 
     /// 结界四次自身行动后解除；燃烧的剩余威力分两轮衰减并走真实伤害链。
     pub fn end_rosmontic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+        self.end_remaining_action(actor);
         let Some(s) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().rosmontic.as_mut()) else {
             return;
         };
@@ -181,7 +186,15 @@ impl CombatRuntime {
         let Some(s) = self.entities.get_mut(target).and_then(|e| e.runtime.boss_mut().rosmontic.as_mut()) else {
             return;
         };
-        let changed = s.aura || s.barrier_turns > 0 || s.divine_turns > 0;
+        let barrier = s.barrier_turns > 0;
+        let changed = s.aura || barrier || s.divine_turns > 0 || s.taunt_turns > 0 || s.rc_boost_turns > 0;
+        // 仅观察次数不可消去，观察带来的临时属性增益仍可正常驱散。
+        s.rc_boost_turns = 0;
+        s.taunt_turns = 0;
+        if barrier && self.entities.get(target).unwrap().template.name == "yukari" {
+            self.ros_attract(target, 1.0 / 1.12);
+        }
+        let s = self.ros_state(target);
         let divine = std::mem::take(&mut s.divine_turns) > 0;
         let aura_or_barrier = s.aura || s.barrier_turns > 0;
         s.aura = false;
@@ -200,6 +213,12 @@ impl CombatRuntime {
     }
 
     pub fn ros_immune(&mut self, target: EntityIdx, key: &str) -> bool {
+        if matches!(key, "assassinate" | "disperse") && self.rv_immune(target) {
+            return true;
+        }
+        if self.remaining_child_immune(target, key) {
+            return true;
+        }
         let e = self.entities.get(target).unwrap();
         let threshold = if e.runtime.flags.contains(PlayerKindFlags::BOSS) {
             crate::namerena::boss_immune_threshold(&e.template.name, key)
@@ -221,14 +240,19 @@ impl CombatRuntime {
             .filter(|s| s.is_negative_state())
             .map(|s| s.legacy_order_key)
             .collect();
-        let had_negative_state = !keys.is_empty();
+        let mut had_negative_state = !keys.is_empty();
         for key in keys {
             e.states.clear_legacy_key(key);
         }
         if let Some(s) = e.runtime.boss_mut().rosmontic.as_mut() {
             s.burn_owner = None;
             s.burn_atp_bits = 0;
+            had_negative_state |= s.locked_turns > 0 || s.anger_turns > 0;
             s.burn_turns = 0;
+            s.blind_turns = 0;
+            s.locked_turns = 0;
+            s.locked_divisor = 0;
+            s.anger_turns = 0;
         }
         if had_negative_state {
             e.refresh_runtime_stats_from_template();
@@ -237,6 +261,9 @@ impl CombatRuntime {
 
     pub fn drain_touhou_action_into(&mut self, actor: EntityIdx, smart: bool, updates: &mut RunUpdates) {
         if !self.entities.get(actor).is_some_and(EntityRecord::is_active) {
+            return;
+        }
+        if self.remaining_action(actor, smart, updates) {
             return;
         }
         let child_kind = self.ros_state(actor).child_kind;

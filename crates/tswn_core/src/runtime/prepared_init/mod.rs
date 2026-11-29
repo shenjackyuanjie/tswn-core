@@ -410,6 +410,8 @@ unsafe fn score_name_base_avx2(values: &[u8; 256]) -> [u8; 128] {
 /// seed 重建随机排序、初始移动点和 world 视图，供批量评分/胜率路径复用。
 #[derive(Debug, Clone)]
 pub struct PreparedBattleRoster {
+    /// 固定阵容的兔狐队长，沿用相同随机流并提前首次行动。
+    squad_leaders: Vec<PlrId>,
     /// `None` 表示 score 轮次直接保留 prototype 中的固定 target。
     players: Vec<Option<PreparedPlayerInit>>,
     player_alive: Vec<bool>,

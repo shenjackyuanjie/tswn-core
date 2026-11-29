@@ -9,11 +9,19 @@
 
 ## 功能
 
+在战斗输入中，`yukari@!`、`AL1S@!`、`rc@!`、`ReturnVoid@!` 分别召唤八云紫、天童爱丽丝、RC 和涵虚。`fox@!` 和 `ribbit@!` 各自展开为四名队员，指定单个成员也会补齐队伍。同组重复输入会合并。`fox_@!` 和 `ribbit_@!` 使用下游保留的原始难度。可以用下面的输入让两队交战。
+
+```text
+fox@!
+
+ribbit@!
+```
+
 - **战斗模拟**：解析 namerena 输入格式，完整模拟回合制对战
 - **胜率统计**：支持单线程/多线程批量胜率计算，含 JS profile seed 调度
 - **CLI 工具**：`tswn-cli` 提供 bench、win-rate、fight 等子命令
 - **DIY 转换**：`tswn-cli to-diy -r NAME` 默认输出 `+ol`，加 `--old` 输出 `+diy`，也支持 `-f/--file` 和 `-o/--out-file`
-- **图标渲染**：玩家名称 → 16×16 像素头像（PNG / Base64 / RGBA）
+- **图标渲染**：玩家名称 → 像素头像（PNG / Base64 / RGBA），通常为 16×16，咦的徽章为 32×32。
 - **结构化回放视图**：`replay_view` 提供跨 WASM / Python / C 等包装层复用的分行、分帧、延迟、文本片段、血条和死亡特效规则
 - **DS4 流程**：通过 `tswn_ds4` crate 执行 DS4 评分、配对与实战筛选，流程版本和外部模型要求见 [tswn_ds4](../tswn_ds4/README.md)
 

@@ -126,7 +126,7 @@ pub fn name_to_png_bytes(name: String) -> Vec<u8> {
 }
 
 #[wasm_bindgen]
-/// 返回按行排列的 16×16 RGBA 像素，共 1024 字节，可用于 ImageData。
+/// 返回按行排列的 RGBA 像素，可用于 ImageData。普通图标为 16×16，咦的徽章为 32×32。
 pub fn name_to_icon_rgba(name: String) -> Vec<u8> {
     install_panic_hook();
     tswn_core::namerena::icon_render::render_icon_vec_from_name(&name)

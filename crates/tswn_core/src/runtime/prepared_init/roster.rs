@@ -267,6 +267,7 @@ impl PreparedBattleRoster {
             small_team_identity_keys: None,
             id_key_names,
             sorted_by_id_name,
+            squad_leaders: cached.squad_leaders.clone(),
             recycle_score_buffers: true,
         })
     }
@@ -290,6 +291,9 @@ impl PreparedBattleRoster {
         lazy_blueprint_players: &[PlrId],
         team_upgrades: bool,
     ) -> Result<Self, RuntimeBattleInitError> {
+        // 与原始输入共用整队展开，保证模板和初始 roster 人数一致。
+        let expanded = crate::namerena::expand_boss_squads(raw_groups);
+        let raw_groups = expanded.as_ref();
         let mut groups = Vec::with_capacity(raw_groups.len());
         for (team_index, raw_group) in raw_groups.iter().enumerate() {
             let mut group = Vec::with_capacity(raw_group.len());
@@ -350,6 +354,16 @@ impl PreparedBattleRoster {
                 )
             })
             .collect::<Vec<_>>();
+        let squad_leaders = players
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p.template.id_key_name.as_str(),
+                    "fox1@!" | "ribbit1@!" | "fox1_@!" | "ribbit1_@!"
+                )
+            })
+            .map(|p| p.template.id)
+            .collect();
         let player_alive = players.iter().map(|player| player.alive).collect();
         let players = players.into_iter().map(Some).collect();
         let base_names_sorted = PreparedBattleInit::base_names_sorted(raw_groups);
@@ -364,6 +378,7 @@ impl PreparedBattleRoster {
             small_team_identity_keys,
             id_key_names,
             sorted_by_id_name,
+            squad_leaders,
             recycle_score_buffers: false,
         })
     }
@@ -386,6 +401,7 @@ impl PreparedBattleRoster {
     /// 用已有 seed 状态消耗自身生成初始化数据，并按需回收 score 缓冲。
     fn into_init_with_seed_state(self, state: PreparedBattleSeed) -> PreparedBattleInit {
         let Self {
+            squad_leaders: _,
             players,
             player_alive,
             input_groups,
@@ -601,6 +617,9 @@ impl PreparedBattleRoster {
         state.speed_points.resize(self.players.len(), 0);
         for &player in &state.round_order {
             state.speed_points[player.0 as usize] = rng.r255() as i32;
+        }
+        for &leader in &self.squad_leaders {
+            state.speed_points[leader] += 20480;
         }
 
         Self::refill_entity_groups(&mut state.team_roster, &state.battle_groups);

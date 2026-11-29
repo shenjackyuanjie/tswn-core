@@ -627,6 +627,10 @@ impl CombatRuntime {
         on_damage: PlainAttackOnDamage,
         updates: &mut RunUpdates,
     ) -> i32 {
+        // 在快速伤害路径和防御钩子之前统一拦截目盲攻击。
+        if self.miss_squad_blinded_attack(actor, target, updates) {
+            return 0;
+        }
         let passive_decisions = self.control.passive_decision_mode();
         let batch_id = if cfg!(feature = "no_debug") && !updates.capture_updates && !passive_decisions {
             // 自动结算不会读取伤害决策栈，只推进编号以便后续交互沿用相同批次号。
@@ -639,6 +643,7 @@ impl CombatRuntime {
         if !updates.capture_updates
             && !passive_decisions
             && let Some(defender) = self.entities.get(target)
+            && defender.runtime.boss.as_deref().is_none_or(|b| b.rosmontic.is_none())
             && !defender.runtime.flags.contains(PlayerKindFlags::BOSS)
             && defender.runtime.shield <= 0
             && (defender.runtime.protect_from.is_empty() || defender.runtime.protect_pre_defend_skill_count.is_none())
@@ -785,6 +790,10 @@ impl CombatRuntime {
         on_damage: PlainAttackOnDamage,
         updates: &mut RunUpdates,
     ) -> i32 {
+        // 跳过普通回避的必中攻击仍会因目盲落空。
+        if self.miss_squad_blinded_attack(actor, target, updates) {
+            return 0;
+        }
         #[cfg(not(feature = "no_debug"))]
         let debug_attack = self.probe_default_attack_matches(actor);
         let defense = {
@@ -890,7 +899,8 @@ impl CombatRuntime {
         updates: &mut RunUpdates,
     ) -> bool {
         // 被子衍生物在睡5觉/钻被/猴儿冰冻期间固定 0 伤。
-        let amount = self.quilt_damage(target, amount);
+        // 涵虚减伤进入所有实际扣血入口。
+        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
         // 0.5.5 `aF`：负数伤害表示 Boss 防御吸收，只回血并输出恢复消息，
         // 不触发 covid/lazy 扩散、命中回调或 POST_DAMAGE 链。
         if amount < 0 {
@@ -904,6 +914,7 @@ impl CombatRuntime {
         let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let was_alive = target_entity.runtime.alive;
+        let survived_hit = target_entity.runtime.hp > 0;
         if self.has_boss_entities {
             self.record_squall_damage(caster, target, actual_damage);
             if actual_damage > 0 {
@@ -914,6 +925,7 @@ impl CombatRuntime {
             }
         }
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
+        self.return_void_after_damage(caster, target, actual_damage, updates);
         self.relay_quilt_damage(caster, target, amount, updates);
         if amount == 0 {
             return false;
@@ -947,6 +959,10 @@ impl CombatRuntime {
             }
         }
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
+        // 反雷放在实际扣血之后，零伤害、护盾吸收与致死一击都不触发。
+        if actual_damage > 0 && survived_hit {
+            self.rc_thunder_on_attack(target, caster, updates);
+        }
         was_alive
             && self
                 .entities

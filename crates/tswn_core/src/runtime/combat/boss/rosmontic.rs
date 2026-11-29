@@ -9,7 +9,7 @@ impl CombatRuntime {
         self.entities.get(actor).is_some_and(|e| {
             e.runtime.boss.as_deref().and_then(|b| b.rosmontic.as_ref()).is_some_and(|s| {
                 (e.runtime.flags.contains(PlayerKindFlags::BOSS) && RosmonticRuntime::boss_levels(&e.template.name).is_some())
-                    || (e.runtime.is_combat_minion() && matches!(s.child_kind, 1..=4 | 10..=18 | 20..=23))
+                    || (e.runtime.is_combat_minion() && matches!(s.child_kind, 1..=4 | 10..=18 | 20..=23 | 30..=38))
             })
         })
     }
@@ -29,6 +29,10 @@ impl CombatRuntime {
 
     /// 结算 Rosmontic 专属行动；冴月麟第八次行动按自我退场流程结算。
     pub fn drain_rosmontic_action_into(&mut self, actor: EntityIdx, smart: bool, updates: &mut RunUpdates) {
+        if self.is_return_void_actor(actor) {
+            self.drain_return_void_action_into(actor, updates);
+            return;
+        }
         if self.is_rosmontic_boss(actor, "rin") {
             let entity = self.entities.get_mut(actor).unwrap();
             let state = entity.runtime.boss_mut().rosmontic.as_mut().unwrap();

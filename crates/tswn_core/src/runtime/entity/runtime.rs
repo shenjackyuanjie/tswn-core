@@ -315,11 +315,16 @@ impl PlayerRuntime {
                     _ => {}
                 }
                 if let Some(levels) = RosmonticRuntime::boss_levels(&template.name) {
-                    ext.rosmontic = Some(Box::new(RosmonticRuntime {
-                        levels: levels.to_vec(),
-                        phantom_members: if template.name == "phantom" { 7 } else { 0 },
-                        ..Default::default()
-                    }));
+                    ext.rosmontic = Some(Box::new(
+                        RosmonticRuntime {
+                            levels: levels.to_vec(),
+                            phase: u8::from(template.name == "AL1S"),
+                            summon_count: u8::from(template.name == "AL1S"),
+                            phantom_members: if template.name == "phantom" { 7 } else { 0 },
+                            ..Default::default()
+                        }
+                        .with_squad_balance(&template.id_key_name),
+                    ));
                 }
                 (!ext.is_empty()).then(|| Box::new(ext))
             } else {
@@ -606,7 +611,12 @@ impl EntityRecord {
     pub fn effective_speed(&self) -> i32 {
         // 来源：KODU16。调度器也读取专属速度变化，不能只让状态面板显示加速。
         if self.runtime.boss.as_deref().and_then(|b| b.rosmontic.as_ref()).is_some_and(|s| {
-            s.stat_add[2] != 0 || s.stat_scale_bits[2] != 0 || s.divine_turns > 0 || (s.aura && self.template.name == "remilia")
+            s.rv_loss > 0
+                || s.rc_boost_turns > 0
+                || s.stat_add[2] != 0
+                || s.stat_scale_bits[2] != 0
+                || s.divine_turns > 0
+                || (s.aura && self.template.name == "remilia")
         }) {
             return self.states.effective_speed(self.runtime.speed);
         }
@@ -720,11 +730,54 @@ impl EntityRecord {
             .into_iter()
             .enumerate()
             {
+                if s.zero_stat_mask & (1 << i) != 0 {
+                    *value = 0;
+                }
                 if s.stat_scale_bits[i] != 0 {
                     *value = (f64::from(*value) * f64::from_bits(s.stat_scale_bits[i])) as i32;
                 }
                 *value += s.stat_add[i];
+                // 涵虚以模板重算，临时状态到期不会累积舍入或丢失永久受伤层数。
+                if self.template.name == "ReturnVoid" && r.flags.contains(PlayerKindFlags::BOSS) {
+                    let layers = s.rv_loss.saturating_mul(10) / self.template.max_hp.max(1) as u64;
+                    if i == 0 || i == 2 {
+                        let offset = if i == 2 { 160 } else { 0 };
+                        *value = ((f64::from(*value - offset)) * (1.0 + layers as f64 * 0.05)) as i32 + offset;
+                    }
+                    if matches!(i, 0 | 3 | 4) && s.rv_mode_turns > 0 {
+                        *value = (f64::from(*value) * if s.rv_mode == 1 { 1.5 } else { 0.8 }) as i32;
+                    }
+                    if s.rv_face_bonus && ((!s.rv_back && i == 0) || (s.rv_back && i == 4)) {
+                        *value = value.saturating_add(30);
+                    }
+                    if i == 3 && s.rv_dodge_turns > 0 {
+                        *value = value.saturating_add(50);
+                    }
+                }
+                if s.rc_boost_turns > 0 {
+                    let offset = if i == 2 { -124 } else { 36 };
+                    *value = (f64::from(*value + offset) * 1.2) as i32 - offset;
+                }
             }
+            if s.locked_turns > 0 {
+                r.defense /= i32::from(s.locked_divisor.max(1));
+                r.resistance /= i32::from(s.locked_divisor.max(1));
+            }
+            if s.anger_turns > 0 {
+                r.defense /= 3;
+                r.resistance /= 3;
+            }
+            let mut attract = f64::from_bits(r.attract_bits);
+            if s.attract_scale_bits != 0 {
+                attract *= f64::from_bits(s.attract_scale_bits);
+            }
+            if s.locked_turns > 0 {
+                attract *= f64::from(s.locked_divisor.max(1));
+            }
+            if s.taunt_turns > 0 {
+                attract *= 4.0;
+            }
+            r.attract_bits = attract.to_bits();
             // 来源：KODU16。神现只翻倍六围，智力与 MP 不变，解除后从模板恢复。
             if s.divine_turns > 0 {
                 r.attack *= 2;
@@ -952,6 +1005,15 @@ impl EntityRecord {
                 }
             }
             // 来源：KODU16。化猫额外提升威力，与速敏变化独立保存。
+            if s.squad_power_bits != 0 {
+                at_boost *= f64::from_bits(s.squad_power_bits);
+            }
+            if s.power_bits != 0 {
+                at_boost *= f64::from_bits(s.power_bits);
+            }
+            if s.anger_turns > 0 {
+                at_boost *= 3.0;
+            }
             if s.cat {
                 at_boost *= 2.0;
             }

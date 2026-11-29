@@ -21,7 +21,13 @@ pub mod phantom_youmu_yuyuko;
 pub mod quilt;
 #[cfg(test)]
 pub mod quilt_tests;
+pub mod rc;
+#[cfg(test)]
+pub mod rc_tests;
 pub mod reimu_marisa;
+pub mod return_void;
+#[cfg(test)]
+pub mod return_void_tests;
 pub mod rosmontic;
 #[cfg(test)]
 pub mod rosmontic_tests;
@@ -40,6 +46,13 @@ pub mod thanos;
 pub mod tiger;
 #[cfg(test)]
 pub mod tiger_tests;
+// 最后一批角色与小队共享状态、支援和防御钩子。
+pub mod remaining;
+pub mod remaining_children;
+pub mod remaining_hooks;
+pub mod remaining_skills;
+#[cfg(test)]
+pub mod remaining_tests;
 pub mod touhou;
 #[cfg(test)]
 pub mod touhou_tests;

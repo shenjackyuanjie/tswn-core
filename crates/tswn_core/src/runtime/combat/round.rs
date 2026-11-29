@@ -236,6 +236,7 @@ impl CombatRuntime {
             // 专属计时只在真正获得行动时推进，冰冻期间保留剪枝预告。
             if self.has_boss_entities {
                 self.begin_squall_action(action.actor, &mut updates);
+                self.begin_return_void_action(action.actor, &mut updates);
                 self.begin_rosmontic_action(action.actor, &mut updates);
             }
             let forced_pre_action_skill = plain_skill_pre_action.forced_skill.is_some();
@@ -398,7 +399,10 @@ impl CombatRuntime {
                 updates.add_newline();
             }
             self.drain_post_action_chain_into(action.actor, &mut updates);
-            self.end_rosmontic_action(action.actor, &mut updates);
+            if self.has_boss_entities {
+                self.end_return_void_action(action.actor);
+                self.end_rosmontic_action(action.actor, &mut updates);
+            }
             self.quilt_post_action(action.actor, &mut updates);
             if !legacy_plain_action || !self.plain_battle_has_ended() {
                 self.drain_plain_update_end_into(&mut updates);
@@ -636,6 +640,13 @@ impl CombatRuntime {
         crate::runtime::forced_action::hit();
         if self.has_boss_entities {
             // 衍生物即使暂无可攻击目标，也可以睡觉、钻被或使用自身技能。
+            if self.is_rc_actor(actor) && !(self.is_rc_boss(actor) && self.has_plain_berserk_state(actor)) {
+                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
+                    selected: crate::namerena::BossActionSkill::Rc,
+                    targets: PreparedTargetList::new(),
+                    smart,
+                }));
+            }
             if self.quilt_minion_kind(actor).is_some() {
                 let target = self.select_plain_default_attack_target(actor, smart).unwrap_or(actor);
                 return Some(PreparedPlainAction::BasicAttack {
@@ -644,7 +655,7 @@ impl CombatRuntime {
                     amount: 0,
                 });
             }
-            if self.has_rosmontic_action(actor) {
+            if self.has_rosmontic_action(actor) || self.is_return_void_actor(actor) {
                 return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
                     selected: crate::namerena::BossActionSkill::Rosmontic,
                     targets: PreparedTargetList::new(),

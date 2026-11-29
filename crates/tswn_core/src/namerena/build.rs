@@ -546,7 +546,10 @@ impl PlayerBuild {
         }
         // Squall 与 smdd 的 106 只是外显值；实际战斗速度按普通公式补上 160。
         if self.class == PlayerClass::Boss
-            && matches!(self.name.as_str(), "Squall" | "smdd" | "新纪元" | "TigerStar" | "Shabby_fish")
+            && matches!(
+                self.name.as_str(),
+                "Squall" | "smdd" | "新纪元" | "TigerStar" | "Shabby_fish" | "rc" | "ReturnVoid"
+            )
         {
             self.name_factor = 0.0;
             attrs = [106, 106, 106, 106, 106, 106, 106, 360];
@@ -569,7 +572,7 @@ impl PlayerBuild {
             status.max_hp = 487;
         }
         if self.class == PlayerClass::Boss
-            && let Some(fixed_attrs) = match self.name.as_str() {
+            && let Some(fixed_attrs) = match boss_combat_name(&self.name) {
                 "cirno" => Some([44, 39, 54, 44, 45, 54, 63, 810]),
                 "rin" => Some([0, 963, 14, 963, 0, 963, 63, 1000]),
                 "megia" => Some([63, 63, 63, 63, 63, 63, 63, 399]),
@@ -591,11 +594,27 @@ impl PlayerBuild {
                 "youmu" => Some([51, 39, 80, 61, 34, 39, 47, 790]),
                 "yuyuko" => Some([36, 54, 49, 63, 66, 36, 60, 736]),
                 "ran" => Some([44, 44, 54, 54, 58, 62, 79, 800]),
+                "yukari" => Some([63, 54, 45, 43, 71, 54, 72, 900]),
+                "AL1S" => Some([54, 54, 34, 49, 84, 59, 64, 800]),
+                "fox1" => Some([59, 49, 54, 54, 44, 44, 54, 660]),
+                "fox2" => Some([39, 49, 44, 64, 59, 64, 64, 670]),
+                "fox3" => Some([44, 74, 57, 44, 34, 39, 54, 730]),
+                "fox4" => Some([64, 34, 39, 54, 39, 44, 49, 550]),
+                "ribbit1" => Some([44, 59, 49, 59, 44, 59, 59, 670]),
+                "ribbit2" => Some([59, 54, 54, 59, 34, 44, 54, 720]),
+                "ribbit3" => Some([74, 44, 44, 39, 44, 44, 59, 540]),
+                "ribbit4" => Some([59, 39, 49, 69, 54, 59, 54, 530]),
                 _ => None,
             }
         {
             self.name_factor = 0.0;
             attrs = fixed_attrs;
+            // 只调整兔狐普通入口，隐藏备份仍使用完整参考八围。
+            if let Some(balance) = super::boss_squad_balance(&self.name) {
+                for attr in &mut attrs {
+                    *attr = (f64::from(*attr) * balance.attr_scale).round().max(1.0) as u32;
+                }
+            }
             status = status_from_attrs(attrs, 0.0, true);
             // 来源：KODU16。冴月麟的负攻击属性保留在有符号 status 中，避免转为 u32 后溢出。
             if self.name == "rin" {
@@ -611,6 +630,10 @@ impl PlayerBuild {
             attrs = [100, 100, 100, 100, 100, 100, 100, 1000];
             status = status_from_attrs(attrs, 0.0, true);
             status.speed = 100;
+        }
+        // RC 保留极低但非零的选敌权重，召唤物不在场时仍可被正常攻击。
+        if self.class == PlayerClass::Boss && self.name == "rc" {
+            status.attract = 0.000001;
         }
         let mut skills = overlay_skills.map_or_else(
             || SkillLoadoutSpec::standard(&levels, &boosted, &boosts, &self.action_order),
