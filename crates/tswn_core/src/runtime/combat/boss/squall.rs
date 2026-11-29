@@ -75,13 +75,7 @@ impl CombatRuntime {
     ) {
         updates.add_newline();
         updates.add(RunUpdate::new(message, actor.0 as usize, actor.0 as usize, 1).without_replay_target());
-        updates.add_newline();
-        updates.add(
-            RunUpdate::new(quote, actor.0 as usize, actor.0 as usize, 0)
-                .as_dialogue()
-                .without_replay_target(),
-        );
-        updates.add_newline();
+        self.boss_dialogue(actor, None, quote, 0, updates);
     }
 
     fn squall_enemies(&self, actor: EntityIdx, main_only: bool) -> Vec<EntityIdx> {
@@ -488,6 +482,9 @@ impl CombatRuntime {
             // 上游固定传 true；保持移植行为，不跟随本次行动的智慧检定。
             if let Some(target) = self.select_plain_default_attack_target(actor, true) {
                 let amp = self.squall_take_amplify(actor);
+                if updates.segment_had_updates() {
+                    updates.add_newline();
+                }
                 updates.add(RunUpdate::new("[0]发起攻击", actor.0 as usize, target.0 as usize, 0));
                 self.squall_attack(actor, target, amp, updates);
             }
@@ -515,6 +512,9 @@ impl CombatRuntime {
         }
         s.active_count += 1;
         if s.active_count == 3 {
+            if updates.segment_had_updates() {
+                updates.add_newline();
+            }
             updates.add(RunUpdate::new("[0]的[模型]即将交付", actor.0 as usize, actor.0 as usize, 0));
         }
         match skill {

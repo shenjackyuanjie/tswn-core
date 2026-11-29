@@ -43,7 +43,7 @@ impl CombatRuntime {
         r.wisdom *= 5;
         r.move_state.speed_points += 4096;
         self.rosmontic_message(target, "[0]的[封印]解除了", updates);
-        self.rosmontic_message(target, "[0]：[!毁灭模式!]，启动", updates);
+        self.boss_dialogue(target, None, "[0]：[!毁灭模式!]，启动", 1, updates);
     }
 
     pub fn drain_rumia_action_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {

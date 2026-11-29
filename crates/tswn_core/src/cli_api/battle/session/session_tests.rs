@@ -1,4 +1,42 @@
 use super::*;
+
+#[test]
+fn rin_dialogue_keeps_action_score_and_has_no_replay_target() {
+    let mut session = BattleSession::new("rin@!\n\nyuri@!\nseed:dialogue", BattleOptions::default()).unwrap();
+    let mut lines = 0;
+    while let Some(frame) = session.next_frame().unwrap() {
+        for event in frame.updates.iter().filter(|event| event.message_template.starts_with("[0]: ")) {
+            assert_eq!((event.tone, event.score, event.target_id), ("dialogue", 1, None));
+            lines += 1;
+        }
+    }
+    assert!(lines > 0);
+}
+
+#[test]
+fn squall_new_actions_start_rows_and_dialogue_survives_projection() {
+    for (seed, text) in [("audit6", "模型即将交付"), ("audit3", "发起攻击")] {
+        let mut session = BattleSession::new(&format!("Squall@!\n\nyuri@!\nseed:{seed}"), BattleOptions::default()).unwrap();
+        let mut saw_action = false;
+        let mut saw_quote = false;
+        while let Some(frame) = session.next_frame().unwrap() {
+            for row in frame.rows {
+                for (index, clip) in row.clips.iter().enumerate() {
+                    let rendered: String = clip.parts.iter().map(|part| part.text.as_str()).collect();
+                    if rendered.contains(text) && rendered.contains("Squall") {
+                        assert_eq!(index, 0, "{seed} 的独立行动接在上一条效果后");
+                        saw_action = true;
+                    }
+                    if clip.tone == "dialogue" {
+                        assert_eq!(row.clips.len(), 1);
+                        saw_quote = true;
+                    }
+                }
+            }
+        }
+        assert!(saw_action && saw_quote, "{seed}: action={saw_action}, dialogue={saw_quote}");
+    }
+}
 use crate::runtime::EntityIdx;
 
 fn session(max_rounds: usize) -> BattleSession {

@@ -51,3 +51,30 @@ pub mod yi;
 #[cfg(test)]
 pub mod yi_tests;
 pub mod yuri;
+
+use super::{CombatRuntime, EntityIdx, RunUpdate, RunUpdates};
+
+impl CombatRuntime {
+    /// Boss 台词自成一行，状态、伤害和下一次行动各自沿用战报的分行规则。
+    pub fn boss_dialogue(
+        &self,
+        actor: EntityIdx,
+        target: Option<EntityIdx>,
+        text: &'static str,
+        score: u32,
+        updates: &mut RunUpdates,
+    ) {
+        if updates.segment_had_updates() {
+            updates.add_newline();
+        }
+        updates.add_with(|| {
+            let event = RunUpdate::new(text, actor.0 as usize, target.unwrap_or(actor).0 as usize, score).as_dialogue();
+            if target.is_some() {
+                event
+            } else {
+                event.without_replay_target()
+            }
+        });
+        updates.add_newline();
+    }
+}

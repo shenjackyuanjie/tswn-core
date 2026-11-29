@@ -186,6 +186,9 @@ pub fn render_update_message(update: &RunUpdate, names: &HashMap<PlrId, String>)
 
 /// 按更新类型与消息内容推断语气标签。
 fn classify_message_tone(update: &RunUpdate, rendered: &str) -> &'static str {
+    if update.dialogue {
+        return "dialogue";
+    }
     if matches!(update.update_type, UpdateType::Win) {
         return "win";
     }
@@ -239,6 +242,7 @@ fn classify_message_tone(update: &RunUpdate, rendered: &str) -> &'static str {
 /// 把事件语气字符串映射为 ReplayTone。
 fn replay_tone_from_event_tone(tone: &str) -> ReplayTone {
     match tone {
+        "dialogue" => ReplayTone::Dialogue,
         "damage" => ReplayTone::Damage,
         "recover" => ReplayTone::Recover,
         "knockout" | "win" => ReplayTone::Knockout,
@@ -250,6 +254,7 @@ fn replay_tone_from_event_tone(tone: &str) -> ReplayTone {
 /// 把 ReplayTone 转换为稳定字符串。
 fn replay_tone_to_str(tone: ReplayTone) -> &'static str {
     match tone {
+        ReplayTone::Dialogue => "dialogue",
         ReplayTone::Normal => "normal",
         ReplayTone::Damage => "damage",
         ReplayTone::Recover => "recover",

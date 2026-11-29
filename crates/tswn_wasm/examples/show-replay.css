@@ -174,6 +174,10 @@
     /* 无颜色 — 被击倒 */
 }
 
+.msg.dialogue {
+    font-style: italic;
+}
+
 .row.separator {
     height: 4px;
 }

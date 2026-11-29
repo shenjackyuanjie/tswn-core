@@ -176,6 +176,8 @@ timeline = tswn_py.compute_show_timeline(updates, player_count=len(states))
 无需再根据事件文本模拟扣血、召唤、复活或状态变化。事件快照仍使用每个 tick 前后的真实引擎状态
 （`state_granularity == "tick"`）。
 
+Boss 台词使用 `tone="dialogue"`。完整回放中，Core 已将台词放在单独一行，渲染器可沿用 `rows[].clips[]` 的顺序和角色引用。
+
 `Runner.build_replay(limit=None)` 从 runner 的当前位置推进，不重新开局。`limit` 按可见事件数计量，不是帧数；`frames` 总是收录完整回合，所以同一末回合的帧内容可能比已截断的扁平 `events` 多。无论是否显式传入 limit，仍受 20,000 主回合与无进展保护；规范的停止原因与粘性错误查询应使用 `BattleSession` / `battle_replay`。
 
 玩家快照中的 `display_index` 用于展示同名分身序号：本体为 `0`，后续分身为 `1`、`2`……。

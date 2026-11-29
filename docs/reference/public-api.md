@@ -111,7 +111,7 @@ actions = [0, 21, 0]                 → 玩家 0 用潜行；之后再次暂停
 
 - `BattleMinionKind`：`clone | summon | shadow | zombie`，用于 `BattlePlayerState.minion_kind`（另允许 null）。
 - `BattleUpdateType`：`win | none | next_line`，用于 `BattleUpdate.update_type`。
-- `BattleTone`：`normal | damage | recover | knockout | status_exit`，用于 `BattleUpdate.tone` 和 `BattleReplayClip.tone`。
+- `BattleTone`：`normal | damage | recover | knockout | status_exit | dialogue`，用于 `BattleUpdate.tone` 和 `BattleReplayClip.tone`。
 - `BattleReplayTextPartKind`：`text | highlight | player | data`，用于 `BattleReplayTextPart.kind`。
 
 `player_type`、`color`、message 和 `status_labels` 仍使用字符串类型；运行时 DTO shape 不变。

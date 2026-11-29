@@ -108,7 +108,7 @@ impl CombatRuntime {
                     for i in 0..6 {
                         self.ros_stat(target, i, 2.0, 0);
                     }
-                    self.ros_message(actor, target, "[0]：[1]！这是我最后的灵力了！", updates);
+                    self.boss_dialogue(actor, Some(target), "[0]：[1]！这是我最后的灵力了！", 1, updates);
                 }
                 self.entities.get_mut(actor).unwrap().runtime.hp = 0;
                 self.drain_summon_explode_self_death_into(actor, updates);

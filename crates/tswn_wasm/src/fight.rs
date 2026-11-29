@@ -61,6 +61,7 @@ fn tone(value: &str) -> MessageTone {
         "damage" => MessageTone::Damage,
         "recover" => MessageTone::Recover,
         "knockout" => MessageTone::Knockout,
+        "dialogue" => MessageTone::Dialogue,
         "status_exit" => MessageTone::StatusExit,
         _ => MessageTone::Normal,
     }

@@ -178,7 +178,7 @@ impl CombatRuntime {
                 s.scarlet += 1;
                 self.entities.get_mut(actor).unwrap().apply_runtime_stats_from_template(false);
                 self.rosmontic_message(actor, "[0]使用[夜王「德古拉的摇篮」]", updates);
-                self.rosmontic_message(actor, "[0]：[可怜鬼们，见识一下斯卡蕾特的威严吧！]", updates);
+                self.boss_dialogue(actor, None, "[0]：[可怜鬼们，见识一下斯卡蕾特的威严吧！]", 1, updates);
             }
             2 => {
                 self.ros_message(actor, targets[0], "[0]使用[必杀「碎心」]", updates);

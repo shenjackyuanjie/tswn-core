@@ -60,7 +60,7 @@ impl CombatRuntime {
 
     pub fn ros_youmu(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         if skill == 0 {
-            self.rosmontic_message(actor, "[0]：[心定神宁]！", updates);
+            self.boss_dialogue(actor, None, "[0]：[心定神宁]！", 1, updates);
             self.ros_state(actor).guard = 1;
             self.entities.get_mut(actor).unwrap().runtime.move_state.speed_points -= 2048;
             return;
@@ -121,7 +121,7 @@ impl CombatRuntime {
                     if low {
                         self.entities.get_mut(actor).unwrap().runtime.move_state.speed_points += 1024;
                     }
-                    self.rosmontic_message(actor, "[0]：[飞舞，摇坠，抑或如此凋亡？]", updates);
+                    self.boss_dialogue(actor, None, "[0]：[飞舞，摇坠，抑或如此凋亡？]", 1, updates);
                 } else {
                     let s = self.ros_state(actor);
                     s.energy = 0;
