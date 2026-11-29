@@ -138,6 +138,18 @@ test("长局保留开局到当前的所有折线顶点，进退时按真实回�
   }
 });
 
+test("采样点达到 15 个时隐藏普通节点，回退后恢复", () => {
+  const { chart, markers, coords } = chartFixture();
+  const history = Array.from({ length: 15 }, (_, i) => ({
+    round: i, cursor: i, counts: [50, 25, 0],
+  }));
+  for (const [length, markerCount] of [[14, 14], [15, 1], [14, 14]]) {
+    chart.render(history, length, "", null);
+    assert.equal((markers.innerHTML.match(/class="rate-chart-node/g) ?? []).length, markerCount);
+    assert.equal(coords.length, length);
+  }
+});
+
 test("采样出错保留已有数据，换场后丢弃旧 Worker 消息", () => {
   const { rate, views, plan, worker, deliver, terminated } = fixture();
   deliver(-1, 0);

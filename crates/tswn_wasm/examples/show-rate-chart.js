@@ -83,8 +83,8 @@ export function createRateChart(host, samples, seek, teams = []) {
   const ticks = svg.querySelector(".rate-ticks");
   let selected = 0;
   let manual = null;
-  // 节点间距小于约一个圆点时保留完整折线，用一个活动标记查看任一回合。
-  const dense = () => length > LINE_WIDTH / 7;
+  // 采样点达到 15 个时保留完整折线，用一个活动标记查看任一回合。
+  const dense = () => length >= 15;
 
   const colors = () => {
     const css = getComputedStyle(host);
