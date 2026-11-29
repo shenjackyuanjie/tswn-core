@@ -44,6 +44,7 @@ impl CombatRuntime {
 
     /// 致死钩子：走 die hook，未被救回时按条件触发 kill hook。
     pub fn drain_lethal_damage_hooks_into(&mut self, caster: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
+        self.magnetic_set_killer(caster, target);
         self.drain_die_hooks_into(target, updates);
         if self.entities.get(target).is_some_and(|entity| entity.runtime.hp > 0) {
             return;
@@ -126,6 +127,11 @@ impl CombatRuntime {
         // 法术与专属攻击共用的前防御入口，禁止目盲攻击触发反击或命中回调。
         if self.miss_squad_blinded_attack(defend_value.caster(), target, updates) {
             defend_value.set_atp(0.0);
+            return;
+        }
+        let before_magnetic = defend_value.atp();
+        self.magnetic_pre_defend(target, defend_value, updates);
+        if before_magnetic != Some(0.0) && defend_value.atp() == Some(0.0) {
             return;
         }
         self.remaining_pre_defend(target, defend_value, updates);
@@ -437,6 +443,9 @@ impl CombatRuntime {
             defend_value.set_damage(0);
             return;
         }
+        if self.magnetic_defend(target, defend_value, updates) {
+            return;
+        }
         if self.remaining_defend(target, defend_value, updates) {
             return;
         }
@@ -710,6 +719,13 @@ impl CombatRuntime {
         if self.restaurant_restore(target) {
             return;
         }
+        // 百万力量击倒后禁止任何复活，黑暗和海虎在原生死亡链之前转阶段。
+        if self.magnetic_cursed(target) {
+            return;
+        }
+        if self.magnetic_revive(target, updates) {
+            return;
+        }
         // 确定次数护符先于随机死亡钩子消耗。
         if self.rv_reraise(target, updates) {
             return;
@@ -799,6 +815,7 @@ impl CombatRuntime {
     ) -> bool {
         // 涵虚减伤进入所有实际扣血入口。
         let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+        self.record_magnetic_damage(caster, target, amount);
         if amount < 0 {
             self.apply_plain_absorb_heal_into(caster, target, amount.saturating_neg(), updates);
             return false;
@@ -844,6 +861,7 @@ impl CombatRuntime {
     ) -> bool {
         // 涵虚减伤进入所有实际扣血入口。
         let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+        self.record_magnetic_damage(caster, target, amount);
         let Some(target_entity) = self.entities.get_mut(target) else {
             panic!("unknown runtime damage target entity: {}", target.0);
         };
@@ -875,6 +893,7 @@ impl CombatRuntime {
     ) -> bool {
         // 涵虚减伤进入所有实际扣血入口。
         let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+        self.record_magnetic_damage(caster, target, amount);
         let target_entity = self
             .entities
             .get_mut(target)
@@ -908,6 +927,7 @@ impl CombatRuntime {
         }
         // 涵虚减伤进入所有实际扣血入口。
         let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+        self.record_magnetic_damage(caster, target, amount);
         if amount < 0 {
             self.apply_plain_absorb_heal_into(caster, target, amount.saturating_neg(), updates);
             return false;

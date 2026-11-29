@@ -608,6 +608,11 @@ impl PlayerBuild {
         // 东方角色采用固定八围；行动速度保留原版 +160 基值。
         if self.class == PlayerClass::Boss
             && let Some(fixed) = match boss_combat_name(&self.name) {
+                // Huaji 原站初始化后的内部八围，速度仍加 160。
+                "tigershark" => Some([80, 79, 129, 107, 115, 106, 59, 360]),
+                "dark" => Some([100, 102, 73, 72, 97, 92, 59, 425]),
+                "hell" => Some([73, 69, 99, 102, 67, 57, 112, 369]),
+                "ironbird" => Some([63, 63, 63, 63, 63, 63, 63, 500]),
                 "reimu" => Some([44, 59, 35, 44, 54, 59, 59, 1000]),
                 "marisa" => Some([44, 39, 57, 49, 64, 54, 63, 860]),
                 "daiyousei" => Some([30, 44, 46, 49, 41, 49, 54, 1200]),

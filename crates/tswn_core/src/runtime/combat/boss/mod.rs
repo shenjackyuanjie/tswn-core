@@ -11,6 +11,13 @@ pub mod fish;
 #[cfg(test)]
 pub mod fish_tests;
 pub mod mario;
+// 磁场 Boss 共用状态钩子，剑技与模拟实现分别维护。
+mod magnetic;
+mod magnetic_hell;
+mod magnetic_hooks;
+mod magnetic_ironbird;
+#[cfg(test)]
+mod magnetic_tests;
 pub mod quilt;
 #[cfg(test)]
 pub mod quilt_tests;

@@ -650,6 +650,7 @@ impl CombatRuntime {
             && !passive_decisions
             && let Some(defender) = self.entities.get(target)
             && !self.is_rc_small(target)
+            && !self.magnetic_robot_shielded(target)
             && !defender.runtime.flags.contains(PlayerKindFlags::BOSS)
             && defender.runtime.shield <= 0
             && (defender.runtime.protect_from.is_empty() || defender.runtime.protect_pre_defend_skill_count.is_none())
@@ -929,6 +930,7 @@ impl CombatRuntime {
         // 被子衍生物在睡5觉/钻被/猴儿冰冻期间固定 0 伤。
         // 涵虚减伤进入所有实际扣血入口。
         let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+        self.record_magnetic_damage(caster, target, amount);
         // 0.5.5 `aF`：负数伤害表示 Boss 防御吸收，只回血并输出恢复消息，
         // 不触发 covid/lazy 扩散、命中回调或 POST_DAMAGE 链。
         if amount < 0 {

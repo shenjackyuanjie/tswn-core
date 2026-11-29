@@ -482,6 +482,8 @@ impl CombatRuntime {
 
     /// 致死链：播报死亡、走 die hook，移出战场并按条件触发击杀回调。
     pub fn drain_plain_lethal_damage_into(&mut self, caster: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
+        // 直接处决同样登记来源，并保持百万力量的永久死亡约束。
+        self.magnetic_set_killer(caster, target);
         self.emit_plain_lethal_replay_into(caster, target, updates);
         self.drain_die_hooks_into(target, updates);
 

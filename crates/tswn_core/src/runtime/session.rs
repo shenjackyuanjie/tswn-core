@@ -331,6 +331,27 @@ fn status_labels(entity: &EntityRecord) -> Vec<String> {
         push_status_label(&mut labels, "逮捕");
     }
     if let Some(s) = &entity.runtime.rosmontic {
+        // 磁场护盾与阶段直接读取快照，独立于普通护盾的消耗方式。
+        if let Some(m) = &s.magnetic {
+            if entity.template.name == "ironbird" && m.shield_pool > 0 {
+                push_status_label(&mut labels, format!("能量护盾 {}", m.shield_pool));
+            }
+            if m.iron_turns > 0 {
+                push_status_label(&mut labels, format!("护体 {}", m.iron_turns));
+            }
+            if m.simulate_turns > 0 {
+                push_status_label(&mut labels, format!("模拟程式 {}", m.simulate_turns));
+            }
+            if m.haste_turns > 0 {
+                push_status_label(&mut labels, format!("修罗无踪道 {}", m.haste_turns));
+            }
+            if entity.template.name == "dark" {
+                push_status_label(&mut labels, format!("轮回阶段 {}", m.phase));
+            }
+            if m.super_turns > 0 {
+                push_status_label(&mut labels, format!("修罗轮回 {}", m.super_turns));
+            }
+        }
         // 回放读取永久观察层数和短期增益，避免前进后退重新推算。
         if s.rc_observations > 0 {
             push_status_label(&mut labels, format!("观察次数 ×{}", s.rc_observations));

@@ -41,6 +41,10 @@ impl CombatRuntime {
                             | "ribbit2"
                             | "ribbit3"
                             | "ribbit4"
+                            | "tigershark"
+                            | "dark"
+                            | "hell"
+                            | "ironbird"
                     ))
         })
     }
@@ -180,6 +184,7 @@ impl CombatRuntime {
 
     /// 结界四次自身行动后解除；燃烧的剩余威力分两轮衰减并走真实伤害链。
     pub(crate) fn end_rosmontic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+        self.end_magnetic_action(actor, updates);
         self.end_remaining_action(actor);
         self.end_pcb_action(actor, updates);
         let Some(s) = self.entities.get_mut(actor).and_then(|e| e.runtime.rosmontic.as_mut()) else {
@@ -217,6 +222,7 @@ impl CombatRuntime {
 
     /// 驱散只清除可解除的结界和气场，不重置已经消耗的招式或五行进度。
     pub(crate) fn dispel_rosmontic_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
+        self.dispel_magnetic_into(target, updates);
         let Some(s) = self.entities.get_mut(target).and_then(|e| e.runtime.rosmontic.as_mut()) else {
             return;
         };

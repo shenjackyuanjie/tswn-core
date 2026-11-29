@@ -84,6 +84,18 @@ impl CombatRuntime {
         if self.replay_skill_reimu_marisa(call, target, updates) {
             return true;
         }
+        if self.replay_skill_magnetic_hooks(call, target, updates) {
+            return true;
+        }
+        if self.replay_skill_magnetic(call, target, updates) {
+            return true;
+        }
+        if self.replay_skill_magnetic_hell(call, target, updates) {
+            return true;
+        }
+        if self.replay_skill_magnetic_ironbird(call, target, updates) {
+            return true;
+        }
         if self.replay_skill_remaining(call, target, updates) {
             return true;
         }

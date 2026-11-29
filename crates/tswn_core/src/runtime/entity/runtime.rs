@@ -322,6 +322,10 @@ impl PlayerRuntime {
                         | "ribbit2"
                         | "ribbit3"
                         | "ribbit4"
+                        | "tigershark"
+                        | "dark"
+                        | "hell"
+                        | "ironbird"
                 ))
             .then(|| Box::new(RosmonticRuntime::for_boss(&template.name).with_squad_balance(&template.id_key_name))),
             cirno: (flags.contains(PlayerKindFlags::BOSS) && template.name == crate::runtime::combat::boss::cirno::ID)
@@ -777,6 +781,28 @@ impl EntityRecord {
                 }
             }
 
+            // 磁场阶段从模板重算，疾走、净化和回放不会叠乘或遗失阶段加成。
+            if let Some(m) = &s.magnetic {
+                if m.upgraded && self.template.name == "tigershark" {
+                    r.speed *= 2;
+                    r.agility *= 2;
+                }
+                if m.haste_turns > 0 {
+                    r.speed *= i32::from(m.haste_factor);
+                    r.agility *= i32::from(m.haste_factor);
+                }
+                if m.super_turns > 0 || m.million_power {
+                    r.speed *= 100;
+                    r.agility *= 10;
+                    r.wisdom *= 10;
+                    r.magic *= 10;
+                    r.attack *= 10;
+                    r.defense *= 10;
+                }
+                if m.iron_turns > 0 {
+                    r.attract_bits = (f64::from_bits(r.attract_bits) * 1.12).to_bits();
+                }
+            }
             if s.locked_turns > 0 {
                 r.defense /= i32::from(s.locked_divisor.max(1));
                 r.resistance /= i32::from(s.locked_divisor.max(1));
@@ -1023,6 +1049,15 @@ impl EntityRecord {
         if let Some(s) = &self.runtime.rosmontic {
             if s.power_bits != 0 {
                 at_boost *= f64::from_bits(s.power_bits);
+            }
+            if let Some(m) = &s.magnetic {
+                // 原站 go 在威力公式中是额外倍率，修罗轮回 +2，专属反击另 +3。
+                if m.super_turns > 0 {
+                    at_boost += 2.0;
+                }
+                if m.million_bonus {
+                    at_boost += 3.0;
+                }
             }
             if s.anger_turns > 0 {
                 at_boost *= 3.0;

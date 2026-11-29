@@ -45,6 +45,14 @@ impl CombatRuntime {
             .get(target)
             .and_then(|e| e.runtime.rosmontic.as_ref())
             .map_or(0, |s| s.child_kind);
+        if role == 40 {
+            let threshold = match key {
+                "berserk" | "charm" | "exchange" | "assassinate" => 240,
+                "ice" | "poison" | "piston" | "curse" | "fire" | "disperse" | "half" => 192,
+                _ => 84,
+            };
+            return i32::from(self.rng.next_u8()) < threshold;
+        }
         let listed = match role {
             31 | 32 => matches!(
                 key,

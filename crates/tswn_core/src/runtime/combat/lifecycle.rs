@@ -454,6 +454,10 @@ impl CombatRuntime {
             .skill(entry.skill_id)
             .map(|skill| skill.export_name.clone())
             .unwrap_or_default();
+        // 百万匹力量不能被原生反射拦截，其他被动仍走原来的执行链。
+        if export_name == DEFAULT_CORE_REFLECT_SKILL_EXPORT && self.magnetic_million(defend_value.caster()) {
+            return;
+        }
         let phase = match export_name.as_str() {
             DEFAULT_CORE_REFLECT_SKILL_EXPORT => Some(crate::runtime::DamageDecisionPhase::Reflect),
             DEFAULT_CORE_DEFEND_SKILL_EXPORT => Some(crate::runtime::DamageDecisionPhase::Defend),

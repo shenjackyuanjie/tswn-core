@@ -16,6 +16,9 @@ impl CombatRuntime {
 
     /// 冴月麟不攻击；第八次行动按自我退场流程结算。
     pub fn drain_rosmontic_action_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+        if self.magnetic_action(actor, updates) {
+            return;
+        }
         if self.is_restaurant_actor(actor) {
             self.drain_restaurant_action_into(actor, updates);
             return;

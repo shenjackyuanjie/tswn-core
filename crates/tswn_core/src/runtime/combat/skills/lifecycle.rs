@@ -24,9 +24,12 @@ impl CombatRuntime {
                 return PreparedTargetList::new();
             };
             let target = candidates[picked];
-            let valid = self.entities.get(target).is_some_and(|entity| {
-                !entity.runtime.alive && !entity.runtime.is_combat_minion() && entity.runtime.corpse == RuntimeCorpseKind::None
-            });
+            let valid = !self.magnetic_cursed(target)
+                && self.entities.get(target).is_some_and(|entity| {
+                    !entity.runtime.alive
+                        && !entity.runtime.is_combat_minion()
+                        && entity.runtime.corpse == RuntimeCorpseKind::None
+                });
             if !valid {
                 invalid += 1;
                 continue;
@@ -70,6 +73,9 @@ impl CombatRuntime {
         target: EntityIdx,
         updates: &mut RunUpdates,
     ) {
+        if self.magnetic_cursed(target) {
+            return;
+        }
         let current_level = self
             .entities
             .get(actor)

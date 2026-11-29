@@ -1,9 +1,11 @@
 //! Rosmontic 专属状态随战斗快照复制，新战斗由默认值重新初始化。
-use super::EntityIdx;
+use super::{EntityIdx, MagneticRuntime};
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct RosmonticRuntime {
     pub actions: u32,
+    /// 磁场角色的阶段、护盾与模拟名单独立分配并随快照复制。
+    pub magnetic: Option<Box<MagneticRuntime>>,
     /// 餐厅按需分配日志材料，普通 Boss 不分配额外容器。
     pub restaurant: Option<Box<super::RestaurantRuntime>>,
     /// 涵虚的累计失血、翻面和临时状态随快照保存，菜只使用倒计时。
@@ -111,6 +113,10 @@ impl RosmonticRuntime {
     /// 固定槽位与参考实现一致，动态熟练度随快照保存。
     pub fn for_boss(name: &str) -> Self {
         let levels: &[i32] = match name {
+            "tigershark" => &[0, 30, 20, 25, 25, 0, 30, 0, 40],
+            "dark" => &[128, 0, 0, 0, 25, 27, 30],
+            "hell" => &[0, 0, 0, 0, 0, 90, 20, 20, 30, 30, 0],
+            "ironbird" => &[30, 100, 0, 50, 0, 0, 96],
             "reimu" => &[0, 20, 45, 65, 100, 100],
             "marisa" => &[1000, 33, 54, 65, 150],
             "daiyousei" => &[100, 80, 70, 60, 80],
@@ -141,6 +147,13 @@ impl RosmonticRuntime {
         };
         Self {
             levels: levels.to_vec(),
+            magnetic: matches!(name, "tigershark" | "dark" | "hell" | "ironbird").then(|| {
+                Box::new(MagneticRuntime {
+                    phase: 1,
+                    shield_pool: if name == "ironbird" { 1000 } else { 0 },
+                    ..Default::default()
+                })
+            }),
             phase: if name == "AL1S" { 1 } else { 0 },
             summon_count: if name == "AL1S" { 1 } else { 0 },
             phantom_members: if name == "phantom" { 7 } else { 0 },

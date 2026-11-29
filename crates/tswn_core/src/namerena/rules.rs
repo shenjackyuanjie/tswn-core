@@ -4,7 +4,11 @@
 pub const SAITAMA_RETIREMENT_WINNER: &str = "SAITAMA";
 
 /// 内置 Boss 名字表；用于身份分类、默认技能与免疫规则查询。
-pub const BOSS_NAMES: [&str; 56] = [
+pub const BOSS_NAMES: [&str; 60] = [
+    "tigershark",
+    "dark",
+    "hell",
+    "ironbird",
     "clever",
     "会员制餐厅",
     "ReturnVoid",
@@ -131,6 +135,10 @@ pub fn boss_display_name(name: &str) -> &str {
     // 只归一化隐藏备份，保留既有大写身份的展示约定。
     let display_key = if name.ends_with('_') { boss_combat_name(name) } else { name };
     match display_key {
+        "tigershark" => "海虎",
+        "dark" => "黑暗",
+        "hell" => "地狱",
+        "ironbird" => "亚飞Ⅲ",
         "mario" => "马里奥",
         "sonic" => "索尼克",
         "mosquito" => "蚊",
@@ -213,6 +221,8 @@ pub fn boss_append_attr(name: &str) -> [i32; 8] {
 /// 名字推导，也不触发暴击式翻倍。
 pub fn boss_default_skill_levels(name: &str) -> &'static [(usize, u32)] {
     match boss_combat_name(name) {
+        // 亚飞的反射和战神的原生被动沿用通用防御链。
+        "ironbird" => &[(27, 96)],
         "aokiji" => &[(1, 80)],
         "mosquito" => &[(4, 100)],
         "sonic" => &[(6, 48), (7, 48), (30, 48)],
@@ -344,6 +354,15 @@ pub fn boss_immune_threshold(name: &str, key: &str) -> i32 {
                 0
             }
         }
+        "ironbird"
+            if matches!(
+                key,
+                "ice" | "piston" | "poison" | "curse" | "fire" | "disperse" | "half" | "exchange" | "assassinate"
+            ) =>
+        {
+            240
+        }
+        "tigershark" | "dark" | "hell" | "ironbird" if matches!(key, "berserk" | "charm") => 240,
         "yukari" => 0,
         "reimu" => {
             if matches!(key, "piston" | "poison" | "slow" | "ice") {

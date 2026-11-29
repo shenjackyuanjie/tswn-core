@@ -126,6 +126,12 @@ fn boss_icon(raw_name: &str) -> Option<&'static [u8]> {
     if let Ok(index) = ROSMONTIC_NAMES.binary_search(&name) {
         return Some(&ROSMONTIC_RGBA[index * 1024..(index + 1) * 1024]);
     }
+    // 原站四个磁场 Boss 的固定 GIF 解码为 RGBA，与其它徽章共享渲染路径。
+    const HUAJI_NAMES: [&str; 4] = ["dark", "hell", "ironbird", "tigershark"];
+    const HUAJI_RGBA: &[u8; 4 * 1024] = include_bytes!("huaji_rgba.bin");
+    if let Ok(index) = HUAJI_NAMES.binary_search(&name) {
+        return Some(&HUAJI_RGBA[index * 1024..(index + 1) * 1024]);
+    }
     let index = BOSS_ICONS.binary_search(&name).ok()?;
     Some(&BOSS_RGBA[index * 1024..(index + 1) * 1024])
 }
