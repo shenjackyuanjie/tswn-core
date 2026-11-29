@@ -18,6 +18,56 @@ fn remove_round_actors(session: &mut BattleSession) {
     }
 }
 
+#[test]
+fn state_rates_partition_samples_without_changing_the_replay() {
+    let mut sampled = session(2000);
+    let mut reference = session(2000);
+    for _ in 0..2 {
+        let whole = sampled.current_win_rate_batch(0, 12).unwrap();
+        let a = sampled.current_win_rate_batch(0, 5).unwrap();
+        let b = sampled.current_win_rate_batch(5, 7).unwrap();
+        assert_eq!(whole, std::array::from_fn(|i| a[i] + b[i]));
+        assert_eq!(whole.iter().sum::<u32>(), 12);
+        assert_eq!(sampled.next_frame().unwrap(), reference.next_frame().unwrap());
+    }
+    while !reference.is_done() {
+        assert_eq!(sampled.next_frame().unwrap(), reference.next_frame().unwrap());
+    }
+    assert_eq!(sampled.result(), reference.result());
+    let winner = sampled.result().unwrap().winner_ids[0];
+    let group = sampled
+        .initial_states()
+        .iter()
+        .find(|s| s.id == winner)
+        .unwrap()
+        .input_team_index
+        .unwrap();
+    assert_eq!(sampled.current_win_rate_batch(9999, 1).unwrap()[group], 1);
+}
+
+#[test]
+fn state_rates_validate_budget_and_count_unresolved_trials() {
+    let mut limited = session(1);
+    for (start, count) in [(0, 0), (0, 33), (10_000, 1), (u32::MAX, 1), (1, u32::MAX)] {
+        assert!(limited.current_win_rate_batch(start, count).is_err());
+    }
+    assert_eq!(limited.current_win_rate_batch(9968, 32).unwrap(), [0, 0, 32]);
+    limited.next_frame().unwrap();
+    assert!(limited.is_truncated());
+    assert_eq!(limited.current_win_rate_batch(0, 4).unwrap(), [0, 0, 4]);
+    let multi = BattleSession::new("a\n\nb\n\nc", BattleOptions::default()).unwrap();
+    assert!(multi.current_win_rate_batch(0, 1).is_err());
+    let manual = BattleSession::new(
+        "a\n\nb",
+        BattleOptions {
+            controlled_team: Some(0),
+            ..BattleOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(manual.current_win_rate_batch(0, 1).is_err());
+}
+
 // 暂停面板必须包含本次行动前已触发的护盾，不能显示回滚检查点的旧状态。
 #[test]
 fn controlled_pause_exposes_pre_action_shield() {

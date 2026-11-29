@@ -54,6 +54,52 @@ pub struct BattleSession {
 }
 
 impl BattleSession {
+    /// 每个边界可使用的独立续局种子数。
+    pub const STATE_RATE_MAX_SAMPLES: u32 = 10_000;
+
+    /// 从当前自动对战边界独立续局，按输入队伍顺序返回 [第一队胜、第二队胜、未决]。
+    /// 每批 1～32 场；开局可直接调用。相同样本编号在同一边界可复现，不消费正式对局 RNG。
+    pub fn current_win_rate_batch(&self, start: u32, count: u32) -> CliApiResult<[u32; 3]> {
+        use crate::cli_api::CliApiError;
+        if let Some(error) = &self.driver.failure {
+            return Err(error.clone());
+        }
+        if !(1..=32).contains(&count) || start > Self::STATE_RATE_MAX_SAMPLES - count {
+            return Err(CliApiError::InvalidArgument(
+                "胜率采样每批 1～32 场，累计上限为 10000 场".into(),
+            ));
+        }
+        let runner = &self.driver.runner;
+        let control = &runner.runtime().control;
+        if runner.input_groups().len() != 2
+            || control.controlled_team().is_some()
+            || control.pending() != 0
+            || control.passive_decision_mode()
+            || !self.options.passive_decisions.is_empty()
+        {
+            return Err(CliApiError::UnsupportedOption("实时胜率仅支持两队自动对战".into()));
+        }
+        let teams = [self.target_runtime_team(0)?, self.target_runtime_team(1)?];
+        if teams[0] == teams[1] {
+            return Err(CliApiError::UnsupportedOption("实时胜率需要两个独立的战斗队伍".into()));
+        }
+        let bucket = |winner| teams.iter().position(|&team| Some(team) == winner).unwrap_or(2);
+        let mut counts = [0; 3];
+        if self.is_done() {
+            counts[bucket(runner.runtime().world.winner_team())] = count;
+            return Ok(counts);
+        }
+        runner.validate_ready().map_err(|e| CliApiError::Runtime(e.to_string()))?;
+        let remaining = self.options.max_rounds - self.rounds_advanced();
+        for sample in start..start + count {
+            let mut trial = runner.clone();
+            trial.runtime_mut().rng = crate::rc4::RC4::new(format!("state-win-rate:{sample}").as_bytes(), 1);
+            let result = trial.run_to_completion_prevalidated(remaining);
+            counts[bucket(result.winner_team)] += 1;
+        }
+        Ok(counts)
+    }
+
     /// 解析并初始化对局，不推进回合；空输入、零上限或非有限 eval_rq 返回错误。
     ///
     /// 未启用 `png_render` 时，请求 `include_icons=true` 返回 `UnsupportedOption`，
