@@ -167,7 +167,7 @@ export function renderIdleState(playerList, battleRows, plistMeta, headerMeta) {
             <div>在输入面板开启双队实时胜率，可以查看开局和每个已播回合的胜率。</div>
         </div>
     `;
-  plistMeta.textContent = "输入名字后点击开始，左侧会显示角色状态，右侧自动播放整场战斗。";
+  plistMeta.textContent = "输入名字后点击开始，即可查看角色状态和逐回合战报。";
   headerMeta.textContent = "目前显示的是 show 风格回放视图。";
 }
 

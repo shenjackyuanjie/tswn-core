@@ -305,3 +305,6 @@
     line-height: 1.4;
     font-weight: 700;
 }
+
+.battle-result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.battle-result-actions button { min-height: 36px; }

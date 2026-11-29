@@ -25,33 +25,19 @@
     </script>
 </head>
 <body>
-    <div class="version-marker small">
-        <span id="versionInfo">wrapper: -</span>
-        <span id="coreVersionInfo">core: -</span>
-        <span id="modulePathInfo">module: -</span>
-    </div>
-
     <div class="main" id="showApp">
         <div class="battle-stage">
             <aside class="hlist plist">
                 <div class="plist-header">
                     <div class="plist-title">名字竞技场</div>
                     <div class="plist-subtitle">tswn_wasm show demo，尽量复刻原版与 fast-namerena 的观感。</div>
-                    <div id="plistMeta" class="plist-meta">输入名字后点击开始，左侧会显示角色状态，右侧自动播放整场战斗。</div>
+                    <div id="plistMeta" class="plist-meta">输入名字后点击开始，即可查看角色状态和逐回合战报。</div>
                 </div>
-                <details id="rateChart" class="rate-chart" hidden open>
-                    <summary>实时胜率 · 第一队走势</summary>
-                    <div class="rate-caption"></div>
-                    <div class="rate-plot"></div>
-                    <div class="rate-nav">
-                        <button type="button" class="rate-save">保存 PNG</button>
-                    </div>
-                </details>
                 <div id="playerList" class="player-groups">
                     <div class="welcome">
                         <div><strong>战斗还没开始。</strong></div>
-                        <div>双队对战可以在输入面板开启实时胜率。</div>
-                        <div>点击右侧输入面板里的 <strong>开始</strong>，会按回放顺序自动推进整场战斗。</div>
+                        <div>双队对战可以在「对局设置」开启实时胜率。</div>
+                        <div>点击输入面板里的 <strong>开始</strong> 即可播放整场战斗。</div>
                     </div>
                 </div>
             </aside>
@@ -75,7 +61,95 @@
                     </div>
                 </div>
             </section>
+            <section id="rateChart" class="rate-chart" aria-label="当前队伍胜率" hidden>
+                <div class="rate-window-header">
+                    <strong>当前队伍胜率</strong>
+                    <div class="rate-window-actions">
+                        <button type="button" class="rate-collapse" aria-expanded="true" aria-controls="rateContent">收起</button>
+                        <button type="button" class="rate-window-reset">复位</button>
+                        <button type="button" class="rate-save" disabled>保存 PNG</button>
+                    </div>
+                </div>
+                <div id="rateContent" class="rate-window-content">
+                    <div class="rate-caption"></div>
+                    <div class="rate-plot"></div>
+                </div>
+                <div class="rate-window-resize" title="拖动调整大小"></div>
+            </section>
         </div>
+        <aside id="settingsSidebar" class="settings-sidebar" aria-label="对局设置">
+            <div class="plist-header">
+                <div class="plist-title">对局设置</div>
+                <button type="button" class="micon mobile-settings-close" aria-label="收起对局设置" title="收起对局设置" aria-controls="settingsSidebar">
+                    <svg class="svgicon" aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+                </button>
+            </div>
+            <div class="side-controls">
+                <label class="boss-option"><input type="checkbox" id="bossChallenge"> 挑战 Boss</label>
+                <select id="bossSelect" aria-label="选择挑战 Boss" disabled>
+                        <option value="Shabby_fish">沙冰鱼</option>
+                        <option value="TigerStar">豹星</option>
+                        <option value="cirno">琪露诺</option>
+                        <option value="reimu">博丽灵梦</option>
+                        <option value="marisa">雾雨魔理沙</option>
+                        <option value="daiyousei">大妖精</option>
+                        <option value="hong">红美铃</option>
+                        <option value="koakuma">小恶魔</option>
+                        <option value="patchouli">帕秋莉</option>
+                        <option value="sakuya">十六夜咲夜</option>
+                        <option value="remilia">蕾米莉亚</option>
+                        <option value="flandre">芙兰朵露</option>
+                        <option value="letty">蕾蒂</option>
+                        <option value="chen">橙</option>
+                        <option value="alice">爱丽丝</option>
+                        <option value="phantom">幽灵乐团</option>
+                        <option value="youmu">魂魄妖梦</option>
+                        <option value="yuyuko">西行寺幽幽子</option>
+                        <option value="ran">八云蓝</option>
+                        <option value="yukari">八云紫</option>
+                        <option value="AL1S">天童爱丽丝</option>
+                        <option value="fox">狐小队</option>
+                        <option value="ribbit">兔小队</option>
+                        <option value="rumia">露米娅</option>
+                        <option value="rin">冴月麟</option>
+                        <option value="megia">megia</option>
+                        <option value="咦">咦</option>
+                        <option value="新纪元">新纪元</option>
+                        <option value="smdd">曙光</option>
+                        <option value="quilt">被子</option>
+                        <option value="ReturnVoid">涵虚</option>
+                        <option value="rc">rc</option>
+                        <option value="Squall">Squall</option>
+                        <option value="thanos">灭霸</option>
+                        <option value="wheel">生命之轮</option>
+                        <option value="mario">马里奥</option>
+                        <option value="sonic">索尼克</option>
+                        <option value="mosquito">蚊</option>
+                        <option value="yuri">尤里</option>
+                        <option value="slime">史莱姆</option>
+                        <option value="ikaruga">斑鸠</option>
+                        <option value="conan">柯南</option>
+                        <option value="aokiji">青雉</option>
+                        <option value="lazy">懒癌</option>
+                        <option value="covid">新冠病毒</option>
+                        <option value="saitama">一拳超人</option>
+                        <option value="testsubject">实验体 #C8</option>
+                </select>
+                <p class="input-note">开始对战时，所选 Boss 会作为单独一队加入。</p>
+                <div class="rate-options">
+                    <label><input id="liveRateToggle" type="checkbox"> 双队实时胜率</label>
+                    <label>每回合 <input id="rateSamples" type="number" inputmode="numeric" min="1" max="10000" value="10000" step="1" required disabled> 场</label>
+                </div>
+                <div class="version-marker small">
+                    <span id="versionInfo">wrapper: -</span>
+                    <span id="coreVersionInfo">core: -</span>
+                    <span id="modulePathInfo">module: -</span>
+                </div>
+            </div>
+        </aside>
+        <button type="button" id="toggleSettingsBtn" class="micon settings-toggle" aria-controls="settingsSidebar" aria-expanded="true" aria-label="收起对局设置" title="收起对局设置">
+            <svg class="svgicon" aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+        </button>
 
         <div class="panels">
             <div id="inputPanel" class="panel vertical">
@@ -84,10 +158,7 @@
                     <textarea id="input_name" placeholder="每行输入一个名字&#10;&#10;组队对战时用空行隔开组队"></textarea>
                 </div>
                 <div id="inputStatus" class="panelstatus">会使用 show 风格自动播放整场战斗。</div>
-                <div class="rate-options">
-                    <label><input id="liveRateToggle" type="checkbox"> 双队实时胜率</label>
-                    <label>每回合 <input id="rateSamples" type="number" inputmode="numeric" min="1" max="10000" value="10000" step="1" disabled> 场</label>
-                </div>
+                <button type="button" class="mobile-settings-open" aria-controls="settingsSidebar" aria-expanded="false">对局设置</button>
                 <div class="panelfooter">
                     <div class="input-note">每行输入一个名字。</div>
                     <div class="input-note">组队战时用空行分组，效果与原站一致。</div>
@@ -100,22 +171,6 @@
                     </button>
                 </div>
                 <button id="closeInputBtn" class="picon closeBtn" title="关闭输入面板" aria-label="关闭输入面板">
-                    <svg class="svgicon" fill="white" height="24" width="24" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-                </button>
-            </div>
-
-            <div id="endPanel" class="panel vertical" hidden>
-                <div class="paneltitle">战斗结束</div>
-                <div class="endcard">
-                    <div class="winner-note">胜者</div>
-                    <div id="winnerNames" class="winner-names">-</div>
-                    <div id="winnerNote" class="winner-subnote">你可以重新播放当前回放，或者重新打开输入面板换一组名字。</div>
-                </div>
-                <div class="goBar">
-                    <button id="playAgainBtn" class="goBtn">再播一次</button>
-                    <button id="editNamesBtn" class="goBtn secondary">重新输入</button>
-                </div>
-                <button id="closeEndBtn" class="picon closeBtn" title="关闭结束面板" aria-label="关闭结束面板">
                     <svg class="svgicon" fill="white" height="24" width="24" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
                 </button>
             </div>
@@ -139,6 +194,7 @@
 
         <div id="rightControls" class="right-controls">
             <div id="shareToast" class="share-toast" role="status" aria-live="polite" hidden>分享链接已复制</div>
+            <button type="button" class="mobile-settings-open dock-settings" aria-controls="settingsSidebar" aria-expanded="false">对局设置</button>
             <button id="toggleControlsBtn" class="micon controls-toggle" title="收起控制按钮" aria-label="收起控制按钮" aria-expanded="true">
                 <svg class="svgicon collapse-icon" fill="white" height="24" width="24" viewBox="0 0 24 24"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
                 <svg class="svgicon expand-icon" fill="white" height="24" width="24" viewBox="0 0 24 24"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg>
