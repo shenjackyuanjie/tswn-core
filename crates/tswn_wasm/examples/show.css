@@ -4,11 +4,35 @@
 @import url("./show-replay.css?v=0.5.13");
 @import url("./show-panels.css");
 
+.rate-options, .rate-options label, .rate-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.rate-options { flex-wrap: wrap; justify-content: center; font-size: 13px; }
+.rate-options input[type=checkbox] { width: auto; }
+.rate-options input[type=number] { width: 5.5em; }
+.rate-chart { --rate-line: var(--sky-3); padding: 8px 12px; color: var(--ink); background: var(--paper); border-bottom: 1px solid var(--border); }
+.rate-chart summary { cursor: pointer; font-weight: bold; }
+.rate-caption { margin-top: 6px; font-size: 12px; }
+.rate-plot svg { display: block; width: min(100%, 400px); margin: 0 auto; }
+.rate-plot [data-cursor] { cursor: pointer; }
+.rate-nav input { flex: 1; min-width: 30px; }
+.rate-nav button { white-space: nowrap; font-size: 12px; min-height: 32px; }
+.rate-nav button:disabled { opacity: .6; }
+
+@media (max-height: 560px) {
+    #inputPanel { min-height: 0; max-height: calc(100dvh - 12px); overflow-y: auto; }
+    #inputPanel #textdiv { min-height: 54px; }
+    #inputPanel .goBar { flex-shrink: 0; }
+}
+
 .version-marker {
     position: absolute;
     top: 10px;
     left: 12px;
     z-index: 4;
+    pointer-events: none;
     display: inline-flex;
     gap: 10px;
     padding: 4px 10px;
@@ -17,6 +41,9 @@
 }
 
 @media (max-width: 900px) {
+    .hlist:has(.rate-chart[open]:not([hidden])) .plist-header {
+        position: static;
+    }
     .hlist {
         position: relative;
         width: 100%;

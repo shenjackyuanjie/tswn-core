@@ -163,8 +163,8 @@ export function renderIdleState(playerList, battleRows, plistMeta, headerMeta) {
     `;
   battleRows.innerHTML = `
         <div class="welcome">
-            <div><strong>index.html 是单独的 Fight 展示页。</strong></div>
-            <div>它不再混合胜率功能，而是专门模仿原始名字竞技场与 fast-namerena 的战斗观感。</div>
+            <div><strong>战斗回放</strong></div>
+            <div>在输入面板开启双队实时胜率，可以查看开局和每个已播回合的胜率。</div>
         </div>
     `;
   plistMeta.textContent = "输入名字后点击开始，左侧会显示角色状态，右侧自动播放整场战斗。";
@@ -694,7 +694,7 @@ export function renderPlayers(
  * HP 条、死亡特效和文本分段都来自 core/WASM 提供的 clip.parts[]。
  *
  * @param {FrameUpdate} frame — 当前帧数据
- * @param {number} roundIndex — 帧序号
+ * @param {number} roundIndex — 界面显示的引擎回合（从 1 开始）
  * @param {FightState[]} [previousStates=frame.states] — 上一帧的状态（默认同当前帧）
  * @param {Map<number, FightPlayer>} playersById — playerId → 玩家对象索引
  * @returns {string} 帧的 HTML 字符串，无有效行时返回空字符串

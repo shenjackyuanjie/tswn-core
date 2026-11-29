@@ -11,6 +11,7 @@
 
 /** @type {object|null} WASM 模块的 API 句柄，仅在首次 ensureApi() 时初始化 */
 let wasmApi = null;
+let wasmFiles = null;
 const MODULE_CACHE_BUST = Date.now().toString(36);
 
 function withCacheBust(url) {
@@ -32,7 +33,7 @@ function withCacheBust(url) {
  *   - show-wasm.js 与 pkg/ 同级    → 尝试 ./pkg/tswn_wasm.js
  *
  * @param {HTMLElement} modulePathInfo — 用于展示加载路径的 DOM 元素
- * @returns {Promise<{ mod: object, wasmUrl: URL }>} WASM 模块及对应 wasm URL
+ * @returns {Promise<{ mod: object, moduleUrl: URL, wasmUrl: URL }>} WASM 模块和实际选中的资源路径
  * @throws {Error} 若所有候选路径均加载失败
  */
 export async function loadModule(modulePathInfo) {
@@ -55,7 +56,7 @@ export async function loadModule(modulePathInfo) {
         try {
             const mod = await import(candidate.moduleUrl.href);
             modulePathInfo.textContent = `module: ${candidate.label}`;
-            return { mod, wasmUrl: candidate.wasmUrl };
+            return { mod, moduleUrl: candidate.moduleUrl, wasmUrl: candidate.wasmUrl };
         } catch (error) {
             lastError = error;
         }
@@ -76,11 +77,12 @@ export async function ensureApi(versionInfo, coreVersionInfo, modulePathInfo) {
     if (wasmApi) {
         return wasmApi;
     }
-    const { mod, wasmUrl } = await loadModule(modulePathInfo);
+    const { mod, moduleUrl, wasmUrl } = await loadModule(modulePathInfo);
     await mod.default({ module_or_path: wasmUrl });
     versionInfo.textContent = `wrapper: ${mod.version()}`;
     coreVersionInfo.textContent = `core: ${mod.core_version()}`;
     wasmApi = mod;
+    wasmFiles = { moduleUrl: moduleUrl.href, wasmUrl: wasmUrl.href };
     return wasmApi;
 }
 
@@ -130,11 +132,12 @@ export async function createBattleStreamSource(rawInput, versionInfo, coreVersio
     if (typeof api.BattleSession !== "function") {
         throw new Error("当前 tswn_wasm 包未导出 BattleSession");
     }
-    let session = new api.BattleSession(rawInput, {
+    const sessionOptions = {
         include_icons: false,
         ...(options.maxRounds == null ? {} : { max_rounds: options.maxRounds }),
         ...(options.evalRq == null ? {} : { eval_rq: options.evalRq }),
-    });
+    };
+    let session = new api.BattleSession(rawInput, sessionOptions);
     let terminalResult = null;
     let disposed = false;
     let failure = null;
@@ -156,6 +159,8 @@ export async function createBattleStreamSource(rawInput, versionInfo, coreVersio
         options.metrics?.sessionCreated(performance.now() - createStart);
         return {
             raw_input: rawInput,
+            sessionOptions,
+            wasmFiles,
             seed_line: extractSpecifiedSeedLine(rawInput),
             players: playersFromBattleReplayStates(initialStates),
             initial_states: initialStates,

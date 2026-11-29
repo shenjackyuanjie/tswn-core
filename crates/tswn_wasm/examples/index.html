@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark">
     <meta name="darkreader-lock">
     <title>tswn_wasm Show Demo</title>
-    <link rel="stylesheet" href="./show.css?v=0.5.13">
+    <link rel="stylesheet" href="./show.css?v=0.6.1">
     <script>
         (() => {
             try {
@@ -39,10 +39,20 @@
                     <div class="plist-subtitle">tswn_wasm show demo，尽量复刻原版与 fast-namerena 的观感。</div>
                     <div id="plistMeta" class="plist-meta">输入名字后点击开始，左侧会显示角色状态，右侧自动播放整场战斗。</div>
                 </div>
+                <details id="rateChart" class="rate-chart" hidden open>
+                    <summary>实时胜率 · 第一队走势</summary>
+                    <div class="rate-caption"></div>
+                    <div class="rate-plot"></div>
+                    <div class="rate-nav">
+                        <input type="range" min="0" max="0" step="1" value="0" aria-label="浏览胜率历史">
+                        <button type="button" class="rate-follow">跟随回放</button>
+                        <button type="button" class="rate-save">保存 PNG</button>
+                    </div>
+                </details>
                 <div id="playerList" class="player-groups">
                     <div class="welcome">
                         <div><strong>战斗还没开始。</strong></div>
-                        <div>这个页面是 Fight-only 的 show 风格演示，不再混合胜率功能。</div>
+                        <div>双队对战可以在输入面板开启实时胜率。</div>
                         <div>点击右侧输入面板里的 <strong>开始</strong>，会按回放顺序自动推进整场战斗。</div>
                     </div>
                 </div>
@@ -76,10 +86,14 @@
                     <textarea id="input_name" placeholder="每行输入一个名字&#10;&#10;组队对战时用空行隔开组队"></textarea>
                 </div>
                 <div id="inputStatus" class="panelstatus">会使用 show 风格自动播放整场战斗。</div>
+                <div class="rate-options">
+                    <label><input id="liveRateToggle" type="checkbox"> 双队实时胜率</label>
+                    <label>每回合 <input id="rateSamples" type="number" inputmode="numeric" min="1" max="10000" value="10000" step="1" disabled> 场</label>
+                </div>
                 <div class="panelfooter">
                     <div class="input-note">每行输入一个名字。</div>
                     <div class="input-note">组队战时用空行分组，效果与原站一致。</div>
-                    <div class="input-note">首行输入 !test! 后可评分：单名评分、同名两行单挑；再单独加一行 ! 可切换强化。固定 10000 场。</div>
+                    <div class="input-note">首行输入 !test!：不同名字连续写是组队评分；测对战胜率请在对手之间留空行。单名评分、同名两行单挑；评分时可单独加一行 ! 切换强化。</div>
                 </div>
                 <div class="goBar">
                     <button id="startBtn" class="goBtn">开 始</button>
@@ -162,7 +176,7 @@
             <button id="turboBtn" class="micon" title="极速" aria-label="极速">
                 <svg class="svgicon" fill="white" height="24" width="24" viewBox="0 0 24 24"><path d="M2 18l6-6L2 6v12zm7-12v12l6-6L9 6zm7 0v12l6-6L16 6z"/></svg>
             </button>
-            <button id="refreshBtn" class="micon" title="从头开始播放" aria-label="从头开始播放">
+            <button id="refreshBtn" class="micon" title="退回开局并暂停" aria-label="退回开局并暂停">
                 <svg class="svgicon" fill="white" height="24" width="24" viewBox="0 0 24 24"><path d="M22 18l-6-6 6-6v12zm-7-12v12l-6-6 6-6zm-7 0v12l-6-6 6-6z"/></svg>
             </button>
             <button id="shareBtn" class="micon" title="复制分享链接" aria-label="复制分享链接">
@@ -178,6 +192,6 @@
     </div>
 
     <script type="module" src="./show-theme-compat.js?v=20261013c"></script>
-    <script type="module" src="./show.js?v=0.5.13"></script>
+    <script type="module" src="./show.js?v=0.6.1"></script>
 </body>
 </html>

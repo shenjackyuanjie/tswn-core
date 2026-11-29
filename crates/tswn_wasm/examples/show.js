@@ -26,11 +26,13 @@ import {
   readStaticReplayInputFromSearch,
 } from "./show-routing.js";
 import { ensureApi, createBattleStreamSource } from "./show-wasm.js";
-import { parseScoreTestInput, scoreCheckpointHtml, startScoreWorker } from "./show-score-test.js";
+import { parseScoreTestInput, scoreCheckpointHtml, startScoreWorker, winRateTableHtml } from "./show-score-test.js";
 
 import { BattleStreamController } from "./show-stream.js";
 import { BattleDisplay } from "./show-display.js";
 import { BattleMetrics } from "./show-metrics.js";
+import { startLiveRate } from "./show-live-rate.js";
+import { createRateChart } from "./show-rate-chart.js";
 
 // ============================================================================
 // 默认示例输入 — 可在页面中直接点击"示例"按钮填入
@@ -75,6 +77,9 @@ const plistMeta = document.querySelector("#plistMeta");
 const headerMeta = document.querySelector("#headerMeta");
 const runtimeModeInfo = document.querySelector("#runtimeModeInfo");
 const replayModeText = runtimeModeInfo.textContent;
+const rateToggle = document.querySelector("#liveRateToggle");
+const rateSamples = document.querySelector("#rateSamples");
+const rateHost = document.querySelector("#rateChart");
 /** @type {HTMLElement} */
 const detailContent = document.querySelector("#detailContent");
 /** @type {HTMLInputElement} */
@@ -180,6 +185,8 @@ let metricsReported = false;
 let streamError = null;
 let battleGenerationToken = 0;
 let stopScoreWorker = null;
+let liveRate = null;
+let rateChart = null;
 /** @type {FightState[]} 当前左侧面板对应的状态快照 */
 let currentVisibleStates = [];
 /** @type {number|null} 当前详情面板打开的 playerId */
@@ -222,6 +229,7 @@ const {
   pausePlayback, resumePlayback, togglePausePlayback, stepPlaybackTo,
   stepPlaybackForward, nextVisibleCursor, nextFrameCursor,
 } = createShowPlayback({
+  get liveRate() { return liveRate; },
   get currentBattle() { return currentBattle; }, set currentBattle(value) { currentBattle = value; },
   get streamController() { return streamController; }, set streamController(value) { streamController = value; },
   get battleDisplay() { return battleDisplay; }, set battleDisplay(value) { battleDisplay = value; },
@@ -365,6 +373,11 @@ function setLoading(loading) {
 }
 
 function clearCurrentReplayView() {
+  liveRate?.dispose();
+  liveRate = null;
+  rateChart?.dispose();
+  rateChart = null;
+  rateHost.hidden = true;
   stopScoreWorker?.();
   stopScoreWorker = null;
   runtimeModeInfo.textContent = replayModeText;
@@ -606,7 +619,8 @@ function clearCurrentNickname() {
  * @returns {Promise<void>}
  */
 function showScoreTest(scoreInput) {
-  const { input, label } = scoreInput;
+  const { input, label, groups } = scoreInput;
+  const progressText = groups ? "每队计算 10000 场" : "累计 1000 场和 10000 场时显示结果";
   const cancel = document.createElement("button");
   cancel.className = "goBtn";
   cancel.textContent = "停止测试";
@@ -614,13 +628,14 @@ function showScoreTest(scoreInput) {
   names.className = "score-test-names";
   names.textContent = input;
   playerList.replaceChildren(names);
-  plistMeta.textContent = label + " · 固定 10000 场";
-  runtimeModeInfo.textContent = "使用 Worker 在后台评分。";
-  headerMeta.textContent = label + " · 计算中，累计 1000 场和 10000 场时显示结果。";
-  battleRows.replaceChildren(cancel);
+  plistMeta.textContent = label + (groups ? ` · ${groups.length} 队` : " · 固定 10000 场");
+  runtimeModeInfo.textContent = "使用 Worker 在后台计算。";
+  headerMeta.textContent = label + " · 计算中，" + progressText + "。";
+  const results = document.createElement("div");
+  battleRows.replaceChildren(cancel, results);
   closePanel(inputPanel);
   setLoading(false);
-  setInputStatus("正在后台评分。");
+  setInputStatus("正在后台计算" + label + "。");
 
   function finish(message, isError = false) {
     stopScoreWorker?.();
@@ -634,19 +649,23 @@ function showScoreTest(scoreInput) {
   try {
     stopScoreWorker = startScoreWorker(scoreInput, {
       onCheckpoint(progress) {
-        battleRows.insertAdjacentHTML("beforeend", scoreCheckpointHtml(progress));
-        if (progress.done) {
-          finish(label + " · 完成 10000 场。");
+        if (groups) {
+          results.innerHTML = winRateTableHtml(progress.results);
+          const message = `${label} · 已完成 ${progress.results.length}/${groups.length} 队。`;
+          if (progress.done) finish(message);
+          else headerMeta.textContent = message;
         } else {
-          headerMeta.textContent = label + " · 已完成 10%，继续计算。";
+          results.insertAdjacentHTML("beforeend", scoreCheckpointHtml(progress));
+          if (progress.done) finish(label + " · 完成 10000 场。");
+          else headerMeta.textContent = label + " · 已完成 10%，继续计算。";
         }
       },
       onError(message) {
-        finish("评分失败：" + message, true);
+        finish(label + "失败：" + message, true);
       },
     });
   } catch (error) {
-    finish("评分启动失败：" + formatError(error), true);
+    finish(label + "启动失败：" + formatError(error), true);
   }
 }
 
@@ -659,8 +678,15 @@ async function startBattle({ persistInput = true } = {}) {
     return;
   }
   let scoreInput;
+  let samples = 0;
   try {
     scoreInput = parseScoreTestInput(rawInput);
+    if (!scoreInput && rateToggle.checked) {
+      samples = rateSamples.valueAsNumber;
+      if (!Number.isInteger(samples) || samples < 1 || samples > Number(rateSamples.max)) {
+        throw new Error(`每回合采样场数须为 1～${rateSamples.max} 的整数。`);
+      }
+    }
   } catch (error) {
     setInputStatus(error.message, true);
     openInputEditor();
@@ -701,6 +727,18 @@ async function startBattle({ persistInput = true } = {}) {
       winner_ids: [], final_states: source.initial_states,
     };
     battleDisplay = new BattleDisplay(source.players, key => source.loadIcon(key), nicknameForKey);
+    if (samples) {
+      rateHost.hidden = false;
+      rateChart = createRateChart(rateHost, samples, stepPlaybackTo);
+      try {
+        const groups = new Set(source.players.map(p => p.input_team_index));
+        if (groups.size !== 2 || !groups.has(0) || !groups.has(1)) throw new Error("实时胜率需要两队自动对战。");
+        const worker = new Worker(new URL("./show-rate-worker.js", import.meta.url), { type: "module" });
+        liveRate = startLiveRate(source, samples, worker, rateChart.render);
+      } catch (error) {
+        rateChart.render([], 0, formatError(error));
+      }
+    }
     // 在首次拉取源代码前，初始 DOM 和加载状态已经就绪。
     closePanel(inputPanel);
     beginReplayPlayback(currentBattle, { autoPlay: false });
@@ -723,6 +761,7 @@ async function startBattle({ persistInput = true } = {}) {
         currentBattle.final_states = event.data.final_states;
         currentBattle.winner_ids = event.data.winner_ids;
         markReplayPlanComplete(currentPlan, event.data);
+        liveRate?.seek(currentPlan, playbackCursor);
       } else if (event.type === "error") {
         failStreaming(event.error);
       }
@@ -731,6 +770,7 @@ async function startBattle({ persistInput = true } = {}) {
     void autoplayFromCurrentCursor();
   } catch (error) {
     if (generation !== battleGenerationToken) return;
+    liveRate?.dispose();
     streamController?.dispose();
     source?.dispose();
     setInputStatus(formatError(error), true);
@@ -745,6 +785,7 @@ async function startBattle({ persistInput = true } = {}) {
  * @returns {Promise<void>}
  */
 function failStreaming(error) {
+  liveRate?.dispose();
   streamError = error;
   pausePlayback();
   streamController?.dispose();
@@ -752,6 +793,7 @@ function failStreaming(error) {
 }
 
 window.addEventListener("pagehide", () => {
+  liveRate?.dispose();
   battleGenerationToken += 1;
   stopPlaybackLoop();
   stopScoreWorker?.();
@@ -806,10 +848,13 @@ playAgainBtn.addEventListener("click", () => {
   void replayCurrent();
 });
 
-// 刷新按钮：重播当前回放
+// 快退停在开局；结束面板的「再播一次」仍会自动播放。
 refreshBtn.addEventListener("click", () => {
-  void replayCurrent();
+  if (currentBattle) stepPlaybackTo(0);
+  else openInputEditor();
 });
+
+rateToggle.addEventListener("change", () => { rateSamples.disabled = !rateToggle.checked; });
 
 shareBtn.addEventListener("click", () => {
   void copyCurrentShareUrl();
@@ -1010,7 +1055,13 @@ async function main() {
   }
 
   try {
-    await ensureApi(versionInfo, coreVersionInfo, modulePathInfo);
+    const api = await ensureApi(versionInfo, coreVersionInfo, modulePathInfo);
+    if (api.BattleSession?.state_rate_max_samples) {
+      rateSamples.max = String(api.BattleSession.state_rate_max_samples());
+    } else {
+      rateToggle.disabled = true;
+      rateToggle.title = "当前 WASM 包未提供实时胜率";
+    }
     if (staticInput?.ok) {
       await startBattle({ persistInput: false });
       return;

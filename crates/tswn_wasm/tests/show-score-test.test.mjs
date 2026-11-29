@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseScoreTestInput, runScoreTest, scoreCheckpointHtml, startScoreWorker } from "../examples/show-score-test.js";
+import { parseScoreTestInput, runGroupWinRates, runScoreTest, scoreCheckpointHtml, startScoreWorker, winRateTableHtml } from "../examples/show-score-test.js";
 
 test("识别四种评分输入，不改变普通对局入口", () => {
   assert.equal(parseScoreTestInput("alpha\n\nbeta"), null);
@@ -12,14 +12,61 @@ test("识别四种评分输入，不改变普通对局入口", () => {
     ["alpha\nalpha", false, "普通单挑"],
     ["alpha", true, "强化评分"],
     ["alpha\nalpha", true, "强化单挑"],
-    ["alpha\nbeta", false, "普通评分"],
+    ["alpha\nbeta", false, "普通组队评分"],
   ]) {
     const input = `\uFEFF\r\n  !test! \r\n\r\n${enhanced ? "!\r\n\r\n" : ""}${body.replaceAll("\n", "\r\n")}\r\n`;
     assert.deepEqual(parseScoreTestInput(input), { input: body, enhanced, label });
   }
-  for (const raw of ["!test!", "!test!\n!", "!test!\nalpha\n \nbeta", "!test!\n!test!\nalpha", "!test!\nalpha\nseed:1"]) {
-    assert.throws(() => parseScoreTestInput(raw), /请输入一组名字/);
+  for (const raw of ["!test!", "!test!\n!", "!test!\n!test!\nalpha", "!test!\nalpha\nseed:1"]) {
+    assert.throws(() => parseScoreTestInput(raw), /请输入名字/);
   }
+});
+
+test("空行才分队测胜率，连续不同名仍对陪测队伍评分", () => {
+  const first = "黄石00426989047203@abruce";
+  const second = "Ⅹ q5H2HO5@新纪元";
+  assert.deepEqual(parseScoreTestInput(`!test!\n${first}\n${second}`), {
+    input: `${first}\n${second}`, enhanced: false, label: "普通组队评分",
+  });
+  assert.deepEqual(parseScoreTestInput(`!test!\r\n\r\n${first}\r\n \r\n${second}`), {
+    input: `${first}\n \n${second}`, groups: [[first], [second]], label: "对战胜率",
+  });
+  assert.deepEqual(parseScoreTestInput("!test!\nalpha\nbeta\n\ngamma\n\ndelta").groups, [
+    ["alpha", "beta"], ["gamma"], ["delta"],
+  ]);
+  assert.throws(() => parseScoreTestInput("!test!\n!\nalpha\n\nbeta"), /仅用于强化陪测/);
+});
+
+test("按顺序统计每组对其余组的胜率，不改写队伍内的名字", () => {
+  const groups = [["alpha", "beta"], ["Ⅹ q5H2HO5@新纪元"], ["<delta>"]];
+  const inputs = [];
+  const checkpoints = [];
+  let freed = 0;
+  class Session {
+    constructor(raw, total, options) {
+      inputs.push(raw);
+      assert.equal(total, 10000);
+      assert.deepEqual(options, { thread: 1 });
+    }
+    step(count) {
+      assert.equal(count, 10000);
+      return { rounds_done: count, total_rounds: count, wins: 3333, percent: 33.33, done: true };
+    }
+    free() { freed++; }
+  }
+  runGroupWinRates({ WinRateSession: Session }, groups, progress => checkpoints.push(progress));
+  assert.deepEqual(inputs, [
+    "alpha\nbeta\n\nⅩ q5H2HO5@新纪元\n\n<delta>",
+    "Ⅹ q5H2HO5@新纪元\n\nalpha\nbeta\n\n<delta>",
+    "<delta>\n\nalpha\nbeta\n\nⅩ q5H2HO5@新纪元",
+  ]);
+  assert.deepEqual(checkpoints.map(progress => [progress.results.length, progress.done]), [[1, false], [2, false], [3, true]]);
+  assert.equal(freed, 3);
+  const html = winRateTableHtml(checkpoints.at(-1).results);
+  assert.match(html, /对战胜率/);
+  assert.match(html, /33\.33%/);
+  assert.match(html, /&lt;delta&gt;/);
+  assert.doesNotMatch(html, /实力评分|技能／动作/);
 });
 
 test("同一会话累计推进两个检查点并释放", () => {

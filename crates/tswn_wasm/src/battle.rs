@@ -50,6 +50,12 @@ impl BattleSession {
     #[wasm_bindgen(unchecked_return_type = "BattlePlayerState[]")]
     /// 返回当前边界的规范玩家快照数组。
     pub fn current_states(&self) -> WasmResult<JsValue> { dto_to_js(self.inner.current_states()) }
+    /// 单个开局或帧末边界的采样上限。
+    pub fn state_rate_max_samples() -> u32 { CoreBattleSession::STATE_RATE_MAX_SAMPLES }
+    /// 克隆当前边界分批续局，返回输入第一队胜、第二队胜、未决的次数。
+    pub fn current_win_rate_batch(&self, start: u32, count: u32) -> WasmResult<Vec<u32>> {
+        Ok(self.inner.current_win_rate_batch(start, count).map_err(cli_api_error)?.to_vec())
+    }
     #[wasm_bindgen(unchecked_return_type = "BattleReplayFrame | null")]
     /// 同步推进至下一可见帧；正常结束或截断后返回 JS null，可重复调用。
     /// Runtime 失败会保留 sticky error 并重复抛错，应停止推进并释放会话。

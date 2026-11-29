@@ -19,7 +19,7 @@ export function appendFrameToReplayPlan(plan, frame, previousStates, playersById
     if (frame.frame_index != null && frame.frame_index !== frameIndex) {
         throw new Error("replay plan frame_index must be consecutive");
     }
-    const chunks = buildFrameRows(frame, frameIndex, previousStates, playersById);
+    const chunks = buildFrameRows(frame, (frame.round_index ?? frameIndex) + 1, previousStates, playersById);
     const framePlan = {
         frameIndex, frame, previousStates, chunks,
         start: plan.flatChunks.length,

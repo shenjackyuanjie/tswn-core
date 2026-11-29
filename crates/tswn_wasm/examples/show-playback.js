@@ -273,6 +273,7 @@ export function createShowPlayback(state, { playerList, battleRows, endPanel, he
     const wasFinished = state.playbackFinished;
     const targetCursor = Math.max(0, Math.min(cursor, state.currentPlan.totalChunks));
     state.playbackCursor = targetCursor;
+    state.liveRate?.seek(state.currentPlan, targetCursor);
     state.playbackFinished = state.currentBattle.source_done && state.playbackCursor >= state.currentPlan.totalChunks;
 
     if (forceReset) {
@@ -280,6 +281,7 @@ export function createShowPlayback(state, { playerList, battleRows, endPanel, he
       appendChunksBetween(0, targetCursor);
     } else if (targetCursor === previousCursor && wasFinished === state.playbackFinished) {
       // 游标没动且完成状态没变，无需重新渲染
+      syncPlaybackUi();
       return;
     } else if (targetCursor !== previousCursor) {
       if (!wasFinished && targetCursor > previousCursor) {
@@ -383,6 +385,7 @@ export function createShowPlayback(state, { playerList, battleRows, endPanel, he
       state.playbackCursor += 1;
 
       if (state.playbackCursor >= framePlan.end) {
+        state.liveRate?.seek(state.currentPlan, state.playbackCursor);
         renderFrameSidebar(framePlan);
         maybeStoreFrameCheckpoint(framePlan);
       }
