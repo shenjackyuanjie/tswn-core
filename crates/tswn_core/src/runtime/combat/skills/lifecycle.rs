@@ -350,12 +350,7 @@ impl CombatRuntime {
         };
 
         updates.add_with(|| RuntimeFrame::replay_update(actor.0 as usize, actor.0 as usize, "[0]使用[幻术]", 60));
-        self.effects.push(QueuedEffect::SpawnWithMessage {
-            caster: actor,
-            template: Box::new(shadow_template),
-            message: std::borrow::Cow::Borrowed("召唤出[1]"),
-        });
-        self.drain_effects_into(updates);
+        self.drain_spawn_with_message_into(actor, shadow_template, "召唤出[1]", updates);
 
         let current_level = self
             .entities

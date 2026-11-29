@@ -1001,3 +1001,40 @@ fn custom_context_requires_capability_for_entity_slot_mutation() {
         Some(&SlotValue::Bool(true))
     );
 }
+
+#[test]
+fn spawn_with_message_uses_next_entity_id_after_pending_effects() {
+    for pending in [false, true] {
+        let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::minimal_1v1(10, 10, 3));
+        let caster = EntityIdx(0);
+        let mut updates = RunUpdates::new();
+        let first_spawn = runtime.entities.len();
+
+        if pending {
+            runtime.effects.push(QueuedEffect::SpawnSilent {
+                caster,
+                template: Box::new(PlayerTemplate::new(0, "queued", 1, 5, 1)),
+            });
+        }
+
+        runtime.drain_spawn_with_message_into(caster, PlayerTemplate::new(0, "summoned", 1, 5, 1), "召唤出[1]", &mut updates);
+
+        let spawned = EntityIdx((first_spawn + usize::from(pending)) as u32);
+        if pending {
+            assert_eq!(
+                runtime.entities.get(EntityIdx(first_spawn as u32)).unwrap().template.name,
+                "queued"
+            );
+        }
+        let entity = runtime.entities.get(spawned).unwrap();
+        assert_eq!(entity.template.name, "summoned");
+        assert_eq!(entity.runtime.team, 0);
+        assert!(runtime.world.team_alive(0).unwrap().contains(&spawned));
+        assert!(runtime.effects.is_empty());
+        assert_eq!(updates.updates.len(), 1);
+        let update = &updates.updates[0];
+        assert_eq!(update.message, "召唤出[1]");
+        assert_eq!(update.caster, caster.0 as usize);
+        assert_eq!(update.target, spawned.0 as usize);
+    }
+}
