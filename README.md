@@ -7,6 +7,7 @@
 ## 当前状态
 
 - 核心 crate 当前版本为 `tswn_core 0.8.0`。版本明细见 [核心更新日志](crates/tswn_core/CHANGELOG.md#080---2026-11-26)。
+- 在仓库根目录运行 `uv run scripts/serve_wasm.py` 可打开浏览器回放页。从「对局设置」挑选 Boss，或开启双队实时胜率查看从开局到当前回合的完整曲线。示例输入和操作见 [WASM 回放说明](crates/tswn_wasm/examples/README.md#对局设置与-boss-挑战)。
 - 普通 1v1、2v2 的批量胜率计算合并了行动条推进和选敌中的重复遍历。逐 seed 对照覆盖 458,752 局。见 [固定阵容胜率优化](crates/tswn_core/CHANGELOG.md#固定阵容胜率优化)。
 - 固定阵容胜率批处理复用 seed 缓冲、队伍身份和场前状态。Boss 单挑按原版胜率模式逐场比较，覆盖 51,576,000 场。验证范围见 [胜率复查](docs/reviews/2026-11-21-boss-win-rate-parity.md)。
 - CLI 已覆盖普通对战、JSONL 流式日志、runtime diff 输出、benchmark、图标导出、DIY/OL overlay 导出等常用入口。

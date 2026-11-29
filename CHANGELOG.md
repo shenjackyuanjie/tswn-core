@@ -2,6 +2,11 @@
 
 本文件记录跨 crate 的维护与兼容性变更；各 crate 的版本发布历史仍以对应 CHANGELOG 为准。
 
+## 未发布 · 2026-11-29 Boss 挑战与回放
+
+- Core 接入八云紫、天童爱丽丝、FOX 与 RABBIT 小队、RC 和涵虚。战报用 `dialogue` 标识 Boss 台词并独立分行，WASM 和 Python 沿用相同的片段语义。见 [核心更新日志](crates/tswn_core/CHANGELOG.md#boss-与战斗回放)。
+- WASM 回放页可从「对局设置」选 Boss。双队胜率在每个回合采满后落点，横轴自动缩放并随播放、后退和快退同步。手机支持从播放栏打开设置和长按保存胜率图。见 [WASM 回放说明](crates/tswn_wasm/examples/README.md#双队实时胜率)。
+
 ## 未发布 · 2026-11-28 固定阵容胜率热路径优化
 
 - 减少防御与受伤钩子的空计划、主动技能概率分发和回合后处理的开销。固定小队的身份串混入按四局交错执行，分身共享同一 worker 内的固定技能布局。见[核心更新日志](crates/tswn_core/CHANGELOG.md#固定阵容胜率热路径优化)。
