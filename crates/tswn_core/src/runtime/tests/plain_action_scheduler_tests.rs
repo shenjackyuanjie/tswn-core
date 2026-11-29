@@ -495,3 +495,22 @@ fn terminal_plain_action_skips_recover_newline_and_post_action_chain() {
         "terminal action must not run post-action states"
     );
 }
+
+#[test]
+fn ordinary_action_does_not_create_empty_boss_state() {
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+        vec![
+            PlayerTemplate::new(1, "actor", 0, 100, 3)
+                .with_speed(1)
+                .with_speed_points(crate::runtime::MOVE_POINT_THRESHOLD + 1),
+            PlayerTemplate::new(2, "enemy", 1, 100, 3).with_speed(1),
+        ],
+        ExtensionRegistry::default(),
+    ));
+
+    let round = runtime.run_minimal_round();
+
+    assert_eq!(round.action.map(|action| action.actor), Some(EntityIdx(0)));
+    assert!(round.winner_team.is_none());
+    assert!(runtime.entities.iter().all(|(_, entity)| entity.runtime.boss.is_none()));
+}
