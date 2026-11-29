@@ -13,35 +13,47 @@
 .rate-options { flex-wrap: wrap; font-size: 13px; }
 .rate-options input[type=checkbox] { width: auto; }
 .rate-options input[type=number] { width: 5.5em; }
-.rate-chart {
-    --rate-line: var(--sky-3);
-    position: absolute;
-    left: 12px;
-    bottom: 12px;
-    z-index: 3;
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    width: min(370px, calc(100% - 24px));
-    max-height: calc(100% - 16px);
-    overflow: hidden;
-    color: var(--ink);
-    background: var(--paper);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    box-shadow: 0 3px 14px #0003;
-}
-.rate-chart[hidden], .rate-window-content[hidden], .rate-chart.is-collapsed .rate-window-resize { display: none; }
-.rate-chart.is-collapsed { height: auto !important; }
-.rate-window-header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); cursor: move; touch-action: none; user-select: none; }
-.rate-window-actions { display: flex; gap: 4px; }
-.rate-window-header button { padding: 3px 5px; font-size: 12px; }
-.rate-window-content { overflow: auto; padding: 2px 10px 18px; }
-.rate-window-resize { position: absolute; right: 1px; bottom: 1px; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--ink) 4px 5px); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
-.rate-caption { margin-top: 6px; font-size: 12px; }
-.rate-plot { aspect-ratio: 360 / 145; }
-.rate-plot svg { display: block; width: 100%; }
-.rate-plot [data-cursor] { cursor: pointer; }
+/* 胜率面板的布局、队伍徽标与图表样式沿用 KODU16。 */
+.rate-window { position: absolute; left: 12px; bottom: 12px; z-index: 3; width: min(370px, calc(100% - 24px)); max-height: min(65vh, calc(100% - 16px)); display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--paper); color: var(--ink); font-size: 14px; box-shadow: 0 3px 14px #0003; }
+.rate-window[hidden] { display: none; }
+/* 只有标题栏和缩放角接管指针，正文图表与历史滑块保持原有行为。 */
+.rate-window-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); cursor: move; touch-action: none; user-select: none; }
+.rate-window-header button { font-size: 12px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-strong); color: var(--ink); box-shadow: none; cursor: pointer; }
+.rate-window-actions { display: flex; align-items: center; gap: 6px; }
+.rate-window-header button:disabled { opacity: .45; cursor: not-allowed; background: var(--surface-soft); }
+.rate-window-content { min-height: 0; overflow: auto; padding: 10px 12px 22px; flex: 1 1 auto; }
+.rate-window-resize { position: absolute; bottom: 2px; right: 2px; width: 20px; height: 20px; cursor: nwse-resize; touch-action: none; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--muted) 4px 5px); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.rate-team { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; }
+/* 只给右侧胜率数字着浅色；等待状态使用中性底色。 */
+.rate-value { align-self: flex-start; flex: 0 0 auto; min-width: 78px; padding: 5px 9px; border: 1px solid hsl(var(--rate-hue) 55% 73%); border-radius: 7px; background: hsl(var(--rate-hue) 75% 90%); color: #111; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
+.rate-value.is-pending { background: #f1f3f5; border-color: #cbd1d6; }
+.rate-member { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.rate-member img { width: 24px; height: 24px; image-rendering: pixelated; }
+
+/* 蓝色折线只读取缓存；透明大点击区让节点在触屏和鼠标下都易选中。 */
+.rate-chart { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.rate-chart-title { font-weight: 600; margin-bottom: 5px; }
+.rate-chart-plot > svg { display: block; width: 100%; overflow: visible; }
+.rate-chart-node { cursor: pointer; outline: none; }
+.rate-chart-hit { fill: transparent; }
+.rate-chart-dot { fill: #2484e4; stroke: var(--surface-strong); stroke-width: 1.5; }
+.rate-chart-node.is-current .rate-chart-dot, .rate-chart-node:hover .rate-chart-dot, .rate-chart-node:focus .rate-chart-dot { fill: #0856b6; stroke: #0856b6; stroke-width: 3; }
+.rate-chart-node.is-current .rate-chart-dot { r: 5px; }
+.rate-chart-tip, .rate-chart-window { font-size: 12px; line-height: 1.5; min-height: 18px; }
+.rate-chart-nav { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.rate-chart-nav input[type="range"] { flex: 1; min-width: 0; width: auto; padding: 0; accent-color: #2484e4; }
+.rate-chart-nav button { flex: 0 0 auto; border-radius: 5px; font-size: 12px; padding: 3px 6px; color: var(--ink); background: var(--surface-strong); border: 1px solid var(--border); box-shadow: none; }
+
+
+.rate-window-content[hidden], .rate-window.is-collapsed .rate-window-resize { display: none; }
+.rate-window.is-collapsed { height: auto !important; }
+.rate-window[style*="height:"] { max-height: calc(100% - 16px); }
+.rate-window-header .rate-collapse { padding: 0; color: inherit; background: transparent; border: 0; border-radius: 0; font: inherit; cursor: inherit; }
+.rate-window-header .rate-collapse:focus-visible { outline: 2px solid var(--sky-3); }
+.rate-team > div { min-width: 0; }
+.rate-member img { flex: 0 0 24px; }
+.rate-plot { aspect-ratio: 340 / 168; }
+.rate-chart-plot image { image-rendering: pixelated; }
 
 #rateExport {
     box-sizing: border-box;

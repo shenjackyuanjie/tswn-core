@@ -7,6 +7,7 @@ export function setupRateWindow(panel) {
   const content = panel.querySelector(".rate-window-content");
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   let drag = null;
+  let draggedTitle = false;
 
   function place(x, y, w, h) {
     const maxWidth = Math.max(1, stage.clientWidth - 16);
@@ -26,8 +27,9 @@ export function setupRateWindow(panel) {
       place(panel.offsetLeft, panel.offsetTop, panel.offsetWidth, parseFloat(panel.style.height));
   }
   collapse.addEventListener("click", () => {
+    if (draggedTitle) { draggedTitle = false; return; }
     content.hidden = !content.hidden;
-    collapse.textContent = content.hidden ? "展开" : "收起";
+    collapse.title = content.hidden ? "展开胜率面板" : "收起胜率面板";
     collapse.setAttribute("aria-expanded", String(!content.hidden));
     panel.classList.toggle("is-collapsed", content.hidden);
     fit();
@@ -35,15 +37,21 @@ export function setupRateWindow(panel) {
   header.querySelector(".rate-window-reset").addEventListener("click", () => panel.removeAttribute("style"));
   for (const element of [header, handle]) {
     element.addEventListener("pointerdown", event => {
-      if (drag || event.button !== 0 || event.target.closest("button")) return;
+      const button = event.target.closest("button");
+      if (drag || event.button !== 0 || (button && button !== collapse)) return;
+      draggedTitle = false;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: panel.offsetLeft,
         top: panel.offsetTop, width: panel.offsetWidth, height: parseFloat(panel.style.height) || panel.offsetHeight };
-      element.setPointerCapture(event.pointerId);
-      event.preventDefault();
+      (button || element).setPointerCapture(event.pointerId);
+      if (!button) event.preventDefault();
     });
     element.addEventListener("pointermove", event => {
       if (drag?.id !== event.pointerId) return;
       const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+      if (collapse.hasPointerCapture(event.pointerId)) {
+        if (!draggedTitle && Math.hypot(dx, dy) < 4) return;
+        draggedTitle = true;
+      }
       if (element === handle) {
         place(drag.left, drag.top, drag.width + dx, drag.height + dy);
       } else {

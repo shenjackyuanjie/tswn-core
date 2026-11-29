@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { startLiveRate } from "../examples/show-live-rate.js";
 import { chartSvg, createRateChart } from "../examples/show-rate-chart.js";
+import { rateTeams } from "../examples/show-rate-summary.js";
 
 function fixture() {
   const requests = [];
@@ -75,13 +76,27 @@ function chartFixture() {
   const markers = {}, ticks = {}, caption = {};
   const parts = { ".rate-series": series, ".rate-markers": markers, ".rate-ticks": ticks };
   const svg = { querySelector: key => parts[key], createSVGPoint: () => ({}) };
-  const elements = { ".rate-plot": { firstElementChild: svg }, ".rate-caption": caption, ".rate-save": {} };
+  const badges = [0, 1].map(() => ({ style: { setProperty() {}, removeProperty() {} }, classList: { toggle() {} } }));
+  const progress = {}, unresolved = {};
+  const summary = { querySelector: key => key === "small" ? unresolved : progress, querySelectorAll: () => badges };
+  const elements = { ".rate-plot": { firstElementChild: svg }, ".rate-caption": caption, ".rate-save": {},
+    ".rate-chart-nav input": {}, ".rate-follow": {}, ".rate-chart-window": {}, ".rate-summary": summary };
   const chart = createRateChart({ querySelector: key => elements[key] }, 75, () => {});
-  return { chart, markers, caption, coords, series, ticks };
+  return { chart, markers, caption, coords, series, ticks, badges, progress, unresolved };
 }
 
+test("胜率名单和队首头像按输入队伍对应 Core 的胜场数组", () => {
+  const players = [[1, "乙"], [0, "甲"], [1, "丙"]].map(([group, name]) => ({
+    input_team_index: group, team_index: 1 - group, id_name: name, display_name: "简称", icon_key: name,
+  }));
+  const display = { state: p => p, iconBase64: new Map(players.map(p => [p.icon_key, p.id_name])) };
+  const teams = rateTeams(players, display);
+  assert.deepEqual(teams.map(t => t.map(p => p.name)), [["甲"], ["乙", "丙"]]);
+  assert.deepEqual(teams.map(t => t[0].icon), ["data:image/png;base64,甲", "data:image/png;base64,乙"]);
+});
+
 test("同一回合先报告进度，采满才画点；旧节点在采样时保持原位", () => {
-  const { chart, markers, caption } = chartFixture();
+  const { chart, markers, caption, badges, progress, unresolved } = chartFixture();
   const history = [{ round: 0, cursor: 0, counts: [50, 25, 0] }];
   chart.render(history, 1, "", null);
   const initialSvg = markers.innerHTML;
@@ -91,13 +106,20 @@ test("同一回合先报告进度，采满才画点；旧节点在采样时保�
     chart.render(history, 1, "", { round: 3, counts });
     assert.match(caption.textContent, new RegExp(`第 3 回合.*${counts[0] + counts[1]}/75 场`));
     assert.doesNotMatch(caption.textContent, /%/);
+    assert.deepEqual(badges.map(b => b.textContent), ["66.67%", "33.33%"]);
   }
   assert.match(initialSvg, /data-cursor="0"/);
   assert.equal(redraws, 0);
-  history.push({ round: 3, cursor: 7, counts: [32, 43, 0] });
+  history.push({ round: 3, cursor: 7, counts: [32, 40, 3] });
   chart.render(history, 2, "", null);
   assert.equal(redraws, 1);
-  assert.match(caption.textContent, /第一队 42.67%.*75\/75 场/);
+  assert.match(caption.textContent, /第一组 42.67%.*未决 4.00%/);
+  assert.equal(progress.textContent, "100% · 75 场");
+  assert.deepEqual(badges.map(b => b.textContent), ["42.67%", "53.33%"]);
+  assert.equal(unresolved.hidden, false);
+  chart.render(history, 1, "", null);
+  assert.deepEqual(badges.map(b => b.textContent), ["66.67%", "33.33%"]);
+  assert.equal(unresolved.hidden, true);
 });
 
 test("长局保留开局到当前的所有折线顶点，进退时按真实回合缩放", () => {
@@ -109,10 +131,10 @@ test("长局保留开局到当前的所有折线顶点，进退时按真实回�
     chart.render(history, length, "", null);
     assert.deepEqual(coords.map(p => p.x), history.slice(0, length).map(p => p.round));
     const last = history[length - 1].round;
-    assert.equal(series.viewBox, `0 0 ${Math.max(1, last)} 145`);
+    assert.equal(series.viewBox, `0 0 ${Math.max(1, last)} 168`);
     assert.match(ticks.innerHTML, />0<\/text>/);
     assert.match(ticks.innerHTML, new RegExp(`>${last}</text>`));
-    assert.equal(coords.at(-1).y, 106 - 0.9 * (history[length - 1].counts[0] * 100 / 75));
+    assert.equal(coords.at(-1).y, 26 + (100 - history[length - 1].counts[0] * 100 / 75) * 1.12);
   }
 });
 
@@ -135,5 +157,5 @@ test("横轴按真实回合间距绘图，未决场数计入分母", () => {
   const xs = [...svg.matchAll(/<circle cx="([\d.]+)" cy="[\d.]+" r="3.5"/g)].map(match => Number(match[1]));
   assert.equal(xs.length, 3);
   assert.equal((xs[2] - xs[1]) / (xs[1] - xs[0]), 3);
-  assert.match(svg, /第 4 回合 · 第一队 50.00% · 第二队 30.00% · 未决 20.00% · 10\/10 场/);
+  assert.match(svg, /第 4 回合 · 第一组 50.00% · 第二组 30.00% · 未决 20.00% · 10\/10 场/);
 });

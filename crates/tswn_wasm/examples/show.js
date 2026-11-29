@@ -33,6 +33,7 @@ import { BattleDisplay } from "./show-display.js";
 import { BattleMetrics } from "./show-metrics.js";
 import { startLiveRate } from "./show-live-rate.js";
 import { createRateChart } from "./show-rate-chart.js";
+import { rateTeams } from "./show-rate-summary.js";
 import { setupRateWindow } from "./show-rate-window.js";
 import { setupBossPicker } from "./show-boss-picker.js";
 
@@ -721,10 +722,10 @@ function showRateChart(samples) {
   stopRateChart();
   rateHost.hidden = false;
   fitRateWindow();
-  rateChart = createRateChart(rateHost, samples, stepPlaybackTo);
+  const teams = rateTeams(currentBattle.players, battleDisplay);
+  rateChart = createRateChart(rateHost, samples, stepPlaybackTo, teams);
   try {
-    const groups = new Set(currentBattle.players.map(player => player.input_team_index));
-    if (groups.size !== 2 || !groups.has(0) || !groups.has(1)) throw new Error("实时胜率需要两队自动对战。");
+    if (teams.length !== 2) throw new Error("实时胜率需要两队自动对战。");
     const worker = new Worker(new URL("./show-rate-worker.js", import.meta.url), { type: "module" });
     liveRate = startLiveRate(rateSource, samples, worker, rateChart.render);
     if (currentPlan) liveRate.seek(currentPlan, playbackCursor);
