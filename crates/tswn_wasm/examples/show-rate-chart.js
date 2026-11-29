@@ -5,11 +5,17 @@ export function rateChartPoints(battle, plan) {
   const teams = [...new Set(battle.players.map(p => p.team_index))].sort((a,b) => a-b);
   const first = battle.players.find(p => p.input_team_index === 0) ?? battle.players[0];
   const index = teams.indexOf(first?.team_index);
-  return (plan?.frames ?? []).filter(p => p.frame.state_rates).map(p => ({
+  const points = (plan?.frames ?? []).filter(p => p.frame.state_rates).map(p => ({
     frameIndex: p.frameIndex, cursor: p.end, round: p.frame.round_index + 1,
     percent: Math.max(0, Math.min(100, p.frame.state_rates.counts[index] / p.frame.state_rates.rounds * 100)),
     secondPercent: p.frame.state_rates.counts[1-index] / p.frame.state_rates.rounds * 100,
   }));
+  if (battle.initial_rates) {
+    points.unshift({ frameIndex: -1, cursor: 0, round: 0,
+      percent: battle.initial_rates.counts[index] / battle.initial_rates.rounds * 100,
+      secondPercent: battle.initial_rates.counts[1-index] / battle.initial_rates.rounds * 100 });
+  }
+  return points;
 }
 
 /** 保留滑块 DOM 与手动浏览位置，播放更新时不打断拖动。 */
@@ -18,33 +24,69 @@ export function createRateChart(host, onSeek) {
   const plot = host.querySelector('.rate-chart-plot'), slider = host.querySelector('input');
   const tip = host.querySelector('.rate-chart-tip'), caption = host.querySelector('.rate-chart-window');
   let battle = null, points = [], cursor = 0, manualStart = null, icons = [], lastSignature = '';
-  const label = p => '第 ' + p.round + ' 回合 · 第一组 ' + p.percent.toFixed(2) + '% · 第二组 ' + p.secondPercent.toFixed(2) + '%';
+  const label = p => (p.round === 0 ? '开局' : '第 ' + p.round + ' 回合') + ' · 第一组 ' + p.percent.toFixed(2) + '% · 第二组 ' + p.secondPercent.toFixed(2) + '%';
   function draw() {
-    const current = points.findLastIndex(p => p.cursor <= cursor);
-    const maxStart = Math.max(0, points.length - 10);
-    const start = manualStart == null ? Math.min(maxStart, Math.max(0, current - 9)) : Math.min(maxStart, manualStart);
-    slider.max = String(maxStart); slider.value = String(start); slider.disabled = maxStart === 0;
-    const shown = points.slice(start, start + 10);
-    const signature = JSON.stringify([shown, current, start, icons, manualStart == null]);
+    const current = points.length - 1;
+    const selected = manualStart == null ? current : Math.min(current, manualStart);
+    slider.max = String(Math.max(0, current)); slider.value = String(Math.max(0, selected)); slider.disabled = current < 1;
+    const shown = points;
+    const signature = JSON.stringify([shown, selected, icons, manualStart == null]);
     if (signature === lastSignature) return;
     lastSignature = signature;
-    tip.textContent = current >= 0 ? label(points[current]) : "悬停查看数值，点击节点跳转回放";
-    const x = i => 67 + i * (258 / Math.max(1, shown.length-1));
+    tip.textContent = selected >= 0 ? label(points[selected]) : "悬停查看数值，点击节点跳转回放";
+    const lastRound = shown.at(-1)?.round ?? 0;
+    const x = i => 67 + shown[i].round * 258 / Math.max(1, lastRound);
     const y = p => 26 + (100-p.percent) * 1.12;
     const path = shown.map((p,i) => x(i) + ',' + y(p)).join(' ');
     const axisIcon = (icon,top,text) => '<image href="' + escapeHtml(icon ?? '') + '" x="0" y="' + top + '" width="20" height="20"/><text x="24" y="' + (top+14) + '" class="rate-chart-label">' + text + '</text>';
-    const nodes = shown.map((p,i) => '<g class="rate-chart-node' + (start+i === current ? ' is-current' : '') + '" data-rate-index="' + (start+i) + '" role="button" tabindex="0" aria-label="' + label(p) + '"><title>' + label(p) + '</title><circle class="rate-chart-hit" cx="' + x(i) + '" cy="' + y(p) + '" r="11"/><circle class="rate-chart-dot" cx="' + x(i) + '" cy="' + y(p) + '" r="' + (start+i === current ? 5 : 3.5) + '"/><text x="' + x(i) + '" y="158" text-anchor="middle" class="rate-chart-label">' + p.round + '</text></g>').join('');
-    plot.innerHTML = '<svg viewBox="0 0 340 168" role="group" aria-label="第一组胜率折线图，蓝线；纵轴为第一组胜率，横轴为回合">' + axisIcon(icons[0],16,'100%') + axisIcon(icons[1],128,'0%') + '<path class="rate-chart-grid" d="M65 26H330 M65 82H330 M65 138H330"/><text x="24" y="86" class="rate-chart-label">50%</text><polyline class="rate-chart-line" points="' + path + '"/>' + nodes + '</svg>';
+    const nodes = shown.map((p,i) => shown.length >= 15 && i !== selected ? '' : '<g class="rate-chart-node' + (i === selected ? ' is-current' : '') + '" data-rate-index="' + i + '" role="button" tabindex="0" aria-label="' + label(p) + '"><title>' + label(p) + '</title><circle class="rate-chart-hit" cx="' + x(i) + '" cy="' + y(p) + '" r="11"/><circle class="rate-chart-dot" cx="' + x(i) + '" cy="' + y(p) + '" r="' + (i === selected ? 5 : 3.5) + '"/></g>').join('');
+    const tickStep = Math.max(1, Math.ceil(lastRound / 5));
+    const ticks = shown.filter((p,i) => i === 0 || i === current || (p.round % tickStep === 0 && lastRound - p.round >= tickStep / 2))
+      .map(p => '<text x="' + (67 + p.round * 258 / Math.max(1,lastRound)) + '" y="158" text-anchor="middle" class="rate-chart-label">' + p.round + '</text>').join('');
+    plot.innerHTML = '<svg viewBox="0 0 340 168" role="group" aria-label="第一组胜率折线图，蓝线；纵轴为第一组胜率，横轴为回合">' + axisIcon(icons[0],16,'100%') + axisIcon(icons[1],128,'0%') + '<path class="rate-chart-grid" d="M65 26H330 M65 82H330 M65 138H330"/><text x="24" y="86" class="rate-chart-label">50%</text><polyline class="rate-chart-line" points="' + path + '"/>' + nodes + ticks + '</svg>';
     caption.textContent = shown.length ? '第 ' + shown[0].round + '–' + shown.at(-1).round + ' 回合 · ' + (manualStart == null ? '跟随回放' : '浏览历史') : '等待首个回合的胜率';
   }
   slider.addEventListener('input', () => { manualStart = Number(slider.value); draw(); });
   host.querySelector('button').addEventListener('click', () => { manualStart = null; draw(); });
   const pointFor = target => { const node = target.closest('[data-rate-index]'); return node ? points[Number(node.dataset.rateIndex)] : null; };
+  function pointAt(event) {
+    const svg = plot.querySelector('svg');
+    if (!svg || !points.length) return null;
+    const pos = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    if (pos.x < 56 || pos.x > 336 || pos.y < 15 || pos.y > 149) return null;
+    const round = (pos.x - 67) * Math.max(1, points.at(-1).round) / 258;
+    let low = 0, high = points.length - 1;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (points[middle].round < round) low = middle + 1;
+      else high = middle;
+    }
+    if (low && round - points[low - 1].round < points[low].round - round) low--;
+    return points[low];
+  }
+  plot.addEventListener('pointermove', e => {
+    if (points.length >= 15) {
+      const p = pointAt(e);
+      if (p) tip.textContent = label(p);
+    }
+  });
   plot.addEventListener('pointerover', e => { const p = pointFor(e.target); if(p) tip.textContent = label(p); });
   plot.addEventListener('focusin', e => { const p = pointFor(e.target); if(p) tip.textContent = label(p); });
-  plot.addEventListener('pointerleave', () => { const p = points.findLast(p => p.cursor <= cursor); tip.textContent = p ? label(p) : '悬停查看数值，点击节点跳转回放'; });
-  plot.addEventListener('click', e => { const p = pointFor(e.target); if(p) onSeek(p.cursor); });
-  plot.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' ') { const p = pointFor(e.target); if(p) { e.preventDefault(); onSeek(p.cursor); } } });
+  plot.addEventListener('pointerleave', () => { const p = points[manualStart ?? points.length - 1]; tip.textContent = p ? label(p) : '悬停查看数值，点击节点跳转回放'; });
+  plot.addEventListener('click', e => { const p = points.length >= 15 ? pointAt(e) : pointFor(e.target); if(p) onSeek(p.cursor); });
+  plot.addEventListener('keydown', e => {
+    if (points.length >= 15 && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+      e.preventDefault();
+      const selected = manualStart ?? points.length - 1;
+      manualStart = e.key === 'Home' ? 0 : e.key === 'End' ? points.length - 1 :
+        Math.max(0, Math.min(points.length - 1, selected + (e.key === 'ArrowLeft' ? -1 : 1)));
+      draw();
+      plot.querySelector('.rate-chart-node')?.focus();
+    } else if(e.key === 'Enter' || e.key === ' ') {
+      const p = pointFor(e.target);
+      if(p) { e.preventDefault(); onSeek(p.cursor); }
+    }
+  });
   // 导出全部缓存点，独立绘制整场横轴；不修改屏幕的十回合窗口。
   async function downloadPng(footer = []) {
     if (!points.length) throw new Error('暂无可导出的胜率数据');
@@ -69,7 +111,7 @@ export function createRateChart(host, onSeek) {
       width = neededHeight/0.618;
     }
     const height = width*0.618;
-    const x = i => 67 + i * ((width-82) / Math.max(1,snapshot.length-1));
+    const x = i => 67 + snapshot[i].round * ((width-82) / Math.max(1,snapshot.at(-1).round));
     const y = p => 26 + (100-p.percent) * 1.12;
     const style = getComputedStyle(host), ink = style.getPropertyValue('--ink').trim(), grid = style.getPropertyValue('--border').trim();
     const surface = style.getPropertyValue('--paper').trim();
@@ -120,6 +162,8 @@ export function createRateChart(host, onSeek) {
   }
   return { downloadPng, update(nextBattle, plan, nextCursor, nextIcons) {
     if (battle !== nextBattle) { battle = nextBattle; manualStart = null; lastSignature = ''; tip.textContent = '悬停查看数值，点击节点跳转回放'; }
-    points = rateChartPoints(battle, plan); cursor = nextCursor; icons = nextIcons; draw();
+    if (nextCursor < cursor) manualStart = null;
+    points = rateChartPoints(battle, plan).filter(p => p.cursor <= nextCursor);
+    cursor = nextCursor; icons = nextIcons; draw();
   }};
 }

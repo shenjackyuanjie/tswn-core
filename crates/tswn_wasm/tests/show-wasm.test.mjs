@@ -46,25 +46,25 @@ test("state rates finish ten thousand samples once per frame and reuse history",
   const first = await controller.ensureFrame(0);
   assert.deepEqual(first.state_rates, {counts: [10000, 0, 0], rounds: 10000});
   await controller.ensureFrame(1);
-  assert.equal(samples, 20000);
+  assert.equal(samples, 30000);
   controller.setPlaybackFrame(-1);
   assert.equal(await controller.ensureFrame(0), first);
   controller.setPlaybackFrame(0);
   await controller.ensureFrame(1);
-  assert.equal(samples, 20000);
+  assert.equal(samples, 30000);
   controller.dispose();
   assert.equal(controller.history.length, 0);
   const nextBattle = new BattleStreamController(await makeSource(), {paused: true});
   const newFirst = await nextBattle.ensureFrame(0);
   assert.notEqual(newFirst, first);
-  assert.equal(samples, 30000);
+  assert.equal(samples, 50000);
   nextBattle.dispose();
   assert.equal(freed, 2);
 });
 
 // 非整批采样必须精确计数，且会话创建后不受外部配置变化影响。
 test("state rate sample counts are exact and fixed for the battle", async () => {
-  for (const total of [1, 7, 13, 10001]) {
+  for (const total of [1, 7, 13, 9999]) {
     const batches = [];
     let frames = 0;
     const states = [{id: 0, team_index: 0}, {id: 1, team_index: 1}];
@@ -89,7 +89,7 @@ test("state rate sample counts are exact and fixed for the battle", async () => 
     assert.equal(batches.length, calls);
     const second = await controller.ensureFrame(1);
     assert.equal(second.state_rates.rounds, total);
-    assert.equal(batches.reduce((sum, [, count]) => sum + count, 0), 2 * total);
+    assert.equal(batches.reduce((sum, [, count]) => sum + count, 0), 3 * total);
     controller.dispose();
   }
 });
@@ -100,7 +100,7 @@ test("state rate sample counts normalize to positive u32 values", () => {
     assert.equal(normalizeStateRateRounds(value), 10000);
   }
   assert.equal(normalizeStateRateRounds("13"), 13);
-  assert.equal(normalizeStateRateRounds(4294967296), 4294967295);
+  assert.equal(normalizeStateRateRounds(4294967296), 10000);
 });
 
 function streamApi({ failAt = -1, initialFailure = false } = {}) {

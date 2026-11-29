@@ -163,10 +163,10 @@ function playersFromBattleReplayStates(states) {
         }));
 }
 
-/** 单场固定正整数采样量，限制在 WASM u32 可表示的范围内。 */
+/** 单场固定正整数采样量，限制在 Core 支持的范围内。 */
 export function normalizeStateRateRounds(value) {
     const rounds = Number(value);
-    return Number.isSafeInteger(rounds) && rounds > 0 ? Math.min(rounds, 0xffffffff) : 10000;
+    return Number.isSafeInteger(rounds) && rounds > 0 ? Math.min(rounds, 10000) : 10000;
 }
 
 /** 创建一个增量驱动的 WASM 会话。启动时不拉取任何帧。
@@ -211,6 +211,20 @@ export async function createBattleStreamSource(rawInput, versionInfo, coreVersio
         const initialStates = session.initial_states();
         const stateRateRounds = normalizeStateRateRounds(options.stateRateRounds);
         const measureRates = options.stateRates === true && options.strategy !== "search" && new Set(initialStates.map(s => s.team_index)).size === 2;
+        async function sampleRates() {
+            const counts = [0, 0, 0];
+            let yieldedAt = performance.now();
+            for (let start = 0; start < stateRateRounds; start += 8) {
+                if (disposed) return null;
+                session.current_win_rate_batch(start, Math.min(8, stateRateRounds - start)).forEach((n, i) => counts[i] += n);
+                if (performance.now() - yieldedAt >= 12) {
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                    yieldedAt = performance.now();
+                }
+            }
+            return disposed ? null : { counts, rounds: stateRateRounds };
+        }
+        const initialRates = measureRates ? await sampleRates() : null;
         captureResult();
         options.metrics?.sessionCreated(performance.now() - createStart);
         return {
@@ -218,6 +232,7 @@ export async function createBattleStreamSource(rawInput, versionInfo, coreVersio
             seed_line: extractSpecifiedSeedLine(rawInput),
             players: playersFromBattleReplayStates(initialStates),
             initial_states: initialStates,
+            initial_rates: initialRates,
             async nextFrame() {
                 if (failure) throw failure;
                 if (disposed || terminalResult != null) return null;
@@ -226,19 +241,8 @@ export async function createBattleStreamSource(rawInput, versionInfo, coreVersio
                     const frame = session.next_frame();
                     // 完整采样后发布该步；分批让出主线程，取消后不再访问会话。
                     if (frame && measureRates) {
-                        const counts = [0, 0, 0];
-                        let yieldedAt = performance.now();
-                        for (let start = 0; start < stateRateRounds; start += 8) {
-                            if (disposed) return null;
-                            // 尾批只取剩余局数，任意正整数均不超采样。
-                            session.current_win_rate_batch(start, Math.min(8, stateRateRounds - start)).forEach((n, i) => counts[i] += n);
-                            if (performance.now() - yieldedAt >= 12) {
-                                await new Promise(resolve => setTimeout(resolve, 0));
-                                yieldedAt = performance.now();
-                            }
-                        }
+                        frame.state_rates = await sampleRates();
                         if (disposed) return null;
-                        frame.state_rates = { counts, rounds: stateRateRounds };
                     }
                     captureResult();
                     if (frame == null && terminalResult == null) {
