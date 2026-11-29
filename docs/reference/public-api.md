@@ -63,6 +63,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Runtime error 后会话进入 sticky failure（poisoned）：`is_failed() = true`，`is_done() = false`，`result()` 与 `stop_reason()` 为 None / null，`status()` 仍为 running，不是 truncated。`is_done()` 只表示已产生正常 terminal BattleResult；后续 `next_frame()` 返回同一错误 code 和 message。调用方应停止推进并释放 session；`is_failed()` 是查询方法，不增加 DTO 字段或 BattleStatus 枚举值。
 
+Rust 和 WASM 的 `BattleSession.current_win_rate_batch(start, count)` 提供可选的双队自动对战续局采样。可在开局或帧末重复查询，计数按输入顺序分为第一队胜、第二队胜、未决。每批使用相邻的 1～32 个样本编号，编号范围为 0～9,999。前端按播放游标另存结果，普通帧 DTO 沿用相同结构。接口与示例见 [WASM 说明](../../crates/tswn_wasm/README.md#battlesession正式对局-api)。
+
 ## 规范 DTO
 
 字段统一 snake_case；Python 返回精确 TypedDict 对应的 dict，WASM 返回 plain JS object / array / null，C 返回 UTF-8 JSON。定义见 [Rust DTO](../../crates/tswn_core/src/cli_api/battle/dto.rs)、[Python TypedDict](../../crates/tswn_py/tswn_py/_types_battle.pyi)、[TypeScript DTO](../../crates/tswn_wasm/src/battle_types.d.ts)。

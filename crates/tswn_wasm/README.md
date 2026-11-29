@@ -7,7 +7,7 @@
 为网页前端提供 JS 友好的 wasm 封装，不暴露裸指针或 C ABI 字符串；会话对象需要显式 `free()` 释放。
 可直接支撑类似 `fast-namerena/index.html` 的静态页面。
 
-在仓库根目录运行 `uv run scripts/serve_wasm.py`，打开完整回放页即可体验 [`!test!` 交互评分](examples/README.md#test-交互评分)。
+在仓库根目录运行 `uv run scripts/serve_wasm.py`，打开完整回放页即可体验 [`!test!` 交互评分](examples/README.md#test-交互评分)与[双队实时胜率](examples/README.md#双队实时胜率)。
 
 ## 导出
 
@@ -35,6 +35,8 @@
 | `battle_replay(raw_input, options?)`                       | 跨语言统一的完整 UI 回放；返回 JSON-compatible replay shape         |
 
 ### BattleSession（正式对局 API）
+
+双队自动对战可以在开局或任一帧末调用 `session.current_win_rate_batch(start, count)`。返回的 `Uint32Array` 依次给出输入第一队胜场、第二队胜场和未决场数。每批接受 1～32 场，样本从 0 编号，`start + count` 上限由 `BattleSession.state_rate_max_samples()` 返回（10,000）。续局沿用当前边界的完整战斗状态和剩余回合预算，相同边界、相同样本编号可重现。终局调用按已知结果归类。浏览器交互见[双队实时胜率](examples/README.md#双队实时胜率)。
 
 稳定 TypeScript literal 类型：
 
