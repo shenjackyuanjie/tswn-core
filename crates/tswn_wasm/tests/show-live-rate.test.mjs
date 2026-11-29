@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startLiveRate } from "../examples/show-live-rate.js";
-import { chartSvg } from "../examples/show-rate-chart.js";
+import { chartSvg, createRateChart } from "../examples/show-rate-chart.js";
 
 function fixture() {
   const requests = [];
@@ -9,15 +9,15 @@ function fixture() {
   let terminated = 0;
   const worker = { postMessage: msg => requests.push(msg), terminate: () => terminated++ };
   const source = { raw_input: "a\n\nb", sessionOptions: { max_rounds: 300 }, wasmFiles: { moduleUrl: "/pkg/core.js?v=1", wasmUrl: "/pkg/core.wasm?v=1" } };
-  const rate = startLiveRate(source, 75, worker, (points, length, error) => {
-    views.push({ points: points.slice(0, length), error });
+  const rate = startLiveRate(source, 75, worker, (points, length, error, pending) => {
+    views.push({ points: points.slice(0, length), error, pending });
   });
   const plan = { complete: false, frames: [
     { end: 3, frame: { round_index: 2 } },
     { end: 8, frame: { round_index: 6 } },
   ] };
-  const deliver = (frameIndex, round, done = true) =>
-    worker.onmessage({ data: { frameIndex, round, counts: [20, 10, 2], done } });
+  const deliver = (frameIndex, round, done = true, counts = done ? [43, 30, 2] : [20, 10, 2]) =>
+    worker.onmessage({ data: { frameIndex, round, counts, done } });
   return { source, rate, requests, views, deliver, plan, worker, terminated: () => terminated };
 }
 
@@ -26,10 +26,12 @@ test("开局独立采样，预取和播放到半帧都不请求未来节点", ()
   rate.seek(plan, 2);
   assert.deepEqual(requests, [{ frameIndex: -1, rawInput: source.raw_input, sessionOptions: source.sessionOptions, wasmFiles: source.wasmFiles, samples: 75 }]);
   deliver(-1, 0, false);
-  assert.equal(views.at(-1).points[0].cursor, 0);
+  assert.deepEqual(views.at(-1).points, []);
+  assert.equal(views.at(-1).pending.round, 0);
   rate.seek(plan, 3);
   assert.equal(requests.length, 1);
   deliver(-1, 0);
+  assert.equal(views.at(-1).points[0].cursor, 0);
   assert.deepEqual(requests.at(-1), { frameIndex: 0, roundIndex: 2 });
   deliver(0, 3);
   assert.deepEqual(views.at(-1).points.map(p => [p.round, p.cursor]), [[0, 0], [3, 3]]);
@@ -41,8 +43,11 @@ test("后退裁剪图表，迟到的采样和回看的缓存都服从播放游�
   rate.seek(plan, 8);
   deliver(0, 3);
   deliver(1, 7, false);
+  assert.deepEqual(views.at(-1).points.map(p => p.round), [0, 3]);
+  assert.equal(views.at(-1).pending.round, 7);
   rate.seek(plan, 7);
   assert.deepEqual(views.at(-1).points.map(p => p.round), [0, 3]);
+  assert.equal(views.at(-1).pending, null);
   rate.seek(plan, 0);
   deliver(1, 7);
   assert.deepEqual(views.at(-1).points.map(p => p.round), [0]);
@@ -56,6 +61,59 @@ test("后退裁剪图表，迟到的采样和回看的缓存都服从播放游�
   const before = views.length;
   deliver(1, 7);
   assert.equal(views.length, before);
+});
+
+function chartFixture() {
+  const coords = [];
+  const points = {
+    get numberOfItems() { return coords.length; },
+    appendItem(point) { coords.push(point); },
+    removeItem(index) { coords.splice(index, 1); },
+    clear() { coords.length = 0; },
+  };
+  const series = { querySelector: () => ({ points }), setAttribute(name, value) { this[name] = value; } };
+  const markers = {}, ticks = {}, caption = {};
+  const parts = { ".rate-series": series, ".rate-markers": markers, ".rate-ticks": ticks };
+  const svg = { querySelector: key => parts[key], createSVGPoint: () => ({}) };
+  const elements = { ".rate-plot": { firstElementChild: svg }, ".rate-caption": caption, ".rate-save": {} };
+  const chart = createRateChart({ querySelector: key => elements[key] }, 75, () => {});
+  return { chart, markers, caption, coords, series, ticks };
+}
+
+test("同一回合先报告进度，采满才画点；旧节点在采样时保持原位", () => {
+  const { chart, markers, caption } = chartFixture();
+  const history = [{ round: 0, cursor: 0, counts: [50, 25, 0] }];
+  chart.render(history, 1, "", null);
+  const initialSvg = markers.innerHTML;
+  let redraws = 0;
+  Object.defineProperty(markers, "innerHTML", { set() { redraws++; } });
+  for (const counts of [[30, 2, 0], [31, 33, 0]]) {
+    chart.render(history, 1, "", { round: 3, counts });
+    assert.match(caption.textContent, new RegExp(`第 3 回合.*${counts[0] + counts[1]}/75 场`));
+    assert.doesNotMatch(caption.textContent, /%/);
+  }
+  assert.match(initialSvg, /data-cursor="0"/);
+  assert.equal(redraws, 0);
+  history.push({ round: 3, cursor: 7, counts: [32, 43, 0] });
+  chart.render(history, 2, "", null);
+  assert.equal(redraws, 1);
+  assert.match(caption.textContent, /第一队 42.67%.*75\/75 场/);
+});
+
+test("长局保留开局到当前的所有折线顶点，进退时按真实回合缩放", () => {
+  const { chart, coords, series, ticks } = chartFixture();
+  const history = Array.from({ length: 12001 }, (_, i) => ({
+    round: i * 3, cursor: i * 5, counts: [i % 76, 75 - i % 76, 0],
+  }));
+  for (const length of [1, 26, 12001, 735, 1, 12001]) {
+    chart.render(history, length, "", null);
+    assert.deepEqual(coords.map(p => p.x), history.slice(0, length).map(p => p.round));
+    const last = history[length - 1].round;
+    assert.equal(series.viewBox, `0 0 ${Math.max(1, last)} 145`);
+    assert.match(ticks.innerHTML, />0<\/text>/);
+    assert.match(ticks.innerHTML, new RegExp(`>${last}</text>`));
+    assert.equal(coords.at(-1).y, 106 - 0.9 * (history[length - 1].counts[0] * 100 / 75));
+  }
 });
 
 test("采样出错保留已有数据，换场后丢弃旧 Worker 消息", () => {

@@ -44,8 +44,6 @@
                     <div class="rate-caption"></div>
                     <div class="rate-plot"></div>
                     <div class="rate-nav">
-                        <input type="range" min="0" max="0" step="1" value="0" aria-label="浏览胜率历史">
-                        <button type="button" class="rate-follow">跟随回放</button>
                         <button type="button" class="rate-save">保存 PNG</button>
                     </div>
                 </details>
@@ -191,6 +189,14 @@
 
     </div>
 
+    <dialog id="rateExport" aria-label="胜率图 PNG">
+        <img alt="当前回放的实时胜率图">
+        <form method="dialog">
+            <span>长按图片可保存</span>
+            <a download="实时胜率.png">下载 PNG</a>
+            <button type="submit">关闭</button>
+        </form>
+    </dialog>
     <script type="module" src="./show-theme-compat.js?v=20261013c"></script>
     <script type="module" src="./show.js?v=0.6.1"></script>
 </body>

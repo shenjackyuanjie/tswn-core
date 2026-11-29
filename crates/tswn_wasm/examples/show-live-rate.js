@@ -19,11 +19,12 @@ export function startLiveRate(source, samples, worker, render) {
   let complete = false;
   let requested = -1;
   let busy = false;
+  let pending = null;
   let closed = false;
   let error = "";
 
   function draw() {
-    render(points, Math.min(visible + 1, points.length), error);
+    render(points, Math.min(visible + 1, points.length), error, requested <= visible ? pending : null);
   }
   function dispose() {
     if (closed) return;
@@ -45,6 +46,7 @@ export function startLiveRate(source, samples, worker, render) {
   }
   function fail(message) {
     error = message;
+    pending = null;
     dispose();
     draw();
   }
@@ -53,9 +55,16 @@ export function startLiveRate(source, samples, worker, render) {
     if (closed) return;
     if (data.error) { fail(data.error); return; }
     if (!busy || data.frameIndex !== requested - 1) { fail("胜率采样边界错位"); return; }
-    points[requested] = { ...data, cursor: requested === 0 ? 0 : frames[requested - 1].end };
+    // 分批报告只更新场数。采样完成后才把该回合写入可回看、可导出的节点历史。
+    if (data.done) {
+      points.push({ ...data, cursor: requested === 0 ? 0 : frames[requested - 1].end });
+      pending = null;
+      busy = false;
+    } else {
+      pending = data;
+    }
     if (requested <= visible) draw();
-    if (data.done) { busy = false; request(); }
+    if (data.done) request();
   };
   draw();
   request();

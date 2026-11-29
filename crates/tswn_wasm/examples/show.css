@@ -15,11 +15,26 @@
 .rate-chart { --rate-line: var(--sky-3); padding: 8px 12px; color: var(--ink); background: var(--paper); border-bottom: 1px solid var(--border); }
 .rate-chart summary { cursor: pointer; font-weight: bold; }
 .rate-caption { margin-top: 6px; font-size: 12px; }
+.rate-plot { aspect-ratio: 360 / 145; }
 .rate-plot svg { display: block; width: min(100%, 400px); margin: 0 auto; }
 .rate-plot [data-cursor] { cursor: pointer; }
 .rate-nav input { flex: 1; min-width: 30px; }
 .rate-nav button { white-space: nowrap; font-size: 12px; min-height: 32px; }
 .rate-nav button:disabled { opacity: .6; }
+
+#rateExport {
+    box-sizing: border-box;
+    width: min(96vw, 960px);
+    max-height: 96dvh;
+    padding: 10px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--ink);
+}
+#rateExport::backdrop { background: rgb(0 0 0 / 55%); }
+#rateExport img { display: block; width: 100%; max-height: 72dvh; object-fit: contain; }
+#rateExport form { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+#rateExport a { color: inherit; }
 
 @media (max-height: 560px) {
     #inputPanel { min-height: 0; max-height: calc(100dvh - 12px); overflow-y: auto; }
