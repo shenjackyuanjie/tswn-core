@@ -503,9 +503,7 @@ impl CombatRuntime {
             e.runtime.hp = e.runtime.hp.max(1);
             e.runtime.alive = true;
             if lane.is_none() {
-                let mut levels: Vec<_> = skills.skills().iter().copied().zip(skills.levels().iter().copied()).collect();
-                levels.push((sid, 256));
-                e.template.skills = SkillLoadout::from_skill_levels(levels);
+                e.template.skills.grant_skill(sid, 256);
             }
         }
         let lane = lane.unwrap_or(skills.len());
@@ -600,20 +598,8 @@ impl CombatRuntime {
         };
         let sid = self.registry.skill_id_by_export_name(export).unwrap();
         let e = self.entities.get_mut(target).unwrap();
-        let mut levels: Vec<_> = e
-            .template
-            .skills
-            .skills()
-            .iter()
-            .copied()
-            .zip(e.template.skills.levels().iter().copied())
-            .collect();
-        if let Some((_, level)) = levels.iter_mut().find(|(s, _)| *s == sid) {
-            *level = (*level).max(256);
-        } else {
-            levels.push((sid, 256));
-        }
-        e.template.skills = SkillLoadout::from_skill_levels(levels);
+        // 授予被动不能重建使魔的固定分摊槽或丢失既有强化。
+        e.template.skills.grant_skill(sid, 256);
         e.template.skills.prepare_hook_cache(&self.registry);
         u.add(RunUpdate::new(
             format!("[1]获得[{}]效果", SKILL_NAMES[key as usize]),
@@ -631,14 +617,7 @@ impl CombatRuntime {
             _ => {
                 let sid = self.registry.skill_id_by_export_name(skill.export_name()).unwrap();
                 let saved = self.entities.get(target).unwrap().template.skills.clone();
-                let mut levels: Vec<_> = saved.skills().iter().copied().zip(saved.levels().iter().copied()).collect();
-                let lane = if let Some(i) = levels.iter().position(|(s, _)| *s == sid) {
-                    i
-                } else {
-                    levels.push((sid, 256));
-                    levels.len() - 1
-                };
-                self.entities.get_mut(target).unwrap().template.skills = SkillLoadout::from_skill_levels(levels);
+                let lane = self.entities.get_mut(target).unwrap().template.skills.grant_skill(sid, 256);
                 self.drain_plain_builtin_skill_into(
                     target,
                     PreparedBuiltinSkillAction {

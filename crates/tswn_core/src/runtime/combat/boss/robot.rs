@@ -164,18 +164,51 @@ impl CombatRuntime {
                 self.robot_react(robot, source, &name, call, damage, u);
             }
         }
-        // 只改面向 AI 的操作声明，伤害和状态结果仍保留原生语义与元数据。
+        // 操作名取实际调用；普攻没有技能凭据，独立伤害/状态段也须统一投影。
+        // 只清空重复文案，保留 HP 记录、动画目标及结算元数据。
+        let mut shown = Vec::new();
         for e in &mut u.updates {
-            let target = EntityIdx(e.target as u32);
-            if self.is_rosmontic_boss(target, "robot")
-                && e.has_caster
-                && !e.dialogue
-                && let Some(name) = &e.skill_name
+            if e.dialogue || e.message.trim().is_empty() {
+                continue;
+            }
+            // 回避及零伤害消息以受击者占据 caster，亦属于上一条输入的结果段。
+            if self.is_rosmontic_boss(EntityIdx(e.caster as u32), "robot")
+                && (e.message.contains("回避") || e.message.contains("受到"))
             {
+                e.message = "".into();
+                continue;
+            }
+            let target = EntityIdx(e.target as u32);
+            let robot = if self.is_rosmontic_boss(target, "robot") {
+                Some(target)
+            } else {
+                e.animation_targets.as_ref().and_then(|a| {
+                    a.iter()
+                        .copied()
+                        .map(|id| EntityIdx(id as u32))
+                        .find(|id| self.is_rosmontic_boss(*id, "robot"))
+                })
+            };
+            let Some(robot) = robot else { continue };
+            if !e.has_caster {
+                continue;
+            }
+            let source = e.caster;
+            let name = e
+                .skill_name
+                .clone()
+                .or_else(|| events.iter().filter(|v| v.caster == source).find_map(|v| v.skill_name.clone()))
+                .or_else(|| super::super::skill_capture::captured_skill_name(&e.message))
+                .unwrap_or_else(|| "普攻".to_owned());
+            if shown.contains(&(source, robot)) {
+                e.message = "".into();
+            } else {
                 e.message = format!("[0]输入了{name}").into();
+                shown.push((source, robot));
             }
         }
     }
+
     fn robot_react(
         &mut self,
         robot: EntityIdx,

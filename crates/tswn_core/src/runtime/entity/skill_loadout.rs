@@ -574,6 +574,29 @@ impl SkillLoadout {
         true
     }
 
+    /// 动态授予技能只追加槽位，保留使魔分摊键、强化、权重和既有钩子顺序。
+    pub fn grant_skill(&mut self, skill: SkillId, level: u32) -> usize {
+        if let Some(lane) = self.skills.iter().position(|id| *id == skill) {
+            self.set_level_at(lane, self.levels[lane].max(level));
+            return lane;
+        }
+        let lane = self.skills.len();
+        let key = self.fixed_lane_keys.iter().copied().max().map_or(0, |k| k + 1);
+        self.skills.push(skill);
+        self.levels.push(level);
+        self.build_levels.push(level);
+        self.boosts.push(None);
+        self.boosted.push(false);
+        self.fixed_lane_keys.push(key);
+        self.merge_lane_order.push(lane);
+        self.active_order.push(lane);
+        self.post_damage_order.push(lane);
+        self.baseline_id = next_skill_loadout_baseline_id();
+        self.invalidate_hook_cache();
+        self.mark_hook_mutation(SKILL_DIRTY_LEVELS | SKILL_DIRTY_ACTIVE_HOOKS);
+        lane
+    }
+
     /// 主动技能的遍历顺序（lane 排列）。
     pub fn active_order(&self) -> &[usize] { &self.active_order }
 
