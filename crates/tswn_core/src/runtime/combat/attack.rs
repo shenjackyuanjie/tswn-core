@@ -934,6 +934,8 @@ impl CombatRuntime {
         // 被子衍生物在睡5觉/钻被/猴儿冰冻期间固定 0 伤。
         // 涵虚减伤进入所有实际扣血入口。
         let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+        // MD5 守方的绊倒反伤先于防御与受伤结算，与原版反应链顺序一致。
+        self.record_md5_trip_taken(caster, target, amount, updates);
         // MD5 守方的防御反应在其它减伤之后结算；非 MD5 目标不消耗随机数。
         let amount = self.md5_defender_reduce(caster, target, amount, updates);
         self.record_magnetic_damage(caster, target, amount);
@@ -958,8 +960,6 @@ impl CombatRuntime {
             self.record_smdd_hit(target);
             // TigerStar 的「我是M」：受伤时随机属性提升等量数值。
             self.record_tiger_damage(target, actual_damage);
-            // MD5 守方的绊倒反伤（伤害行之前）。
-            self.record_md5_trip_taken(caster, target, actual_damage, updates);
         }
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
         if actual_damage > 0 {

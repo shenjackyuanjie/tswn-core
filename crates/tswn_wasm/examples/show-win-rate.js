@@ -9,7 +9,7 @@ export function rotateGroups(groups, index) {
   return order.map(group => group.join("\n")).join("\n\n");
 }
 
-/** 逐组跑胜率；每组跑完回调一次，便于边算边显示。 */
+/** 逐组跑胜率；每组跑完回调一次，并给出下一组（或末组）的下标，便于页面刷新被测组。 */
 export async function runGroupWinRates(api, groups, onProgress, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0))) {
   if (typeof api.WinRateSession !== "function") throw new Error("胜率引擎版本过旧，请刷新页面。");
   const results = [];
@@ -28,7 +28,7 @@ export async function runGroupWinRates(api, groups, onProgress, yieldControl = (
         rounds: result.rounds_done,
         percent: result.percent,
       });
-      onProgress(results.slice());
+      onProgress(results.slice(), Math.min(index + 1, groups.length - 1));
     } finally {
       session.free();
     }

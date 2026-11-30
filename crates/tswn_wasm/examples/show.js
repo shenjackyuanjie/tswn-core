@@ -19,7 +19,7 @@ import {
   validateReplayInput,
 } from "./show-utils.js?v=20261125rates1";
 import { buildPlayerDetailHtml } from "./show-detail.js?v=20261125rates1";
-import { renderIdleState, statsPanelHtml } from "./show-render.js?v=20261127restaurant3";
+import { renderIdleState, statsPanelHtml } from "./show-render.js?v=20261130md5stats1";
 import {
   createReplayPlan,
   appendFrameToReplayPlan,
@@ -32,7 +32,7 @@ import {
 import { ensureApi, createBattleStreamSource, normalizeStateRateRounds, loadBattleIcon } from "./show-wasm.js?v=20261127restaurant3";
 
 import { parseScoreTestInput, scoreCheckpointHtml } from "./show-score-test.js?v=20261127returnvoid1";
-import { winRateTableHtml } from "./show-win-rate.js?v=20261125rates1";
+import { winRateTableHtml } from "./show-win-rate.js?v=20261130winrate2";
 
 import { BattleStreamController } from "./show-stream.js?v=20261125rates1";
 import { BattleDisplay } from "./show-display.js?v=20261125rates1";
@@ -403,6 +403,25 @@ function updateStats(states) {
   const scrollTop = panel.scrollTop;
   panel.innerHTML = html;
   panel.scrollTop = scrollTop;
+}
+
+/**
+ * 测试模式顶栏：只展示参与评分／胜率测试的名字，替换上一场战斗的属性条。
+ * @param {string[]} names — 当前参与测试的名字
+ * @param {string} label — 顶栏前缀，如“评分”“被测”
+ */
+function updateTestStats(names, label) {
+  const panel = document.querySelector("#battleStats");
+  if (!panel) return;
+  const list = (names ?? []).filter(Boolean);
+  if (!list.length) {
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
+  panel.hidden = false;
+  panel.innerHTML = `<div class="battle-stat-row"><span class="battle-stat-name">${escapeHtml(label)}</span><span>${escapeHtml(list.join(" / "))}</span></div>`;
+  panel.scrollTop = 0;
 }
 
 /**
@@ -783,6 +802,8 @@ function startWinRateTest(input, { persistInput }) {
   plistMeta.textContent = `${input.label} · ${input.groups.length} 组`;
   headerMeta.textContent = input.label + " · 计算中";
   battleRows.innerHTML = "";
+  // 顶栏换成当前被测组，避免沿用上一场战斗的属性条。
+  updateTestStats(input.groups[0], "被测");
   const cancel = document.createElement("button");
   cancel.textContent = "停止测试";
   cancel.className = "goBtn";
@@ -798,7 +819,7 @@ function startWinRateTest(input, { persistInput }) {
     setInputStatus(message, failed);
   }
   try {
-    worker = new Worker(new URL("./show-rate-worker.js", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./show-rate-worker.js?v=20261130winrate2", import.meta.url), { type: "module" });
     scoreWorker = worker;
     cancel.onclick = () => finish("胜率测试已停止；保留已完成的分组。");
     worker.onmessage = ({ data }) => {
@@ -807,6 +828,8 @@ function startWinRateTest(input, { persistInput }) {
         battleRows.innerHTML = "";
         battleRows.insertAdjacentHTML("beforeend", winRateTableHtml(data.progress));
         headerMeta.textContent = `${input.label} · 已完成 ${data.progress.length}/${input.groups.length} 组`;
+        // 顶栏跟随当前被测组刷新。
+        updateTestStats(input.groups[data.current ?? input.groups.length - 1], "被测");
       } else if (data.type === "done") {
         battleRows.innerHTML = "";
         battleRows.insertAdjacentHTML("beforeend", winRateTableHtml(data.results));
@@ -838,6 +861,8 @@ function startScoreTest(input, { persistInput }) {
   plistMeta.textContent = input.label + " · 固定 10000 场";
   headerMeta.textContent = label + " · 计算中，1000 / 10000 场各展示一次";
   battleRows.innerHTML = "";
+  // 评分页顶栏只显示被测名字，不再保留上一场战斗的属性条。
+  updateTestStats(input.groups[0], "评分");
   const cancel = document.createElement("button");
   cancel.textContent = "停止测试";
   cancel.className = "goBtn";

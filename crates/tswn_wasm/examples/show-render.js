@@ -880,6 +880,15 @@ export function displayBattleAttribute(value, key, state = null) {
   return value + 36 - (key === "speed" ? 160 : 0);
 }
 
+/** MD5大作战的自定义展示属性，与 md5.html 口径一致，不作 +36 外显换算。 */
+const MD5_DISPLAY_STATS = Object.freeze({ attack: 100, defense: 87, speed: 93, skill: 99, luck: 100 });
+
+/** 是否为 MD5大作战 Boss 实体。 */
+function isMd5Boss(state) {
+  const identity = state?.id_name ?? state?.base_name ?? "";
+  return state?.player_type === "Boss" && identity === "md5";
+}
+
 /** 战斗属性表：每个角色一行，全部保留并由容器限制可见行数。 */
 export function statsPanelHtml(states) {
   if (!Array.isArray(states) || !states.length) {
@@ -897,11 +906,14 @@ export function statsPanelHtml(states) {
         } catch {
           icon = "";
         }
+        const attrs = isMd5Boss(s)
+          ? `<span>攻 ${MD5_DISPLAY_STATS.attack}</span><span>防 ${MD5_DISPLAY_STATS.defense}</span><span>速 ${MD5_DISPLAY_STATS.speed}</span><span>技 ${MD5_DISPLAY_STATS.skill}</span><span>运 ${MD5_DISPLAY_STATS.luck}</span>`
+          : `<span>攻 ${displayBattleAttribute(s.attack, "attack", s)}</span><span>防 ${displayBattleAttribute(s.defense, "defense", s)}</span><span>速 ${displayBattleAttribute(s.speed, "speed", s)}</span><span>敏 ${displayBattleAttribute(s.agility, "agility", s)}</span><span>魔 ${displayBattleAttribute(s.magic, "magic", s)}</span><span>抗 ${displayBattleAttribute(s.resistance, "resistance", s)}</span><span>智 ${displayBattleAttribute(s.wisdom, "wisdom", s)}</span>`;
         return `<div class="battle-stat-row${alive ? "" : " is-dead"}">
       <span class="battle-stat-icon">${icon}</span>
       <span class="battle-stat-name">${escapeHtml(s.display_name ?? s.id_name ?? String(s.id))}</span>
       <span class="battle-stat-hp">HP ${hp}/${maxHp}</span>
-      <span>攻 ${displayBattleAttribute(s.attack, "attack", s)}</span><span>防 ${displayBattleAttribute(s.defense, "defense", s)}</span><span>速 ${displayBattleAttribute(s.speed, "speed", s)}</span><span>敏 ${displayBattleAttribute(s.agility, "agility", s)}</span><span>魔 ${displayBattleAttribute(s.magic, "magic", s)}</span><span>抗 ${displayBattleAttribute(s.resistance, "resistance", s)}</span><span>智 ${displayBattleAttribute(s.wisdom, "wisdom", s)}</span>
+      ${attrs}
     </div>`;
       })
       .join("");
