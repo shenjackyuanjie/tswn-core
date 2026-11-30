@@ -10,6 +10,9 @@
 
 ## 当前复测入口
 
+下游 RC4 字节混入优化的同机会话对照及原始数据见 [fixed30 报告](../reports/runtime-0.7.2-kodu-rc4-fixed30-benchmark.md)。
+包含固定小队交错初始化的对照见 [固定小队报告](../reports/runtime-0.7.2-kodu-teams-fixed30-benchmark.md)。
+
 ```powershell
 cargo build -p tswn_core --release --features no_debug --example perf_runtime
 target\release\examples\perf_runtime.exe -i docs\perf\fixed_cases_30 -n 13000 --threads 1 --timed
