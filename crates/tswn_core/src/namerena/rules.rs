@@ -4,10 +4,11 @@
 pub const SAITAMA_RETIREMENT_WINNER: &str = "SAITAMA";
 
 /// 内置 Boss 名字表；用于身份分类、默认技能与免疫规则查询。
-pub const BOSS_NAMES: [&str; 60] = [
+pub const BOSS_NAMES: [&str; 61] = [
     "tigershark",
     "dark",
     "hell",
+    "robot",
     "ironbird",
     "clever",
     "会员制餐厅",
@@ -138,6 +139,7 @@ pub fn boss_display_name(name: &str) -> &str {
         "tigershark" => "海虎",
         "dark" => "黑暗",
         "hell" => "地狱",
+        "robot" => "故障AI",
         "ironbird" => "亚飞Ⅲ",
         "mario" => "马里奥",
         "sonic" => "索尼克",

@@ -17,6 +17,8 @@ const MODULE_CACHE_BUST = Date.now().toString(36);
 const QUILT_EMOJI = [
     // Clever 挑战与回放均显示指定脑 Emoji。
     ["clever", "🧠"],
+    // 故障 AI 使用指定鲸鱼徽章。
+    ["robot", "🐳"],
     // 菜与餐厅共用餐盘图标，像素徽章不覆盖 Emoji。
     ["会员制餐厅", "🍽️"],
     ["restaurant-dish", "🍽️"],

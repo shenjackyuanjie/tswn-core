@@ -326,6 +326,7 @@ impl PlayerRuntime {
                         | "dark"
                         | "hell"
                         | "ironbird"
+                        | "robot"
                 ))
             .then(|| Box::new(RosmonticRuntime::for_boss(&template.name).with_squad_balance(&template.id_key_name))),
             cirno: (flags.contains(PlayerKindFlags::BOSS) && template.name == crate::runtime::combat::boss::cirno::ID)

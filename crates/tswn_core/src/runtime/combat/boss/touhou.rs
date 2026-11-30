@@ -45,6 +45,7 @@ impl CombatRuntime {
                             | "dark"
                             | "hell"
                             | "ironbird"
+                            | "robot"
                     ))
         })
     }

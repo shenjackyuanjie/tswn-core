@@ -10,7 +10,11 @@ impl CombatRuntime {
         arguments: impl FnOnce() -> Vec<String>,
         updates: &RunUpdates,
     ) -> Option<(usize, SkillCall)> {
-        if self.restaurant_bosses.is_empty() || self.scratch.replay_skill_target.is_some() || self.is_restaurant_actor(caster) {
+        // 餐厅与故障 AI 共用真实调用凭据，普通对局仍不额外分配。
+        if (self.restaurant_bosses.is_empty() && !self.has_robot_boss())
+            || self.scratch.replay_skill_target.is_some()
+            || self.is_restaurant_actor(caster)
+        {
             return None;
         }
         let mut state = self.entities.get(caster)?.runtime.clone();

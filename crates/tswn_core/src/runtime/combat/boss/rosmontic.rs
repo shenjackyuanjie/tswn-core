@@ -16,6 +16,10 @@ impl CombatRuntime {
 
     /// 冴月麟不攻击；第八次行动按自我退场流程结算。
     pub fn drain_rosmontic_action_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+        // 故障 AI 只在敌方操作结算后反应，常规时隙不行动。
+        if self.is_rosmontic_boss(actor, "robot") {
+            return;
+        }
         if self.magnetic_action(actor, updates) {
             return;
         }

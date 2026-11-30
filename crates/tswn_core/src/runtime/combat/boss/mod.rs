@@ -3,6 +3,7 @@
 //! 与 [`super::skills::boss`]（Boss 技能的三个 match 派发）是不同层次：这里是单只
 //! Boss 的专属实现，`skills/boss.rs` 是「技能 → Boss 技能」的派发逻辑。
 
+// 故障 AI 按实际操作日志反应。
 pub mod cirno;
 #[cfg(test)]
 pub mod cirno_tests;
@@ -11,6 +12,9 @@ pub mod fish;
 #[cfg(test)]
 pub mod fish_tests;
 pub mod mario;
+mod robot;
+#[cfg(test)]
+mod robot_tests;
 // 磁场 Boss 共用状态钩子，剑技与模拟实现分别维护。
 mod magnetic;
 mod magnetic_hell;

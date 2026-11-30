@@ -177,6 +177,10 @@ impl CombatRuntime {
             target.0 as usize,
             1,
         ));
+        // 故障 AI 静默免疫魅惑，仅保留输入记录。
+        if self.is_rosmontic_boss(target, "robot") {
+            return;
+        }
         let (owner_magic, charge_active, caster_effective_team_idx) = {
             let owner = self
                 .entities
