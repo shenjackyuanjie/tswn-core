@@ -102,7 +102,8 @@ impl CombatRuntime {
                 | BossActionSkill::Fish
                 | BossActionSkill::TestSubject
                 | BossActionSkill::Cirno
-                | BossActionSkill::Rosmontic => PreparedTargetList::new(),
+                | BossActionSkill::Rosmontic
+                | BossActionSkill::Md5 => PreparedTargetList::new(),
                 // `SklSaitama.au` 的基础概率在等级 0 时恒为 false，`aa` 不会执行。
                 BossActionSkill::Saitama => continue,
             };
@@ -178,6 +179,7 @@ impl CombatRuntime {
             BossActionSkill::TestSubject => self.drain_testsubject_action_into(actor, prepared.smart, updates),
             BossActionSkill::Cirno => self.drain_cirno_action_into(actor, updates),
             BossActionSkill::Rosmontic => self.drain_rosmontic_action_into(actor, updates),
+            BossActionSkill::Md5 => self.drain_md5_action_into(actor, updates),
             BossActionSkill::Fire => {
                 let target = prepared.targets[0];
                 self.drain_plain_fire_skill_into(actor, target, updates);

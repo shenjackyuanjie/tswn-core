@@ -170,7 +170,7 @@ impl CombatRuntime {
                 updates.add(RuntimeFrame::replay_update(
                     target.0 as usize,
                     actor.0 as usize,
-                    "[0][回避]了攻击",
+                    self.dodge_message_for(target),
                     0,
                 ));
                 return;

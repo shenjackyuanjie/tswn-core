@@ -134,7 +134,12 @@ impl CombatRuntime {
             }
             let defender = &self.entities.get(target).unwrap().runtime;
             if PlayerRuntime::dodge(accuracy, defender.resistance + defender.agility, &mut self.rng) {
-                updates.add(RunUpdate::new("[0][回避]了攻击", target.0 as usize, actor.0 as usize, 20));
+                updates.add(RunUpdate::new(
+                    self.dodge_message_for(target),
+                    target.0 as usize,
+                    actor.0 as usize,
+                    20,
+                ));
                 break;
             }
             let frozen = self.entities.get(target).unwrap().states.is_frozen();

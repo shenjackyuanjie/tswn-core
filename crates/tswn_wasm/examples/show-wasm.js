@@ -26,6 +26,8 @@ const QUILT_EMOJI = [
     ["quilt-monkey", "🐵"],
     ["quilt-fish", "🐟️"],
     ["smdd-leopard", "🐆"],
+    // MD5大作战使用拼图徽章。
+    ["md5", "🧩"],
 ];
 const quiltEmojiCache = new Map();
 

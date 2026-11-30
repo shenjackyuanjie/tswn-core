@@ -521,7 +521,14 @@ impl CombatRuntime {
             // legacy 在战斗已结束时抑制战斗召唤物自身的死亡日志；典型路径是使魔自爆击倒最后敌人。
             return;
         }
-        let die_message = if is_combat_minion { "[1]消失了" } else { "[1]被击倒了" };
+        // MD5 对局沿用原版「被击败了」。
+        let die_message = if is_combat_minion {
+            "[1]消失了"
+        } else if target_entity.runtime.md5.is_some() {
+            "[1]被击败了"
+        } else {
+            "[1]被击倒了"
+        };
         updates.add_newline();
         updates.add(crate::runtime::update::RunUpdate::new(
             die_message,

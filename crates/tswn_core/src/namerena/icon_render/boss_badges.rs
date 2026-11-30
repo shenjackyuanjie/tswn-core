@@ -150,6 +150,36 @@ pub const YI_ICON: [u8; 4096] = [
     255, 127, 127, 2, 255, 255, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
 
+/// MD5大作战的拼图徽章：紫色块体，上/右凸榫，左/下凹槽。
+pub fn md5_icon() -> Vec<u8> {
+    const BODY: [u8; 4] = [124, 58, 237, 255];
+    const HIGHLIGHT: [u8; 4] = [167, 139, 250, 255];
+    const SHADOW: [u8; 4] = [91, 33, 182, 255];
+    let mut rgba = Vec::with_capacity(1024);
+    for y in 0_i32..16 {
+        for x in 0_i32..16 {
+            let body = (3..=12).contains(&x) && (3..=12).contains(&y);
+            let top_knob = (7..=8).contains(&x) && (1..=2).contains(&y);
+            let right_knob = (13..=14).contains(&x) && (6..=8).contains(&y);
+            let left_notch = x == 3 && (6..=8).contains(&y);
+            let bottom_notch = (6..=8).contains(&x) && y == 12;
+            let pixel = if (body && !left_notch && !bottom_notch) || top_knob || right_knob {
+                if (x == 3 || y == 3) && !left_notch && !bottom_notch {
+                    HIGHLIGHT
+                } else if x == 12 || y == 12 {
+                    SHADOW
+                } else {
+                    BODY
+                }
+            } else {
+                [0, 0, 0, 0]
+            };
+            rgba.extend(pixel);
+        }
+    }
+    rgba
+}
+
 pub fn quilt_icon(name: &str) -> Option<Vec<u8>> {
     let color = match name.split('@').next()? {
         "quilt" if name == "quilt@!" || name == "quilt-icon" => [124, 91, 185],

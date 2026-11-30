@@ -667,7 +667,9 @@ impl CombatRuntime {
                 let actor_runtime = &self.entities.get(actor).unwrap().runtime;
                 let (accuracy, dodge, active) = Self::plain_dodge_values_for(actor_runtime, defender, use_magic);
                 if active && PlayerRuntime::dodge(accuracy, dodge, &mut self.rng) {
-                    updates.add_with(|| RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, "[0][回避]了攻击", 20));
+                    updates.add_with(|| {
+                        RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, self.dodge_message_for(target), 20)
+                    });
                     // 咦成功闪避后立刻反击 1~x-2 名敌人。
                     if self
                         .entities
@@ -752,7 +754,9 @@ impl CombatRuntime {
             );
         }
         if dodged {
-            updates.add_with(|| RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, "[0][回避]了攻击", 20));
+            updates.add_with(|| {
+                RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, self.dodge_message_for(target), 20)
+            });
             // 咦成功闪避后立刻反击 1~x-2 名敌人。
             if self
                 .entities
@@ -930,6 +934,8 @@ impl CombatRuntime {
         // 被子衍生物在睡5觉/钻被/猴儿冰冻期间固定 0 伤。
         // 涵虚减伤进入所有实际扣血入口。
         let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+        // MD5 守方的防御反应在其它减伤之后结算；非 MD5 目标不消耗随机数。
+        let amount = self.md5_defender_reduce(caster, target, amount, updates);
         self.record_magnetic_damage(caster, target, amount);
         // 0.5.5 `aF`：负数伤害表示 Boss 防御吸收，只回血并输出恢复消息，
         // 不触发 covid/lazy 扩散、命中回调或 POST_DAMAGE 链。
@@ -952,8 +958,14 @@ impl CombatRuntime {
             self.record_smdd_hit(target);
             // TigerStar 的「我是M」：受伤时随机属性提升等量数值。
             self.record_tiger_damage(target, actual_damage);
+            // MD5 守方的绊倒反伤（伤害行之前）。
+            self.record_md5_trip_taken(caster, target, actual_damage, updates);
         }
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
+        if actual_damage > 0 {
+            // MD5 守方的垂死抗争判定（伤害行之后）。
+            self.record_md5_dying_check(target, actual_damage, updates);
+        }
         self.return_void_after_damage(caster, target, actual_damage, updates);
         self.relay_quilt_damage(caster, target, amount, updates);
         if amount == 0 {

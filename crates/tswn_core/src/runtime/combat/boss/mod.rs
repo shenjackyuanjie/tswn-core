@@ -22,6 +22,9 @@ mod magnetic_hooks;
 mod magnetic_ironbird;
 #[cfg(test)]
 mod magnetic_tests;
+pub mod md5;
+#[cfg(test)]
+pub mod md5_tests;
 pub mod quilt;
 #[cfg(test)]
 pub mod quilt_tests;

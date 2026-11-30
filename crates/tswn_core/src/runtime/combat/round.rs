@@ -679,6 +679,14 @@ impl CombatRuntime {
                 smart,
             }));
         }
+        // MD5大作战的行动完全由专属优先级链决定。
+        if self.entities.get(actor).is_some_and(|e| e.runtime.md5.is_some()) {
+            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
+                selected: crate::namerena::BossActionSkill::Md5,
+                targets: PreparedTargetList::new(),
+                smart,
+            }));
+        }
         // 新纪元的行动完全由专属脚本决定。
         if self.entities.get(actor).is_some_and(|e| e.template.name == "新纪元") {
             return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {

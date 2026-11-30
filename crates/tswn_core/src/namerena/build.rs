@@ -560,6 +560,13 @@ impl PlayerBuild {
             status = status_from_attrs(attrs, 0.0, true);
             status.speed = 266;
         }
+        // MD5大作战：引擎八围固定 106、HP 389，实战速度 266；MD5 公式使用独立的展示数值。
+        if self.class == PlayerClass::Boss && self.name == "md5" {
+            self.name_factor = 0.0;
+            attrs = [106, 106, 106, 106, 106, 106, 106, 389];
+            status = status_from_attrs(attrs, 0.0, true);
+            status.speed = 266;
+        }
         // 咦：固定属性，外显速度 89，实战速度 249。
         if self.class == PlayerClass::Boss && self.name == "咦" {
             self.name_factor = 0.0;

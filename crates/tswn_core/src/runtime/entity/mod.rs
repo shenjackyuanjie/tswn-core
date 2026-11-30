@@ -26,6 +26,7 @@ use super::{MOVE_POINT_THRESHOLD, PlrId};
 mod cirno;
 mod fish;
 mod magnetic;
+mod md5;
 mod quilt;
 mod rosmontic;
 mod runtime;
@@ -41,6 +42,7 @@ mod yi;
 pub use cirno::*;
 pub use fish::*;
 pub use magnetic::*;
+pub use md5::*;
 pub use quilt::*;
 pub use rosmontic::*;
 // 餐厅食材及烹饪进度共用实体快照。

@@ -267,7 +267,7 @@ impl CombatRuntime {
             };
         if immune || (target_active && self.roll_plain_dodge(target, owner_magic, target_resistance, false)) {
             updates.add(crate::runtime::update::RunUpdate::new(
-                "[0][回避]了攻击",
+                self.dodge_message_for(target),
                 target.0 as usize,
                 actor.0 as usize,
                 20,
@@ -531,7 +531,7 @@ impl CombatRuntime {
         }
         if dodged {
             updates.add(crate::runtime::update::RunUpdate::new(
-                "[0][回避]了攻击",
+                self.dodge_message_for(target),
                 target.0 as usize,
                 actor.0 as usize,
                 20,

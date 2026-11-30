@@ -4,7 +4,7 @@
 pub const SAITAMA_RETIREMENT_WINNER: &str = "SAITAMA";
 
 /// 内置 Boss 名字表；用于身份分类、默认技能与免疫规则查询。
-pub const BOSS_NAMES: [&str; 61] = [
+pub const BOSS_NAMES: [&str; 62] = [
     "tigershark",
     "dark",
     "hell",
@@ -66,6 +66,8 @@ pub const BOSS_NAMES: [&str; 61] = [
     "ribbit2",
     "ribbit3",
     "ribbit4",
+    // 新增 Boss 一律追加在末尾，避免改变既有身份的编码位置。
+    "md5",
 ];
 
 /// 加成角色名字表；对应 [`boost_value`] 的加成来源。
@@ -191,6 +193,7 @@ pub fn boss_display_name(name: &str) -> &str {
         "ribbit2" => "咲",
         "ribbit3" => "萌绘",
         "ribbit4" => "美游",
+        "md5" => "MD5大作战",
         _ => name,
     }
 }
@@ -275,6 +278,8 @@ pub enum BossActionSkill {
     Cirno,
     /// Rosmontic 的专属行动与蓄力。
     Rosmontic,
+    /// MD5大作战的八技能优先级链与反应判定统一进入专属结算器。
+    Md5,
 }
 
 /// 按 0.5.5 中 `k4` 的插入顺序返回 Boss 主动技能及基础等级。

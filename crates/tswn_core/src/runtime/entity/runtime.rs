@@ -203,6 +203,9 @@ pub struct PlayerRuntime {
     /// 咦 Boss 与拜谢衍生物的运行态。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub yi: Option<Box<YiRuntime>>,
+    /// MD5大作战的运行态。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub md5: Option<Box<Md5Runtime>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub baixie: Option<Box<BaixieRuntime>>,
     /// 新纪元的行动计数、铁壁与拜谢状态。
@@ -289,6 +292,7 @@ impl PlayerRuntime {
             smdd: (flags.contains(PlayerKindFlags::BOSS) && template.name == "smdd").then(|| Box::new(SmddRuntime::default())),
             xjy: (flags.contains(PlayerKindFlags::BOSS) && template.name == "新纪元").then(|| Box::new(XjyRuntime::default())),
             yi: (flags.contains(PlayerKindFlags::BOSS) && template.name == "咦").then(|| Box::new(YiRuntime::default())),
+            md5: (flags.contains(PlayerKindFlags::BOSS) && template.name == "md5").then(|| Box::new(Md5Runtime::default())),
             tiger: (flags.contains(PlayerKindFlags::BOSS) && template.name == "TigerStar")
                 .then(|| Box::new(TigerRuntime::default())),
             rosmontic: (flags.contains(PlayerKindFlags::BOSS)
@@ -393,6 +397,7 @@ impl PlayerRuntime {
         self.smdd = None;
         self.xjy = None;
         self.yi = None;
+        self.md5 = None;
         self.tiger = None;
         self.fish = None;
         self.cirno = None;
@@ -452,6 +457,7 @@ impl PlayerRuntime {
         self.smdd.clone_from(&prepared.smdd);
         self.xjy.clone_from(&prepared.xjy);
         self.yi.clone_from(&prepared.yi);
+        self.md5.clone_from(&prepared.md5);
         self.tiger.clone_from(&prepared.tiger);
         self.fish.clone_from(&prepared.fish);
         self.cirno.clone_from(&prepared.cirno);

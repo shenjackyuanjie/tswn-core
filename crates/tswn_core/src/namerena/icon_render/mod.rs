@@ -66,7 +66,7 @@ use sprite_data::{BORDERS_DARK, BORDERS_OPACITY, SHAPES};
 
 /// Boss 专属像素徽章（咦、被子一家），与 [`sprite_data`] 的调色板精灵相互独立。
 mod boss_badges;
-use boss_badges::{YI_ICON, quilt_icon};
+use boss_badges::{YI_ICON, md5_icon, quilt_icon};
 
 /// Boss 固定徽章名称表（按字典序排布以供二分检索）。
 // 原版 Vite（rinick.github.io 的 2ab0f562）的单帧 16×16 GIF，经浏览器 Canvas 解码后按名字排序保存 RGBA；
@@ -263,6 +263,13 @@ pub fn render_icon_vec_from_name(name: &str) -> Vec<u8> {
     // Squall Boss 与同名队伍角色共用程序生成图标；smdd（曙光）固定使用 nan@nan 的图标。
     if name == "咦" || name == "咦@" || name.starts_with("咦@") {
         return YI_ICON.to_vec();
+    }
+    // MD5大作战的拼图徽章只绑定 Boss 修饰符。
+    if name
+        .split_once('@')
+        .is_some_and(|(base, modifiers)| base == "md5" && modifiers.split(['@', '+']).next() == Some("!"))
+    {
+        return md5_icon();
     }
     let mapped = name
         .split_once('@')

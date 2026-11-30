@@ -15,7 +15,7 @@ impl CombatRuntime {
         // 被子固定回避，优先于蓄力必中，且不扣体力或行动点。
         if self.is_restaurant(target) || self.is_quilt(target) || self.quilt_minion_sleeping(target) {
             updates.add(crate::runtime::update::RunUpdate::new(
-                "[0][回避]了攻击",
+                self.dodge_message_for(target),
                 target.0 as usize,
                 actor.0 as usize,
                 20,
@@ -66,7 +66,7 @@ impl CombatRuntime {
                 && self.roll_plain_dodge(target, chance, target_resistance + target_agility, false))
         {
             updates.add(crate::runtime::update::RunUpdate::new(
-                "[0][回避]了攻击",
+                self.dodge_message_for(target),
                 target.0 as usize,
                 actor.0 as usize,
                 20,
@@ -603,7 +603,7 @@ impl CombatRuntime {
         // 被子固定回避，优先于蓄力必中，且不扣体力或行动点。
         if self.is_quilt(target) || self.quilt_minion_sleeping(target) {
             updates.add(crate::runtime::update::RunUpdate::new(
-                "[0][回避]了攻击",
+                self.dodge_message_for(target),
                 target.0 as usize,
                 actor.0 as usize,
                 20,
@@ -679,7 +679,7 @@ impl CombatRuntime {
                 && self.roll_plain_dodge(target, owner_magic, target_res + target_def + target_agl, false))
         {
             updates.add(crate::runtime::update::RunUpdate::new(
-                "[0][回避]了攻击",
+                self.dodge_message_for(target),
                 target.0 as usize,
                 actor.0 as usize,
                 20,
