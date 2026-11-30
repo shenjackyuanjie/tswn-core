@@ -46,18 +46,18 @@ test("state rates finish ten thousand samples once per frame and reuse history",
   const first = await controller.ensureFrame(0);
   assert.deepEqual(first.state_rates, {counts: [10000, 0, 0], rounds: 10000});
   await controller.ensureFrame(1);
-  assert.equal(samples, 20000);
+  assert.equal(samples, 30000);
   controller.setPlaybackFrame(-1);
   assert.equal(await controller.ensureFrame(0), first);
   controller.setPlaybackFrame(0);
   await controller.ensureFrame(1);
-  assert.equal(samples, 20000);
+  assert.equal(samples, 30000);
   controller.dispose();
   assert.equal(controller.history.length, 0);
   const nextBattle = new BattleStreamController(await makeSource(), {paused: true});
   const newFirst = await nextBattle.ensureFrame(0);
   assert.notEqual(newFirst, first);
-  assert.equal(samples, 30000);
+  assert.equal(samples, 50000);
   nextBattle.dispose();
   assert.equal(freed, 2);
 });
@@ -89,7 +89,7 @@ test("state rate sample counts are exact and fixed for the battle", async () => 
     assert.equal(batches.length, calls);
     const second = await controller.ensureFrame(1);
     assert.equal(second.state_rates.rounds, total);
-    assert.equal(batches.reduce((sum, [, count]) => sum + count, 0), 2 * total);
+    assert.equal(batches.reduce((sum, [, count]) => sum + count, 0), 3 * total);
     controller.dispose();
   }
 });

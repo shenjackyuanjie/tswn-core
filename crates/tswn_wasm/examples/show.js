@@ -318,26 +318,26 @@ function updateStateRates() {
     stateRateChart = createRateChart(panel.querySelector(".rate-chart"), cursor => stepPlaybackTo(cursor));
   }
   const completed = currentPlan?.frames.filter(f => playbackCursor >= f.end).at(-1);
-  const rates = completed?.frame.state_rates;
+  const rates = completed?.frame.state_rates ?? currentBattle.initial_rates;
   const teams = [...new Set(currentBattle.players.map(p => p.team_index))].sort((a,b) => a-b);
-  const rows = teams.map((team, i) => {
+  const inputTeams = [...teams].sort((a,b) => {
+    const group = team => currentBattle.players.find(p => p.team_index === team)?.input_team_index ?? team;
+    return group(a) - group(b);
+  });
+  const rows = inputTeams.map(team => {
     const names = currentBattle.players.filter(p => p.team_index === team).map(p => {
       battleDisplay.state(p);
       const icon = battleDisplay.iconBase64.get(p.icon_key ?? p.id_name ?? ('#' + p.id)) ?? '';
       return '<span class="rate-member"><img alt="" src="' + escapeHtml(icon) + '">' + escapeHtml(p.id_name ?? p.display_name) + '</span>';
     }).join("");
     // 0% 红、50% 黄、100% 绿；高明度底色保持黑字清晰。
-    const percent = rates ? Math.max(0, Math.min(100, rates.counts[i] / rates.rounds * 100)) : null;
+    const percent = rates ? Math.max(0, Math.min(100, rates.counts[teams.indexOf(team)] / rates.rounds * 100)) : null;
     const badgeStyle = percent == null ? '' : ' style="--rate-hue:' + (percent * 1.2).toFixed(2) + '"';
     return '<div class="rate-team"><div>' + names + '</div><strong class="rate-value' + (percent == null ? ' is-pending' : '') + '"' + badgeStyle + '>' + (percent == null ? '等待测算' : percent.toFixed(2) + '%') + '</strong></div>';
   }).join("");
   const summaryHtml = '<div>' + (rates ? '100% · ' + rates.rounds.toLocaleString() + ' 场' : '每步完整测算 ' + currentBattle.state_rate_rounds.toLocaleString() + ' 场') + '</div>' + rows + (rates?.counts[2] ? '<small>未决 ' + rates.counts[2] + ' 场（计入总场数）</small>' : '');
   const summary = panel.querySelector(".rate-summary");
   if (summary.innerHTML !== summaryHtml) summary.innerHTML = summaryHtml;
-  const inputTeams = [...teams].sort((a,b) => {
-    const group = team => currentBattle.players.find(p => p.team_index === team)?.input_team_index ?? team;
-    return group(a) - group(b);
-  });
   const icons = inputTeams.map(team => {
     const player = currentBattle.players.find(p => p.team_index === team);
     battleDisplay.state(player);
@@ -924,7 +924,7 @@ async function startBattle({ persistInput = true } = {}) {
     if (generation !== battleGenerationToken) { source.dispose(); return; }
     currentBattle = {
       raw_input: source.raw_input, seed_line: source.seed_line, strategy, skill_multiplier: skillMultiplier, state_rates_enabled: ratesEnabled, state_rate_rounds: rateRounds,
-      players: source.players, initial_states: source.initial_states,
+      players: source.players, initial_states: source.initial_states, initial_rates: source.initial_rates,
       frames: [], result: null, source_done: false,
       winner_ids: [], final_states: source.initial_states,
     };
