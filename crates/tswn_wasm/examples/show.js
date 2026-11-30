@@ -182,6 +182,16 @@ const themeDarkIcon = document.querySelector("#themeDarkIcon");
 const rightControls = document.querySelector("#rightControls");
 /** @type {HTMLButtonElement} */
 const toggleControlsBtn = document.querySelector("#toggleControlsBtn");
+const settingsSidebar = document.querySelector("#settingsSidebar");
+for (const button of document.querySelectorAll(".mobile-settings-open")) {
+  button.addEventListener("click", () => settingsSidebar.classList.add("is-mobile-open"));
+}
+document.querySelector(".mobile-settings-close").addEventListener("click", () => {
+  settingsSidebar.classList.remove("is-mobile-open");
+});
+window.matchMedia("(max-width: 900px)").addEventListener("change", event => {
+  if (!event.matches) settingsSidebar.classList.remove("is-mobile-open");
+});
 /** @type {HTMLElement} */
 const stepControls = document.querySelector("#stepControls");
 /** @type {HTMLButtonElement} */

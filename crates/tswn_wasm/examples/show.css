@@ -183,6 +183,30 @@ body.highlight-active [data-player-id].hl-active.player-row .name {
         flex: 1 1 auto;
     }
 }
+.mobile-settings-open, .mobile-settings-close { display: none; }
+@media (max-width: 900px) {
+    .rlist.is-mobile-open {
+        display: block;
+        position: fixed;
+        inset: 8px;
+        z-index: 35;
+        width: auto;
+        max-height: calc(100dvh - 16px);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--paper);
+        box-shadow: 0 4px 24px #0006;
+    }
+    .mobile-settings-open, .mobile-settings-close { display: inline-block; }
+    #inputPanel .mobile-settings-open { left: 4px; right: auto; width: auto; margin: 0; font-size: 14px; }
+    .mobile-settings-close { float: right; }
+    .battle-stage { bottom: 110px; }
+    .right-controls { bottom: max(8px, env(safe-area-inset-bottom)); }
+    #stateRates { bottom: 120px; max-height: min(60vh, calc(100dvh - 140px)); background: var(--paper); }
+}
+#rateExport { max-width: min(96vw, 980px); max-height: 95vh; padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--paper); color: var(--ink); }
+#rateExport img { display: block; max-width: 100%; height: auto; }
+#rateExport::backdrop { background: #0009; }
 /* 标题与名字表位于固定网格行；只有战报和名字表各自滚动。 */
 .hbody { overflow: hidden; }
 @media (max-width: 900px) {

@@ -71,6 +71,7 @@
 
             <aside class="hlist rlist" id="settingsSidebar">
                 <div class="plist-header">
+                    <button type="button" class="mobile-settings-close" aria-label="关闭对局设置">关闭</button>
                     <div class="plist-title">对局设置</div>
                     <div class="plist-subtitle">原站输入框之外的选项集中在这里，中间只保留名字输入。</div>
                 </div>
@@ -173,6 +174,7 @@
                     <div class="input-note">首行输入 !test! 后可评分：单名评分、同名两行单挑；再单独加一行 ! 可切换强化。固定 10000 场。</div>
                 </div>
                 <div class="goBar">
+                    <button type="button" class="goBtn mobile-settings-open" aria-controls="settingsSidebar">对局设置</button>
                     <button id="startBtn" class="goBtn">开 始</button>
                     <button id="sampleBtn" class="picon sampleBtn" title="填入示例输入" aria-label="填入示例输入">
                         <svg class="svgicon" fill="white" height="24" width="24" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
@@ -239,6 +241,7 @@
             </div>
 
             <div class="controlbar">
+            <button type="button" class="micon mobile-settings-open" aria-controls="settingsSidebar" title="对局设置" aria-label="对局设置">⚙</button>
             <button id="pauseBtn" class="micon" title="暂停 / 逐帧" aria-label="暂停">
                 <svg class="svgicon" fill="white" height="24" width="24" viewBox="0 0 24 24"><path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z"/></svg>
             </button>
@@ -269,6 +272,11 @@
 
     </div>
 
+    <dialog id="rateExport" aria-label="胜率图导出">
+        <p>长按图片保存，或使用下载链接。</p>
+        <img alt="实时胜率图">
+        <div><a download="实时胜率.png">下载 PNG</a> <button type="button">关闭</button></div>
+    </dialog>
     <script type="module" src="./show-theme-compat.js?v=20261123squall2"></script>
     <script type="module" src="./show.js?v=20261127restaurant3"></script>
 </body>
