@@ -81,3 +81,25 @@ pub mod yi;
 #[cfg(test)]
 pub mod yi_tests;
 pub mod yuri;
+
+impl super::CombatRuntime {
+    /// 将独立台词投影成带角色引用和语气的单独战报行。
+    pub fn boss_structured_dialogue(
+        &self,
+        actor: super::EntityIdx,
+        target: Option<super::EntityIdx>,
+        text: &'static str,
+        updates: &mut super::RunUpdates,
+    ) {
+        if updates.segment_had_updates() {
+            updates.add_newline();
+        }
+        let event = super::RunUpdate::new(text, actor.0 as usize, target.unwrap_or(actor).0 as usize, 1).as_dialogue();
+        updates.add(if target.is_some() {
+            event
+        } else {
+            event.without_replay_target()
+        });
+        updates.add_newline();
+    }
+}

@@ -81,7 +81,7 @@ impl CombatRuntime {
             0 => {
                 self.ros_state(actor).levels[0] = 0;
                 self.ros_state(actor).energy = 6;
-                self.ros_message(actor, target, "[0]：[等我死了再还你~]", updates);
+                self.boss_structured_dialogue(actor, Some(target), "[0]：[等我死了再还你~]", updates);
                 let index = (self.rng.next_u8() & 7) as usize;
                 let amount = i32::from(self.rng.next_u8() & 63) / 2 + 33;
                 if index < 7 {
