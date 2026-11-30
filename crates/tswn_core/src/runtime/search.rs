@@ -1303,6 +1303,9 @@ impl CombatRuntime {
                     | StatePayload::LazyBoss { .. }
                     | StatePayload::LazyInfection { .. }
                     | StatePayload::MarioBoss { .. } => {}
+                    // 实验体专属状态：易伤为固定 1.5 倍受击伤害（层数只计回合），无实体为不可净化的减伤，
+                    // 均随 Boss 对局整体排除在 Clever 估值之外。
+                    StatePayload::SkullFracture { .. } | StatePayload::TestSubjectNoEntity => {}
                     // 已处理分支的零值、负值或非有限值不贡献未来收益；保持穷举以便新增状态必须显式审查。
                     StatePayload::None
                     | StatePayload::FireMagHalfSteps(_)
