@@ -64,7 +64,7 @@ test("state rates finish ten thousand samples once per frame and reuse history",
 
 // 非整批采样必须精确计数，且会话创建后不受外部配置变化影响。
 test("state rate sample counts are exact and fixed for the battle", async () => {
-  for (const total of [1, 7, 13, 10001]) {
+  for (const total of [1, 7, 13, 9999]) {
     const batches = [];
     let frames = 0;
     const states = [{id: 0, team_index: 0}, {id: 1, team_index: 1}];
@@ -95,12 +95,12 @@ test("state rate sample counts are exact and fixed for the battle", async () => 
 });
 
 // 空值、零和非法数回到默认值，避免除零或无效 WASM 参数。
-test("state rate sample counts normalize to positive u32 values", () => {
+test("state rate sample counts normalize to the core sample limit", () => {
   for (const value of [undefined, "", 0, -1, 1.5, NaN, Infinity, "abc"]) {
     assert.equal(normalizeStateRateRounds(value), 10000);
   }
   assert.equal(normalizeStateRateRounds("13"), 13);
-  assert.equal(normalizeStateRateRounds(4294967296), 4294967295);
+  assert.equal(normalizeStateRateRounds(4294967296), 10000);
 });
 
 function streamApi({ failAt = -1, initialFailure = false } = {}) {

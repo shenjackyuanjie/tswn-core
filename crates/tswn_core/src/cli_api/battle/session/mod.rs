@@ -77,6 +77,34 @@ mod state_rate_tests {
         let multi = BattleSession::new("a\n\nb\n\nc", BattleOptions::default()).unwrap();
         assert!(multi.current_win_rate_batch(0, 8).is_err());
     }
+
+    #[test]
+    fn state_rates_respect_remaining_round_budget_and_manual_control() {
+        let mut limited = BattleSession::new(
+            "left@red\n\nright@blue",
+            BattleOptions {
+                max_rounds: 1,
+                ..BattleOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(limited.current_win_rate_batch(0, 8).unwrap(), [0, 0, 8]);
+        limited.next_frame().unwrap();
+        assert!(limited.is_truncated());
+        assert_eq!(limited.current_win_rate_batch(0, 8).unwrap(), [0, 0, 8]);
+        for (start, count) in [(0, 0), (0, 33), (10_000, 1), (u32::MAX, 1)] {
+            assert!(limited.current_win_rate_batch(start, count).is_err());
+        }
+        let manual = BattleSession::new(
+            "left@red\n\nright@blue",
+            BattleOptions {
+                controlled_team: Some(0),
+                ..BattleOptions::default()
+            },
+        )
+        .unwrap();
+        assert!(manual.current_win_rate_batch(0, 1).is_err());
+    }
 }
 
 impl BattleSession {
@@ -84,6 +112,10 @@ impl BattleSession {
     pub fn current_win_rate_batch(&self, start: u32, count: u32) -> CliApiResult<Vec<u32>> {
         if self.driver.search.is_some()
             || self.driver.runner.input_groups().len() != 2
+            || !self.driver.runner.runtime().control.controlled_teams().is_empty()
+            || self.driver.runner.runtime().control.pending() != 0
+            || self.driver.runner.runtime().control.passive_decision_mode()
+            || !self.options.passive_decisions.is_empty()
             || count == 0
             || count > 32
             || start.saturating_add(count) > 10000
@@ -108,10 +140,17 @@ impl BattleSession {
             ));
         }
         let mut counts = vec![0, 0, 0];
+        if self.is_done() {
+            let winner = self.driver.runner.runtime().world.winner_team();
+            let index = winner.and_then(|team| teams.iter().position(|id| *id == team)).unwrap_or(2);
+            counts[index] = count;
+            return Ok(counts);
+        }
+        let remaining = self.options.max_rounds.saturating_sub(self.driver.rounds_advanced);
         for sample in start..start + count {
             let mut trial = self.driver.runner.clone();
             trial.runtime_mut().rng = crate::rc4::RC4::new(format!("state-win-rate:{sample}").as_bytes(), 1);
-            let result = trial.run_to_completion(10000);
+            let result = trial.run_to_completion(remaining);
             match result.winner_team.and_then(|team| teams.iter().position(|id| *id == team)) {
                 Some(index) => counts[index] += 1,
                 None => counts[2] += 1,
