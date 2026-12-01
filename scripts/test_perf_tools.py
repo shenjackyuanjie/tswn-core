@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 def load_tool(name):
@@ -14,8 +15,50 @@ def load_tool(name):
 
 
 pgo = load_tool('build_pgo')
+release_pgo = load_tool('pgo_build')
 compare = load_tool('compare_perf_runtime')
 matrix = load_tool('generate_perf_matrix')
+
+
+class WinRatePgoTests(unittest.TestCase):
+    def test_profile_path_with_spaces_and_existing_encoded_flags(self):
+        existing = '-Cdebuginfo=1\x1f-Clink-arg=some path'
+        added = '-Cprofile-use=build results/merged.profdata'
+        with patch.dict(release_pgo.os.environ, {'RUSTFLAGS': '-Copt-level=0', 'CARGO_ENCODED_RUSTFLAGS': existing}):
+            env = release_pgo.cargo_env([added], keep_wrapper=True)
+        self.assertEqual(env['CARGO_ENCODED_RUSTFLAGS'].split('\x1f'), ['-Cdebuginfo=1', '-Clink-arg=some path', added])
+
+    def test_incomplete_training_with_success_exit_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'duel.txt').write_text('red\nblue', encoding='utf-8')
+            result = release_pgo.subprocess.CompletedProcess([], 0, '胜率: 0.00%  (0/0)\n'.encode(), b'')
+            with patch.object(release_pgo.subprocess, 'run', return_value=result):
+                with self.assertRaisesRegex(release_pgo.PgoError, '未完成 8000 场'):
+                    release_pgo.run_win_rate_training(Path('tswn-cli'), 8000, root, root)
+
+    def test_retraining_uses_new_profile_and_failed_retry_preserves_latest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+
+            def train():
+                return release_pgo.train_win_rate_profile(Path('tswn-cli'), 8000, None, 'llvm-profdata', root)
+
+            values = iter((b'first', b'next'))
+
+            def merge(_tool, _raw, out):
+                out.write_bytes(next(values))
+
+            with patch.object(release_pgo, 'run_win_rate_training'):
+                with patch.object(release_pgo, 'merge_profiles', side_effect=merge):
+                    first = train()
+                    second = train()
+                with patch.object(release_pgo, 'merge_profiles', side_effect=release_pgo.PgoError('merge failed')):
+                    with self.assertRaises(release_pgo.PgoError):
+                        train()
+            self.assertNotEqual(first, second)
+            self.assertEqual((first.read_bytes(), second.read_bytes()), (b'first', b'next'))
+            self.assertEqual((root / 'current-profile').read_text(encoding='ascii'), second.stem)
 
 
 class PerfToolsTests(unittest.TestCase):

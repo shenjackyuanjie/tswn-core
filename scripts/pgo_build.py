@@ -11,6 +11,9 @@ CLI 训练输入默认使用 `docs/perf/fixed_cases_30`（覆盖 1v1 / 2v2 / ffa
 加一份评分输入，全部单线程执行：LLVM 的 IR 插桩计数器不是原子的，多线程训练
 会丢计数。
 
+win-rate 以八个 worker 训练普通 1v1 与 2v2，生成同一份 tswn-cli。
+插桩构建使用原子计数，最终构建只读取合并后的 profile。
+
 Openbox 的训练靶子仍指向迁移前的资源目录，当前不能直接用于完整发布；
 普通发布使用 `build_all.py --release`。现行约束见 `docs/perf/guides/performance.md`。
 PGO 收益取决于提交、训练集和机器，需用相同构建口径进行同机交替比较。
@@ -20,17 +23,20 @@ PGO 收益取决于提交、训练集和机器，需用相同构建口径进行�
 ```powershell
 python scripts/pgo_build.py
 python scripts/pgo_build.py --train-runs 8000 --out-dir target/pgo
+python scripts/pgo_build.py --kind win-rate
 ```
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -116,10 +122,14 @@ def resolve_profdata(explicit: str | None) -> str:
     raise PgoError(f"llvm-profdata 的 LLVM 大版本必须等于 rustc 的 LLVM {wanted}，当前：{detail}")
 
 
-def cargo_env(extra_rustflags: str, keep_wrapper: bool) -> dict[str, str]:
+def cargo_env(extra_rustflags: list[str], keep_wrapper: bool) -> dict[str, str]:
     env = dict(os.environ)
-    existing = env.get("RUSTFLAGS", "").strip()
-    env["RUSTFLAGS"] = f"{existing} {extra_rustflags}".strip()
+    # 与 Cargo 使用相同的优先级，并让含空格的 profile 路径保持为一个参数。
+    existing = env.pop("RUSTFLAGS", "").split()
+    encoded = env.get("CARGO_ENCODED_RUSTFLAGS")
+    if encoded is not None:
+        existing = encoded.split("\x1f") if encoded else []
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join([*existing, *extra_rustflags])
     if not keep_wrapper:
         # profile-generate 的产物不可缓存，且 wrapper 在 RUSTFLAGS 变化时容易超时。
         env.pop("RUSTC_WRAPPER", None)
@@ -127,8 +137,12 @@ def cargo_env(extra_rustflags: str, keep_wrapper: bool) -> dict[str, str]:
     return env
 
 
-def cargo_build(package: str, binary: str | None, features: str, target_dir: Path, env: dict[str, str]) -> None:
+def cargo_build(
+    package: str, binary: str | None, features: str, target_dir: Path, env: dict[str, str], *, target: str | None = None
+) -> None:
     command = ["cargo", "build", "--release", "-p", package, "--target-dir", str(target_dir)]
+    if target is not None:
+        command += ["--target", target]
     if binary:
         command += ["--bin", binary]
     if features:
@@ -153,6 +167,32 @@ def run_cli_training(binary: Path, inputs: list[Path], runs: int, score_input: P
     if score_input is not None and score_input.exists():
         print("[pgo] 训练：评分路径", flush=True)
         run([str(binary), "bench", "auto", "-f", str(score_input), "-n", str(runs), "-s"], quiet=True)
+
+
+def run_win_rate_training(binary: Path, runs: int, train_dir: Path | None, raw_dir: Path) -> None:
+    """用胜率命令本身训练八线程路径。内置阵容独立于 fixed30 验收输入。"""
+    if train_dir is None:
+        inputs = []
+        for size in (1, 2):
+            for matchup in range(8):
+                teams = [
+                    "+".join(f"pgo-{clan}-{size}-{matchup}-{seat}@{clan}" for seat in range(size))
+                    for clan in ("red", "blue")
+                ]
+                inputs.append(("-r", "\n".join(teams)))
+    else:
+        inputs = [("-f", str(path)) for path in train_inputs(train_dir.resolve())]
+    env = dict(os.environ, LLVM_PROFILE_FILE=str(raw_dir / "win-rate-%m-%p.profraw"))
+    print(f"[pgo] 训练：{len(inputs)} 个胜率输入 × {runs} 场，固定 8 线程", flush=True)
+    for flag, value in inputs:
+        command = [str(binary), "bench", "win-rate", flag, value, "-n", str(runs), "-t", "8"]
+        result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True)
+        # CLI 会把部分输入错误写到 stderr 后正常退出，必须同时核对实际完成局数。
+        output = result.stdout.decode("utf-8", errors="replace")
+        summary = re.search(r"^胜率: [\d.]+%\s+\((\d+)/(\d+)\)\s*$", output, re.M)
+        if result.returncode or summary is None or int(summary[2]) != runs or int(summary[1]) > runs:
+            detail = (result.stderr or result.stdout).decode("utf-8", errors="replace").strip()
+            raise PgoError(f"胜率训练未完成 {runs} 场（{value}）：{detail}")
 
 
 def run_openbox_training(binary: Path, runs: int) -> None:
@@ -196,26 +236,45 @@ def merge_profiles(profdata: str, raw_dir: Path, out_file: Path) -> None:
     run([profdata, "merge", "-o", str(out_file), str(raw_dir)])
 
 
+def train_win_rate_profile(binary: Path, runs: int, train_dir: Path | None, profdata: str, out_dir: Path) -> Path:
+    # 每次只合并本次训练产生的计数。内容散列进入 rustc 参数，使 Cargo 在重新训练后识别 profile 变化。
+    with tempfile.TemporaryDirectory(dir=out_dir, prefix="training-") as directory:
+        stage = Path(directory)
+        raw_dir = stage / "raw"
+        raw_dir.mkdir()
+        run_win_rate_training(binary, runs, train_dir, raw_dir)
+        merged = stage / "merged.profdata"
+        merge_profiles(profdata, raw_dir, merged)
+        checksum = hashlib.sha256(merged.read_bytes()).hexdigest()
+        profile = out_dir / f"{checksum}.profdata"
+        if not profile.exists():
+            merged.replace(profile)
+        current = stage / "current-profile"
+        current.write_text(checksum, encoding="ascii")
+        current.replace(out_dir / "current-profile")
+        return profile
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="PGO 构建 tswn 二进制")
     parser.add_argument(
         "--kind",
-        choices=("cli", "openbox"),
+        choices=("cli", "win-rate", "openbox"),
         default="cli",
-        help="训练负载类型：cli 用 bench auto 跑固定 case；openbox 用 CQP 探针，但训练资源路径待适配（默认 cli）",
+        help="训练负载类型：cli 跑固定 case 和评分，win-rate 训练普通双队八线程胜率，openbox 使用 CQP 探针（默认 cli）",
     )
     parser.add_argument(
         "--features",
         default=None,
-        help="追加的 cargo features，逗号分隔；默认 cli 用 no_debug、openbox 用 no_debug,mimalloc_alloc",
+        help="Cargo features 以逗号分隔。cli 默认 no_debug，win-rate 和 openbox 默认 no_debug,mimalloc_alloc",
     )
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help=f"PGO 工作目录（默认 {DEFAULT_OUT_DIR}）")
-    parser.add_argument("--train-dir", default=str(DEFAULT_TRAIN_DIR), help="训练输入目录")
+    parser.add_argument("--train-dir", type=Path, help="自选训练输入目录。win-rate 每行一队、队员以 + 分隔，默认使用内置普通双队阵容")
     parser.add_argument(
         "--train-runs",
         type=int,
         default=None,
-        help="每个训练输入跑多少场；默认 cli 用 5000、openbox 用 1500",
+        help="每个训练输入的场数。win-rate 默认 8000，cli 默认 5000，openbox 默认 1500",
     )
     parser.add_argument("--llvm-profdata", default=None, help="llvm-profdata 路径；默认自动查找")
     parser.add_argument("--skip-train", action="store_true", help="复用已有 profdata，只做 profile-use 构建")
@@ -225,10 +284,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if args.kind == "cli":
+    if args.kind in ("cli", "win-rate"):
         package, instrumented_bin, final_bin = "tswn_core", "tswn-cli", "tswn-cli"
-        features = "no_debug" if args.features is None else args.features
-        train_runs = 5000 if args.train_runs is None else args.train_runs
+        default_features = "no_debug,mimalloc_alloc" if args.kind == "win-rate" else "no_debug"
+        features = default_features if args.features is None else args.features
+        default_runs = 8000 if args.kind == "win-rate" else 5000
+        train_runs = default_runs if args.train_runs is None else args.train_runs
     else:
         # openbox 的最终产物是 GUI，但训练要用可脚本化的探针；两者共享同一份 tswn_core 热路径。
         package, instrumented_bin, final_bin = "tswn_openbox", "openbox_mem_probe", None
@@ -243,40 +304,61 @@ def main(argv: list[str] | None = None) -> int:
     profdata_file = out_dir / "merged.profdata"
     gen_target = out_dir / "build-generate"
     use_target = out_dir / "build-use"
-
     try:
-        profdata = resolve_profdata(args.llvm_profdata)
-
+        # 单独指定本机 target，只给目标代码插桩。
+        target = None
+        if args.kind == "win-rate":
+            target = subprocess.check_output(["rustc", "--print", "host-tuple"], cwd=ROOT, text=True).strip()
+        release_dir = Path(target or "") / "release"
         if not args.skip_train:
-            if raw_dir.exists():
-                shutil.rmtree(raw_dir)
-            raw_dir.mkdir(parents=True, exist_ok=True)
-
-            gen_env = cargo_env(f"-Cprofile-generate={raw_dir}", args.keep_rustc_wrapper)
-            cargo_build(package, instrumented_bin, features, gen_target, gen_env)
+            if train_runs <= 0:
+                raise PgoError("--train-runs 必须为正数")
+            profdata = resolve_profdata(args.llvm_profdata)
+            if args.kind == "win-rate":
+                if train_runs < 100:
+                    raise PgoError("固定八线程训练每组至少需要 100 场，更小的批次会由 Runtime 串行执行")
+                generate_flags = ["-Cprofile-generate", "-Cllvm-args=-instrprof-atomic-counter-update-all"]
+            else:
+                if raw_dir.exists():
+                    shutil.rmtree(raw_dir)
+                raw_dir.mkdir(parents=True, exist_ok=True)
+                generate_flags = [f"-Cprofile-generate={raw_dir}"]
+            gen_env = cargo_env(generate_flags, args.keep_rustc_wrapper)
+            cargo_build(package, instrumented_bin, features, gen_target, gen_env, target=target)
 
             suffix = ".exe" if os.name == "nt" else ""
-            instrumented = gen_target / "release" / (instrumented_bin + suffix)
+            instrumented = gen_target / release_dir / (instrumented_bin + suffix)
             if not instrumented.exists():
                 raise PgoError(f"插桩二进制不存在：{instrumented}")
-            if args.kind == "cli":
-                score_input = SCORE_TRAIN_INPUT if SCORE_TRAIN_INPUT.exists() else None
-                run_cli_training(instrumented, train_inputs(Path(args.train_dir)), train_runs, score_input)
+            if args.kind == "win-rate":
+                profdata_file = train_win_rate_profile(instrumented, train_runs, args.train_dir, profdata, out_dir)
             else:
-                run_openbox_training(instrumented, train_runs)
-            merge_profiles(profdata, raw_dir, profdata_file)
-        elif not profdata_file.exists():
+                if args.kind == "cli":
+                    score_input = SCORE_TRAIN_INPUT if SCORE_TRAIN_INPUT.exists() else None
+                    run_cli_training(instrumented, train_inputs(args.train_dir or DEFAULT_TRAIN_DIR), train_runs, score_input)
+                else:
+                    run_openbox_training(instrumented, train_runs)
+                merge_profiles(profdata, raw_dir, profdata_file)
+        elif args.kind == "win-rate":
+            current = out_dir / "current-profile"
+            if not current.is_file():
+                raise PgoError(f"--skip-train 需要先完成一次胜率训练：{out_dir}")
+            checksum = current.read_text(encoding="ascii").strip()
+            if not re.fullmatch("[0-9a-f]{64}", checksum):
+                raise PgoError(f"无效的胜率 profile 记录：{current}")
+            profdata_file = out_dir / f"{checksum}.profdata"
+        if not profdata_file.is_file():
             raise PgoError(f"--skip-train 需要已存在的 profdata：{profdata_file}")
 
-        use_env = cargo_env(f"-Cprofile-use={profdata_file}", args.keep_rustc_wrapper)
-        cargo_build(package, final_bin, features, use_target, use_env)
-    except PgoError as error:
+        use_env = cargo_env([f"-Cprofile-use={profdata_file}"], args.keep_rustc_wrapper)
+        cargo_build(package, final_bin, features, use_target, use_env, target=target)
+    except (PgoError, OSError, subprocess.CalledProcessError) as error:
         print(f"[pgo] 失败：{error}", file=sys.stderr)
         return 1
 
     print()
     print(f"[pgo] profdata : {profdata_file}")
-    print(f"[pgo] 产物目录 : {use_target / 'release'}")
+    print(f"[pgo] 产物目录 : {use_target / release_dir}")
     print("[pgo] 提醒：正式留档请记录被测 commit 与 profdata 的生成参数，不同 profile 的结果不可直接比较。")
     return 0
 
