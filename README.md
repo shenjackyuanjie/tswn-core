@@ -9,6 +9,7 @@
 - 核心 crate 当前版本为 `tswn_core 0.8.0`。版本明细见 [核心更新日志](crates/tswn_core/CHANGELOG.md#080---2026-11-26)。
 - 在仓库根目录运行 `uv run scripts/serve_wasm.py` 可打开浏览器回放页。从「对局设置」挑选 Boss，或开启双队实时胜率查看从开局到当前回合的完整曲线。示例输入和操作见 [WASM 回放说明](crates/tswn_wasm/examples/README.md#对局设置与-boss-挑战)。
 - 普通 1v1、2v2 的批量胜率计算按 seed 完整模拟每场战斗。引擎合并行动条和选敌的重复遍历，直接分发内置技能，并在行动和死亡结算时跳过空钩子计划。固定 8 线程的耗时与逐 seed 对照见[核心更新日志](crates/tswn_core/CHANGELOG.md#技能钩子与死亡结算优化)。
+- 固定 8 线程计算普通双队胜率时，可用 `python scripts/pgo_build.py --kind win-rate` 构建经 PGO 优化的 CLI。[构建与使用方法](docs/perf/guides/performance.md#pgo-构建)
 - 固定阵容胜率批处理复用 seed 缓冲、队伍身份和场前状态。Boss 单挑按原版胜率模式逐场比较，覆盖 51,576,000 场。验证范围见 [胜率复查](docs/reviews/2026-11-21-boss-win-rate-parity.md)。
 - CLI 已覆盖普通对战、JSONL 流式日志、runtime diff 输出、benchmark、图标导出、DIY/OL overlay 导出等常用入口。
 - 仓库内同时维护 Python、WASM、C ABI、Openbox GUI/CLI，以及 `ds4` 数据处理与 `tswn-pwp` 胜率数据集/特征编码工具。

@@ -78,6 +78,9 @@ echo '<your raw input>' | ./target/release/tswn-cli fight
 `peach+toad`。固定同一阵容和 `-n` 时，`--single-thread` 和 `--thread 8` 使用
 同一批 seed，输出胜场数、计入统计的局数和胜率。对比不同构建的总耗时，使用同一份输入、
 场数和固定线程数。需要拆分初始化和战斗耗时时，再用 `--perf` 单独采集。
+
+针对普通 1v1、2v2 的固定八线程胜率计算，可在仓库根目录用 `python scripts/pgo_build.py --kind win-rate` 构建 CLI。脚本用 16 组独立阵容训练，再编译实际使用的可执行文件。[构建与运行命令](../../docs/perf/guides/performance.md#pgo-构建)
+
 `no_debug` 构建会在同一次遍历中推进多个空 tick，选敌时同步收集需要跳过的位置。分身和幻术遇到空效果队列时直接入场。行动和死亡阶段按需构造钩子计划，待结算效果仍在对应钩子处提交。固定 8 线程的测速与逐 seed 对照见[核心更新日志](CHANGELOG.md#技能钩子与死亡结算优化)。
 
 ### 单挑 Rinick

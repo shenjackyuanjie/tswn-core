@@ -2,6 +2,11 @@
 
 本文件记录跨 crate 的维护与兼容性变更；各 crate 的版本发布历史仍以对应 CHANGELOG 为准。
 
+## 未发布 · 2026-12-01 普通对局胜率 CLI 的 PGO 构建
+
+- 新增 `python scripts/pgo_build.py --kind win-rate`。使用 16 组普通双队阵容训练，默认启用 `no_debug,mimalloc_alloc`。
+- 相对 `4fb18e1d` 的常规 release，固定 8 线程的正式 CLI 在 10 轮配对中有 9 轮更快。普通 1v1 端到端耗时中位数下降 9.94%，2v2 下降 5.05%，整批下降 8.21%，对应吞吐提升 8.95%。[性能与逐 seed 验证](docs/perf/reports/ordinary-win-rate-pgo-2026-12-01.md)
+
 ## 未发布 · 2026-12-01 普通对局回合开销复查
 
 - 对当前胜率引擎复测了钩子位图、无战报回合缓冲和固定文案构造。固定 8 线程的普通 1v1、2v2 组合中，三项实验均未获得稳定的整批提速。[分组结果与采样热点](docs/perf/reports/ordinary-round-cost-2026-12-01.md)
