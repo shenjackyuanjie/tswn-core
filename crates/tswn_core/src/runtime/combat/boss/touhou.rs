@@ -139,7 +139,12 @@ impl CombatRuntime {
     /// 结界四次自身行动后解除；燃烧的剩余威力分两轮衰减并走真实伤害链。
     pub fn end_rosmontic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         self.end_remaining_action(actor);
-        let Some(s) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().rosmontic.as_mut()) else {
+        let Some(s) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|entity| entity.runtime.boss.as_deref_mut())
+            .and_then(|boss| boss.rosmontic.as_mut())
+        else {
             return;
         };
         if s.barrier_turns > 0 {

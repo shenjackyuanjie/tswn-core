@@ -461,7 +461,10 @@ impl CombatRuntime {
 
     /// 逮捕按受害者行动结算，不注册中毒状态；飞翔跟随在场的鱼。
     pub fn quilt_post_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        if let Some(s) = self.minion_state_mut(actor) {
+        let Some(boss) = self.entities.get_mut(actor).and_then(|entity| entity.runtime.boss.as_deref_mut()) else {
+            return;
+        };
+        if let Some(s) = boss.quilt_minion.as_deref_mut() {
             let before = s.pride.len();
             s.pride.retain(|until| *until > s.turn);
             if before != s.pride.len() && s.pride.is_empty() {
@@ -469,11 +472,10 @@ impl CombatRuntime {
                 updates.add(RunUpdate::new("[0]从[得意]中解除", actor.0 as usize, actor.0 as usize, 0));
             }
         }
-        let Some(e) = self.entities.get_mut(actor) else {
+        if boss.quilt_arrests.is_empty() {
             return;
-        };
-        let mut arrests = std::mem::take(&mut e.runtime.boss_mut().quilt_arrests);
-        let had = !arrests.is_empty();
+        }
+        let mut arrests = std::mem::take(&mut boss.quilt_arrests);
         for (caster, damage, remaining) in &mut arrests {
             if !self.entities.get(actor).is_some_and(|e| e.runtime.active()) {
                 break;
@@ -487,7 +489,7 @@ impl CombatRuntime {
         }
         arrests.retain(|(_, _, remaining)| *remaining > 0);
         if let Some(e) = self.entities.get_mut(actor).filter(|e| e.runtime.active()) {
-            if had && arrests.is_empty() {
+            if arrests.is_empty() {
                 updates.add_newline();
                 updates.add(RunUpdate::new("[0]从[逮捕]中解除", actor.0 as usize, actor.0 as usize, 0));
             }

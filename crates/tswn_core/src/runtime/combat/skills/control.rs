@@ -411,12 +411,7 @@ impl CombatRuntime {
         let clone_idx = EntityIdx(next_entity.try_into().expect("runtime clone entity index overflow"));
 
         updates.add_with(|| crate::runtime::update::RunUpdate::new("[0]使用[分身]", actor.0 as usize, actor.0 as usize, 60));
-        self.effects.push(QueuedEffect::SpawnWithMessage {
-            caster: actor,
-            template: Box::new(clone_template),
-            message: std::borrow::Cow::Borrowed("出现一个新的[1]"),
-        });
-        self.drain_effects_into(updates);
+        self.drain_spawn_with_message_into(actor, clone_template, "出现一个新的[1]", updates);
         let clone_entity = self
             .entities
             .get_mut(clone_idx)

@@ -88,6 +88,38 @@ impl CombatRuntime {
         }
     }
 
+    /// 内置召唤独占结算队列时直接登记；有前置效果时仍按原队列顺序结算。
+    pub fn drain_spawn_with_message_into(
+        &mut self,
+        caster: EntityIdx,
+        template: PlayerTemplate,
+        message: &'static str,
+        updates: &mut RunUpdates,
+    ) {
+        if self.effects.is_empty() {
+            let spawned = self.spawn_alive_from_template(caster, template);
+            updates.add_with(|| RuntimeFrame::replay_update(caster.0 as usize, spawned.0 as usize, message, 0));
+        } else {
+            self.effects.push(QueuedEffect::SpawnWithMessage {
+                caster,
+                template: Box::new(template),
+                message: std::borrow::Cow::Borrowed(message),
+            });
+            self.drain_pending_effects_into(updates);
+        }
+    }
+
+    fn spawn_alive_from_template(&mut self, caster: EntityIdx, template: PlayerTemplate) -> EntityIdx {
+        self.ensure_effect_entity("spawn", "caster", caster);
+        let root_owner = self.entities.get(caster).unwrap().runtime.root_owner;
+        let spawned = self
+            .entities
+            .spawn_from_template_with_owner(template, &self.registry, Some(caster), Some(root_owner));
+        let team = self.entities.get(spawned).unwrap().runtime.team;
+        self.world.add_spawned_alive(spawned, team);
+        spawned
+    }
+
     #[inline(never)]
     fn drain_pending_effects_into(&mut self, updates: &mut RunUpdates) {
         while let Some(effect) = self.effects.pop_next() {
@@ -379,36 +411,18 @@ impl CombatRuntime {
                     }
                 }
                 QueuedEffect::Spawn { caster, template } => {
-                    self.ensure_effect_entity("spawn", "caster", caster);
-                    let root_owner = self.entities.get(caster).unwrap().runtime.root_owner;
-                    let spawned =
-                        self.entities
-                            .spawn_from_template_with_owner(*template, &self.registry, Some(caster), Some(root_owner));
-                    let team = self.entities.get(spawned).unwrap().runtime.team;
-                    self.world.add_spawned_alive(spawned, team);
+                    let spawned = self.spawn_alive_from_template(caster, *template);
                     updates.add_with(|| RuntimeFrame::spawn_update(caster.0 as usize, spawned.0 as usize));
                 }
                 QueuedEffect::SpawnSilent { caster, template } => {
-                    self.ensure_effect_entity("spawn", "caster", caster);
-                    let root_owner = self.entities.get(caster).unwrap().runtime.root_owner;
-                    let spawned =
-                        self.entities
-                            .spawn_from_template_with_owner(*template, &self.registry, Some(caster), Some(root_owner));
-                    let team = self.entities.get(spawned).unwrap().runtime.team;
-                    self.world.add_spawned_alive(spawned, team);
+                    self.spawn_alive_from_template(caster, *template);
                 }
                 QueuedEffect::SpawnWithMessage {
                     caster,
                     template,
                     message,
                 } => {
-                    self.ensure_effect_entity("spawn", "caster", caster);
-                    let root_owner = self.entities.get(caster).unwrap().runtime.root_owner;
-                    let spawned =
-                        self.entities
-                            .spawn_from_template_with_owner(*template, &self.registry, Some(caster), Some(root_owner));
-                    let team = self.entities.get(spawned).unwrap().runtime.team;
-                    self.world.add_spawned_alive(spawned, team);
+                    let spawned = self.spawn_alive_from_template(caster, *template);
                     updates.add_with(|| RuntimeFrame::replay_update(caster.0 as usize, spawned.0 as usize, message, 0));
                 }
                 QueuedEffect::AddState { target, state } => {
