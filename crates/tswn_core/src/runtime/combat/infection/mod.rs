@@ -513,25 +513,18 @@ impl CombatRuntime {
         }
         let die_message = if is_combat_minion { "[1]消失了" } else { "[1]被击倒了" };
         updates.add_newline();
-        updates.add(crate::runtime::update::RunUpdate::new(
-            die_message,
-            caster.0 as usize,
-            target.0 as usize,
-            50,
-        ));
+        updates.add_with(|| RunUpdate::new(die_message, caster.0 as usize, target.0 as usize, 50));
     }
 
     /// 行动后恢复：按智慧概率回复 16 点 MP，并追加换行分隔。
     pub fn recover_plain_actor_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        let recover_threshold = self
+        let entity = self
             .entities
-            .get(actor)
-            .unwrap_or_else(|| panic!("unknown runtime recovery actor: {}", actor.0))
-            .runtime
-            .wisdom
-            + 64;
+            .get_mut(actor)
+            .unwrap_or_else(|| panic!("unknown runtime recovery actor: {}", actor.0));
+        let recover_threshold = entity.runtime.wisdom + 64;
         if (self.rng.r127() as i32) < recover_threshold {
-            self.entities.get_mut(actor).unwrap().runtime.magic_point += 16;
+            entity.runtime.magic_point += 16;
         }
         updates.add_newline();
     }

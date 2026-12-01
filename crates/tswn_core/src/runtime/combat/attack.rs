@@ -338,7 +338,8 @@ impl CombatRuntime {
     ) {
         #[cfg(not(feature = "no_debug"))]
         let debug_attack = self.probe_default_attack_matches(actor);
-        if let Some(at_boost) = self.lazy_boss_at_boost(actor)
+        let lazy_boost = self.lazy_boss_at_boost(actor);
+        if let Some(at_boost) = lazy_boost
             && self.has_lazy_infection(target)
             && self.rng.next_u8() < 128
         {
@@ -360,7 +361,7 @@ impl CombatRuntime {
             .unwrap_or_else(|| panic!("unknown runtime default attack actor: {}", actor.0))
             .runtime
             .get_at(use_magic, &mut self.rng)
-            * self.lazy_boss_at_boost(actor).unwrap_or(1.0);
+            * lazy_boost.unwrap_or(1.0);
         #[cfg(not(feature = "no_debug"))]
         if debug_attack {
             eprintln!(
@@ -386,7 +387,7 @@ impl CombatRuntime {
         };
         let on_damage = if let Some(mutation) = self.covid_boss_mutation(actor) {
             PlainAttackOnDamage::CovidDefaultSpread { mutation }
-        } else if self.lazy_boss_at_boost(actor).is_some() {
+        } else if lazy_boost.is_some() {
             PlainAttackOnDamage::LazyDefaultSpread
         } else {
             PlainAttackOnDamage::None
