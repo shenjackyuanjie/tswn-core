@@ -849,15 +849,20 @@ impl CombatRuntime {
                 return;
             }
         }
-        let die_skill_plan = self.scheduler.skill_hook_plan(&self.entities, &self.registry, target, ProcMask::DIE);
-        self.drain_skill_hook_plan_into(&die_skill_plan, updates);
+        let skills = &self.entities.get(target).expect("runtime die hook target missing").template.skills;
+        if skills.may_have_enabled_hook(ProcMask::DIE) {
+            let plan = self.scheduler.skill_hook_plan_for_loadout(skills, &self.registry, target, ProcMask::DIE);
+            self.drain_skill_hook_plan_into(&plan, updates);
+        }
         if self.entities.get(target).is_some_and(|entity| entity.runtime.hp > 0)
             || self.drain_plain_rinick_reraise_into(target, updates)
         {
             return;
         }
-        let die_state_plan = self.scheduler.state_hook_plan(&self.entities, target, ProcMask::DIE);
-        self.drain_state_hook_plan_into(&die_state_plan, updates);
+        if self.entities.get(target).unwrap().states.hook_mask().intersects(ProcMask::DIE) {
+            let plan = self.scheduler.state_hook_plan(&self.entities, target, ProcMask::DIE);
+            self.drain_state_hook_plan_into(&plan, updates);
+        }
         if self.has_boss_entities {
             self.pcb_child_died(target);
         }
@@ -873,10 +878,15 @@ impl CombatRuntime {
             self.ros_power(caster, 1.0, 0.5);
             self.ros_advance(caster, 2048);
         }
-        let kill_skill_plan = self.scheduler.skill_hook_plan(&self.entities, &self.registry, caster, ProcMask::KILL);
-        self.drain_plain_kill_skill_plan_into(&kill_skill_plan, killed_target, updates);
-        let kill_state_plan = self.scheduler.state_hook_plan(&self.entities, caster, ProcMask::KILL);
-        self.drain_state_hook_plan_into(&kill_state_plan, updates);
+        let skills = &self.entities.get(caster).expect("runtime kill hook owner missing").template.skills;
+        if skills.may_have_enabled_hook(ProcMask::KILL) {
+            let plan = self.scheduler.skill_hook_plan_for_loadout(skills, &self.registry, caster, ProcMask::KILL);
+            self.drain_plain_kill_skill_plan_into(&plan, killed_target, updates);
+        }
+        if self.entities.get(caster).unwrap().states.hook_mask().intersects(ProcMask::KILL) {
+            let plan = self.scheduler.state_hook_plan(&self.entities, caster, ProcMask::KILL);
+            self.drain_state_hook_plan_into(&plan, updates);
+        }
     }
 
     /// 施加伤害并按需走致死链；目标本次被击倒时返回 true。

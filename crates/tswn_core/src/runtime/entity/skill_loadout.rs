@@ -509,6 +509,19 @@ impl SkillLoadout {
         hook.0 & !absent_hooks != 0
     }
 
+    /// 比对当前注册表，仅在效果队列为空且启用项都是占位钩子时省去分发。
+    pub fn needs_hook_dispatch(&self, hook: ProcMask, pending_effects: bool, registry: &ExtensionRegistry) -> bool {
+        if !self.may_have_enabled_hook(hook) {
+            return false;
+        }
+        pending_effects
+            || self.cached_hook_entries(hook).is_none_or(|entries| {
+                entries
+                    .iter()
+                    .any(|entry| self.levels[entry.fixed_lane] > 0 && !registry.is_noop_skill_hook(entry.skill_id))
+            })
+    }
+
     /// 仅按当前等级重算启用掩码；缓存未就绪时跳过。
     fn refresh_enabled_hook_mask(&mut self) {
         if !self.hook_cache_ready {

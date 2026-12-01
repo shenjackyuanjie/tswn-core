@@ -193,12 +193,13 @@ impl CombatRuntime {
                 }
             }
         }
-        let plain_skill_pre_action = legacy_plain_action
+        let skills = &self.entities.get(action.actor).expect("runtime pre-action owner missing").template.skills;
+        let plain_skill_pre_action = (legacy_plain_action && !skills.pre_action_order().is_empty())
             .then(|| self.run_plain_skill_pre_action_accumulator(action.actor))
             .unwrap_or_default();
 
         let skills = &self.entities.get(action.actor).expect("runtime pre-action owner missing").template.skills;
-        if !legacy_plain_action || skills.may_have_enabled_hook(ProcMask::PRE_ACTION) {
+        if !legacy_plain_action || skills.needs_hook_dispatch(ProcMask::PRE_ACTION, !self.effects.is_empty(), &self.registry) {
             let skill_plan =
                 self.scheduler
                     .skill_hook_plan_for_loadout(skills, &self.registry, action.actor, ProcMask::PRE_ACTION);
@@ -441,7 +442,7 @@ impl CombatRuntime {
     /// 技能执行完再读取状态位图，保留技能新增状态在同一阶段立即生效的顺序。
     fn drain_action_damage_phase_into(&mut self, owner: EntityIdx, hook: ProcMask, updates: &mut RunUpdates) {
         let skills = &self.entities.get(owner).expect("runtime damage phase owner missing").template.skills;
-        if skills.may_have_enabled_hook(hook) {
+        if skills.needs_hook_dispatch(hook, !self.effects.is_empty(), &self.registry) {
             let plan = self.scheduler.skill_hook_plan_for_loadout(skills, &self.registry, owner, hook);
             self.drain_skill_hook_plan_into(&plan, updates);
         }
@@ -2236,6 +2237,84 @@ mod damage_phase_cache_tests {
         assert_eq!(updates.updates.len(), 1);
         assert_eq!(updates.updates[0].message, "post damage");
         assert_eq!(updates.updates[0].score, post.0);
+    }
+
+    #[test]
+    fn placeholder_damage_hook_flushes_pending_effect_only_when_enabled() {
+        let mut builder = ExtensionRegistryBuilder::default();
+        let skill = builder
+            .register_skill_with_hooks(
+                "core",
+                "counter",
+                DEFAULT_CORE_COUNTER_SKILL_EXPORT,
+                ProcMask::POST_DAMAGE,
+                TargetPolicy::None,
+                SkillPriority(0),
+            )
+            .unwrap();
+        let owner = EntityIdx(0);
+        let target = EntityIdx(1);
+        let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+            vec![
+                PlayerTemplate::new(1, "owner", 0, 100, 3).with_skill_loadout(SkillLoadout::from_skill_levels([(skill, 0)])),
+                PlayerTemplate::new(2, "target", 1, 100, 3),
+            ],
+            builder.build(),
+        ));
+        runtime.effects.push(QueuedEffect::Damage {
+            caster: owner,
+            target,
+            amount: 7,
+        });
+        let mut updates = RunUpdates::new();
+        runtime.drain_action_damage_phase_into(owner, ProcMask::POST_DAMAGE, &mut updates);
+        assert_eq!(runtime.entities.get(target).unwrap().runtime.hp, 100);
+        assert!(!runtime.effects.is_empty());
+
+        // 占位钩子升到一级后，这笔伤害应在当前阶段结算。
+        runtime.entities.get_mut(owner).unwrap().template.skills.set_level_at(0, 1);
+        runtime.drain_action_damage_phase_into(owner, ProcMask::POST_DAMAGE, &mut updates);
+        assert_eq!(runtime.entities.get(target).unwrap().runtime.hp, 93);
+        assert!(runtime.effects.is_empty());
+    }
+
+    #[test]
+    fn cached_placeholder_uses_handler_from_current_registry() {
+        let mut builtins = ExtensionRegistryBuilder::default();
+        let skill = builtins
+            .register_skill_with_hooks(
+                "core",
+                "hide",
+                DEFAULT_CORE_HIDE_SKILL_EXPORT,
+                ProcMask::POST_DAMAGE,
+                TargetPolicy::None,
+                SkillPriority(0),
+            )
+            .unwrap();
+        let mut loadout = SkillLoadout::from_skills([skill]);
+        loadout.prepare_hook_cache(&builtins.build());
+
+        let mut extensions = ExtensionRegistryBuilder::default();
+        let marker = extensions
+            .register_skill_with_hooks(
+                "custom",
+                "mark",
+                "custom.mark",
+                ProcMask::POST_DAMAGE,
+                TargetPolicy::None,
+                SkillPriority(0),
+            )
+            .unwrap();
+        assert_eq!(marker, skill);
+        let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+            vec![PlayerTemplate::new(1, "owner", 0, 100, 3).with_skill_loadout(loadout)],
+            extensions.build(),
+        ));
+        runtime.set_skill_handler(marker, mark);
+        let mut updates = RunUpdates::new();
+        runtime.drain_action_damage_phase_into(EntityIdx(0), ProcMask::POST_DAMAGE, &mut updates);
+        assert_eq!(updates.updates.len(), 1);
+        assert_eq!(updates.updates[0].message, "post damage");
     }
 
     #[test]
