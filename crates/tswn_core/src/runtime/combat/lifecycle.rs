@@ -8,12 +8,6 @@ use smallvec::SmallVec;
 
 /// 内置静态 handler 的能力声明：不需要读取队友或敌人。
 const NO_EXTENSION_CAPABILITIES: &[ExtensionCapability] = &[];
-/// 内置静态 handler 的能力声明：需要读取队友（如保护）。
-const READ_ALLIES_CAPABILITY: &[ExtensionCapability] = &[ExtensionCapability::ReadAllies];
-/// 内置静态 handler 的能力声明：需要同时读取队友与敌人（如各类 Boss 感染状态）。
-const READ_ALLIES_AND_ENEMIES_CAPABILITIES: &[ExtensionCapability] =
-    &[ExtensionCapability::ReadAllies, ExtensionCapability::ReadEnemies];
-
 impl CombatRuntime {
     /// 从准备模板构造 CombatRuntime，派生实体、世界、调度器与各类 handler 表。
     pub fn from_template(template: PreparedCombatTemplate) -> Self {
@@ -188,54 +182,12 @@ impl CombatRuntime {
 
     /// 该技能是否由内置静态分发处理，无需注册 handler。
     pub fn skill_uses_builtin_static_dispatch(&self, skill_id: SkillId) -> bool {
-        self.builtin_static_skill_handler(skill_id).is_some()
-    }
-
-    /// 按技能导出名返回内置静态 skill handler 及其能力要求；未命中内置表时返回 `None`。
-    fn builtin_static_skill_handler(&self, skill_id: SkillId) -> Option<(SkillHandlerFn, &'static [ExtensionCapability])> {
-        let export_name = self.registry.skill(skill_id)?.export_name.as_str();
-        match export_name {
-            DEFAULT_CORE_SHIELD_SKILL_EXPORT => Some((run_shield_pre_action_skill, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_PROTECT_SKILL_EXPORT => Some((run_protect_post_action_skill, READ_ALLIES_CAPABILITY)),
-            DEFAULT_CORE_DEFEND_SKILL_EXPORT => Some((run_defend_post_defend_skill, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_REFLECT_SKILL_EXPORT => Some((run_reflect_pre_defend_skill, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_UPGRADE_SKILL_EXPORT
-            | DEFAULT_CORE_HIDE_SKILL_EXPORT
-            | DEFAULT_CORE_COUNTER_SKILL_EXPORT
-            | DEFAULT_CORE_ZOMBIE_SKILL_EXPORT => Some((run_plain_passive_noop_skill, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_MERGE_SKILL_EXPORT => Some((run_merge_kill_skill, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_RERAISE_SKILL_EXPORT => Some((run_reraise_die_skill, NO_EXTENSION_CAPABILITIES)),
-            export_name if export_name == BuiltinActiveSkill::Charge.export_name() => {
-                Some((run_charge_post_action_skill, NO_EXTENSION_CAPABILITIES))
-            }
-            _ => None,
-        }
+        self.registry.builtin_static_skill_handler(skill_id).is_some()
     }
 
     /// 该状态是否由内置静态分发处理，无需注册 handler。
     pub fn state_uses_builtin_static_dispatch(&self, state_id: StateId) -> bool {
-        self.builtin_static_state_handler(state_id).is_some()
-    }
-
-    /// 按状态导出名返回内置静态 state handler 及其能力要求；未命中内置表时返回 `None`。
-    fn builtin_static_state_handler(&self, state_id: StateId) -> Option<(StateHandlerFn, &'static [ExtensionCapability])> {
-        let export_name = self.registry.state(state_id)?.export_name.as_str();
-        match export_name {
-            DEFAULT_CORE_CHARM_STATE_EXPORT => Some((run_charm_post_action_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_CURSE_STATE_EXPORT => Some((run_curse_post_defend_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_POISON_STATE_EXPORT => Some((run_poison_post_action_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_HASTE_STATE_EXPORT => Some((run_haste_post_action_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_SLOW_STATE_EXPORT => Some((run_slow_post_action_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_IRON_STATE_EXPORT => Some((run_iron_post_defend_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_COVID_INFECTION_STATE_EXPORT => Some((run_covid_infection_state, READ_ALLIES_AND_ENEMIES_CAPABILITIES)),
-            DEFAULT_CORE_LAZY_INFECTION_STATE_EXPORT => Some((run_lazy_infection_state, READ_ALLIES_AND_ENEMIES_CAPABILITIES)),
-            DEFAULT_CORE_SAITAMA_BOSS_STATE_EXPORT => Some((run_saitama_boss_state, READ_ALLIES_AND_ENEMIES_CAPABILITIES)),
-            DEFAULT_CORE_TESTSUBJECT_SKULL_FRACTURE_STATE_EXPORT => {
-                Some((run_testsubject_skull_fracture_state, NO_EXTENSION_CAPABILITIES))
-            }
-            DEFAULT_CORE_TESTSUBJECT_NO_ENTITY_STATE_EXPORT => Some((run_testsubject_no_entity_state, NO_EXTENSION_CAPABILITIES)),
-            _ => None,
-        }
+        self.registry.builtin_static_state_handler(state_id).is_some()
     }
 
     /// 按注册顺序调用回放渲染器，收集产出的事件。
@@ -391,7 +343,8 @@ impl CombatRuntime {
                 entry.owner,
                 &self.registry.skill(entry.skill_id).expect("skill exists").export_name,
             );
-            let (handler, capabilities) = if let Some(static_handler) = self.builtin_static_skill_handler(entry.skill_id) {
+            let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_skill_handler(entry.skill_id)
+            {
                 static_handler
             } else {
                 let Some(handler) = self.skill_handlers.get(entry.skill_id) else {
@@ -519,7 +472,7 @@ impl CombatRuntime {
             entry.owner,
             &self.registry.skill(entry.skill_id).expect("skill exists").export_name,
         );
-        let (handler, capabilities) = if let Some(static_handler) = self.builtin_static_skill_handler(entry.skill_id) {
+        let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_skill_handler(entry.skill_id) {
             static_handler
         } else {
             let Some(handler) = self.skill_handlers.get(entry.skill_id) else {
@@ -594,7 +547,7 @@ impl CombatRuntime {
         let Some(state_id) = entry.state_id else {
             return false;
         };
-        let (handler, capabilities) = if let Some(static_handler) = self.builtin_static_state_handler(state_id) {
+        let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_state_handler(state_id) {
             static_handler
         } else {
             let Some(handler) = self.state_handlers.get(state_id) else {
@@ -698,7 +651,7 @@ impl CombatRuntime {
                 continue;
             };
             let fold_infection = fold_boss_infections && self.is_builtin_infection_pre_action(&entry);
-            let (handler, capabilities) = if let Some(static_handler) = self.builtin_static_state_handler(state_id) {
+            let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_state_handler(state_id) {
                 static_handler
             } else {
                 let Some(handler) = self.state_handlers.get(state_id) else {
@@ -765,7 +718,7 @@ impl CombatRuntime {
                     &mut self.rng,
                     entry,
                     plan.hook,
-                    READ_ALLIES_AND_ENEMIES_CAPABILITIES,
+                    &[ExtensionCapability::ReadAllies, ExtensionCapability::ReadEnemies],
                 )
                 .with_action_smart(action_smart.expect("mixed boss infections require the action smart roll"));
                 execute(&mut context, &entry);
@@ -818,7 +771,7 @@ impl CombatRuntime {
         let Some(state_id) = entry.state_id else {
             return;
         };
-        let (handler, capabilities) = if let Some(static_handler) = self.builtin_static_state_handler(state_id) {
+        let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_state_handler(state_id) {
             static_handler
         } else {
             let Some(handler) = self.state_handlers.get(state_id) else {

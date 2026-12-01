@@ -59,6 +59,8 @@
 use std::collections::HashMap;
 use std::fmt::{Display, Formatter};
 
+mod builtin_hooks;
+
 use crate::runtime::profile::{
     BuiltinActiveSkill, BuiltinPostDamageSkill, DEFAULT_CORE_SHADOW_BLUEPRINT_ENTITY_EXPORT,
     DEFAULT_CORE_SUMMON_BLUEPRINT_ENTITY_EXPORT, DEFAULT_CORE_ZOMBIE_BLUEPRINT_ENTITY_EXPORT,
@@ -842,6 +844,16 @@ impl ExtensionRegistryBuilder {
             .iter()
             .map(|skill| BuiltinPostDamageSkill::from_export_name(&skill.export_name))
             .collect();
+        let skill_hook_indices = self
+            .skills
+            .iter()
+            .map(|spec| builtin_hooks::skill_hook_index(&spec.export_name))
+            .collect();
+        let state_hook_indices = self
+            .states
+            .iter()
+            .map(|spec| builtin_hooks::state_hook_index(&spec.export_name))
+            .collect();
         let seed_blueprint_slots = [
             DEFAULT_CORE_SHADOW_BLUEPRINT_ENTITY_EXPORT,
             DEFAULT_CORE_SUMMON_BLUEPRINT_ENTITY_EXPORT,
@@ -862,6 +874,8 @@ impl ExtensionRegistryBuilder {
             show_renderers: self.show_renderers,
             builtin_active_skills,
             builtin_post_damage_skills,
+            skill_hook_indices,
+            state_hook_indices,
         }
     }
 
@@ -889,6 +903,8 @@ pub struct ExtensionRegistry {
     /// 构造期解析好的内置主动技能，战斗热路径按 `SkillId` 直接索引。
     builtin_active_skills: Vec<Option<BuiltinActiveSkill>>,
     builtin_post_damage_skills: Vec<Option<BuiltinPostDamageSkill>>,
+    skill_hook_indices: Vec<Option<usize>>,
+    state_hook_indices: Vec<Option<usize>>,
     /// 每局会同步队伍编号的内置蓝图槽；注册表构造后 ID 固定。
     seed_blueprint_slots: [Option<EntitySlotId>; 3],
 }
