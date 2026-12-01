@@ -81,7 +81,21 @@ target\release\examples\perf_runtime.exe --mode score -i docs\perf\score\mario.t
 
 ## PGO 构建
 
-PGO 不改运行时代码；历史非训练输入曾测得约 25% 的收益，当前提交仍需按同机 A/B 重新验收。CLI 可使用独立流程：
+PGO 先运行带计数器的二进制，再用实测的函数和分支执行频率指导 release 编译。训练负载应接近实际用途，验收使用独立阵容。
+
+固定八线程计算普通 1v1、2v2 胜率时，从仓库根目录运行以下命令。
+
+```powershell
+python scripts/pgo_build.py --kind win-rate
+$hostTriple = rustc --print host-tuple
+& "target/pgo/win-rate/build-use/$hostTriple/release/tswn-cli.exe" bench win-rate -f teams.txt -n 100000 -t 8
+```
+
+`teams.txt` 有两行，每行一队，队内成员用 `+` 分隔。脚本使用 `--release --features "no_debug,mimalloc_alloc"`，在 8 组单挑和 8 组双打上各跑 8,000 场。训练阶段为八个 worker 启用 LLVM 原子计数。最终 CLI 可独立运行，只在编译时读取 profile。
+
+可用 `--train-dir` 指定同格式的训练文件目录，或用 `--train-runs` 调整每组场数。每组至少 100 场时 Runtime 才会启用并行。`--skip-train` 复用上一次成功合并的 profile。切换源码或工具链后应重新训练。
+
+通用 CLI 的训练还覆盖其他对局和评分。
 
 ```powershell
 python scripts/pgo_build.py --kind cli                   # 插桩 -> 训练 -> merge -> profile-use
@@ -92,13 +106,13 @@ python scripts/pgo_build.py --kind cli --skip-train      # 仅在已有匹配 pr
 Openbox 的资源已迁到 `crates/tswn_openbox_backend/assets/`，但脚本的训练靶子仍使用旧
 `crates/tswn_openbox/assets/targets/`。这一路径适配前，`--kind openbox` 及同时给 CLI/Openbox
 启用 PGO 的 `build_all.py --pgo` 不作为当前完整发布流程；聚合包使用普通 `--release`。
-CLI 与 Openbox 的 profile 分别位于 `target/pgo/cli/`、`target/pgo/openbox/`，按构建类型取用。
+各模式分别使用 `target/pgo/cli/`、`target/pgo/win-rate/` 和 `target/pgo/openbox/`。
 
 约束：
 
 - `llvm-profdata` 的 LLVM 大版本必须等于 `rustc -vV` 的 LLVM 大版本，脚本会强制校验；
   没有时用 `rustup component add llvm-tools-preview`。
-- 训练强制单线程：LLVM 的 IR 插桩计数器不是原子的，多线程训练会丢计数。
+- 通用 CLI 和 Openbox 的训练使用单线程。固定八线程的胜率训练启用原子插桩计数。
 - 训练需运行本机二进制，不能与 `build_all.py --target` 的交叉编译流程同时使用。
 - CLI 训练输入默认覆盖 `docs/perf/fixed_cases_30` 全部 30 个 case 加 score 路径；
   只用单一样本训练会削弱泛化性。
