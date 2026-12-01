@@ -92,6 +92,27 @@ fn print_bench_win_rate_matchup(raw: &str) {
 /// 把一组玩家名单规整为展示文本。
 fn format_group(group: &[String]) -> String { display_group(&group.join("\n")) }
 
+/// 表头按名次排列，队员名放在最后一列，长队名不会挤开概率列。
+pub fn run_rank_distribution(raw: &str, n: usize, thread: u32) {
+    let result = tswn_core::cli_api::rank_distribution(raw, n, None, thread).unwrap_or_else(|err| {
+        eprintln!("名次统计失败：{err}");
+        std::process::exit(1);
+    });
+    println!("混战名次概率（共 {} 场，未决 {} 场）", result.total, result.unresolved);
+    print!("队伍");
+    for rank in 1..=result.teams.len() {
+        print!("\t第{rank}名");
+    }
+    println!("\t成员");
+    for (index, (team, row)) in result.teams.iter().zip(&result.percentages).enumerate() {
+        print!("{}", index + 1);
+        for percent in row {
+            print!("\t{percent:.2}%");
+        }
+        println!("\t{}", format_group(team));
+    }
+}
+
 /// 目标组对多个对手组的逐组胜率测试。
 pub fn run_bench_group_win_rate(
     target: &str,

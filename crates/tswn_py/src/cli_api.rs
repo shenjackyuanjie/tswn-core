@@ -104,6 +104,16 @@ impl PyWinRateResult {
     }
 }
 
+/// 混战名次表，counts 和 percentages 均按输入队伍、名次排列。
+#[pyclass(name = "RankDistribution", get_all)]
+pub struct PyRankDistribution {
+    teams: Vec<Vec<String>>,
+    counts: Vec<Vec<usize>>,
+    percentages: Vec<Vec<f64>>,
+    total: usize,
+    unresolved: usize,
+}
+
 #[pyclass]
 #[pyo3(name = "ScoreResult")]
 #[derive(Clone)]
@@ -595,6 +605,27 @@ pub fn win_rate_summary(raw: String, n: usize, eval_rq: Option<f64>, thread: u32
     core_cli_api::win_rate_summary(&raw, n, eval_rq, thread)
         .map(Into::into)
         .map_err(map_cli_error)
+}
+
+/// 在同一批对局中统计每支队伍从第一名到末名的次数和百分比。
+#[pyfunction(signature = (raw, n, eval_rq=None, thread=0))]
+pub fn rank_distribution(
+    py: Python<'_>,
+    raw: String,
+    n: usize,
+    eval_rq: Option<f64>,
+    thread: u32,
+) -> PyResult<PyRankDistribution> {
+    let result = py
+        .detach(|| core_cli_api::rank_distribution(&raw, n, eval_rq, thread))
+        .map_err(map_cli_error)?;
+    Ok(PyRankDistribution {
+        teams: result.teams,
+        counts: result.counts,
+        percentages: result.percentages,
+        total: result.total,
+        unresolved: result.unresolved,
+    })
 }
 
 #[pyfunction(signature = (team1, team2, n, eval_rq=None, thread=0))]

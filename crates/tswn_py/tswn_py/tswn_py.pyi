@@ -60,6 +60,19 @@ class WinRateResult:
     @property
     def fight_nanos(self) -> int: ...
 
+class RankDistribution:
+    """行对应输入队伍，列从第一名起。百分比以 total 为分母，未决局不占名次。"""
+    @property
+    def teams(self) -> list[list[str]]: ...
+    @property
+    def counts(self) -> list[list[int]]: ...
+    @property
+    def percentages(self) -> list[list[float]]: ...
+    @property
+    def total(self) -> int: ...
+    @property
+    def unresolved(self) -> int: ...
+
 class InvalidInputError(ValueError):
     @property
     def code(self) -> str: ...
@@ -158,6 +171,10 @@ class IconInfo:
 def win_rate_summary(raw: str, n: int, eval_rq: float | None = None, thread: int = 0) -> WinRateResult:
     ...
 
+def rank_distribution(raw: str, n: int, eval_rq: float | None = None, thread: int = 0) -> RankDistribution:
+    """用相同的 n 场混战统计全部队伍的名次。"""
+    ...
+
 def team_win_rate_summary(team1: str, team2: str, n: int, eval_rq: float | None = None, thread: int = 0) -> WinRateResult:
     ...
 
@@ -248,6 +265,7 @@ __all__ = [
     "RunnerError",
     "PreparedRunner",
     "WinRateResult",
+    "RankDistribution",
     "ScoreResult",
     "NamerPfResult",
     "BatchRateResult",
@@ -264,6 +282,7 @@ __all__ = [
     "prepared_win_rate",
     "compute_show_timeline",
     "win_rate_summary",
+    "rank_distribution",
     "team_win_rate_summary",
     "group_win_rate_summary",
     "score",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseScoreTestInput, runGroupWinRates, runScoreTest, scoreCheckpointHtml, startScoreWorker, winRateTableHtml } from "../examples/show-score-test.js";
+import { parseScoreTestInput, rankTableHtml, runRankDistribution, runScoreTest, scoreCheckpointHtml, startScoreWorker } from "../examples/show-score-test.js";
 
 test("识别四种评分输入，不改变普通对局入口", () => {
   assert.equal(parseScoreTestInput("alpha\n\nbeta"), null);
@@ -29,7 +29,7 @@ test("空行才分队测胜率，连续不同名仍对陪测队伍评分", () =>
     input: `${first}\n${second}`, enhanced: false, label: "普通组队评分",
   });
   assert.deepEqual(parseScoreTestInput(`!test!\r\n\r\n${first}\r\n \r\n${second}`), {
-    input: `${first}\n \n${second}`, groups: [[first], [second]], label: "对战胜率",
+    input: `${first}\n \n${second}`, groups: [[first], [second]], label: "名次概率",
   });
   assert.deepEqual(parseScoreTestInput("!test!\nalpha\nbeta\n\ngamma\n\ndelta").groups, [
     ["alpha", "beta"], ["gamma"], ["delta"],
@@ -37,36 +37,34 @@ test("空行才分队测胜率，连续不同名仍对陪测队伍评分", () =>
   assert.throws(() => parseScoreTestInput("!test!\n!\nalpha\n\nbeta"), /仅用于强化陪测/);
 });
 
-test("按顺序统计每组对其余组的胜率，不改写队伍内的名字", () => {
+test("同场统计三队的全部名次，并在两个检查点显示累计概率", () => {
   const groups = [["alpha", "beta"], ["Ⅹ q5H2HO5@新纪元"], ["<delta>"]];
   const inputs = [];
+  const steps = [];
   const checkpoints = [];
   let freed = 0;
   class Session {
-    constructor(raw, total, options) {
-      inputs.push(raw);
-      assert.equal(total, 10000);
-      assert.deepEqual(options, { thread: 1 });
-    }
+    total = 0;
+    constructor(raw) { inputs.push(raw); }
     step(count) {
-      assert.equal(count, 10000);
-      return { rounds_done: count, total_rounds: count, wins: 3333, percent: 33.33, done: true };
+      steps.push(count);
+      this.total += count;
+      const counts = [[this.total - 1, 0, 0], [0, 0, this.total - 1], [0, this.total - 1, 0]];
+      return { teams: groups, total: this.total, unresolved: 1, counts,
+        percentages: counts.map(row => row.map(n => n * 100 / this.total)) };
     }
     free() { freed++; }
   }
-  runGroupWinRates({ WinRateSession: Session }, groups, progress => checkpoints.push(progress));
-  assert.deepEqual(inputs, [
-    "alpha\nbeta\n\nⅩ q5H2HO5@新纪元\n\n<delta>",
-    "Ⅹ q5H2HO5@新纪元\n\nalpha\nbeta\n\n<delta>",
-    "<delta>\n\nalpha\nbeta\n\nⅩ q5H2HO5@新纪元",
-  ]);
-  assert.deepEqual(checkpoints.map(progress => [progress.results.length, progress.done]), [[1, false], [2, false], [3, true]]);
-  assert.equal(freed, 3);
-  const html = winRateTableHtml(checkpoints.at(-1).results);
-  assert.match(html, /对战胜率/);
-  assert.match(html, /33\.33%/);
+  runRankDistribution({ RankDistributionSession: Session }, groups, progress => checkpoints.push(progress));
+  assert.deepEqual(inputs, ["alpha\nbeta\n\nⅩ q5H2HO5@新纪元\n\n<delta>"]);
+  assert.deepEqual(steps, [1000, 9000]);
+  assert.deepEqual(checkpoints.map(p => [p.table.total, p.done]), [[1000, false], [10000, true]]);
+  assert.equal(freed, 1);
+  const html = rankTableHtml(checkpoints.at(-1).table);
+  assert.match(html, /第1名.*第2名.*第3名/);
+  assert.match(html, /99\.99%/);
+  assert.match(html, /未决 1 场/);
   assert.match(html, /&lt;delta&gt;/);
-  assert.doesNotMatch(html, /实力评分|技能／动作/);
 });
 
 test("同一会话累计推进两个检查点并释放", () => {

@@ -1,4 +1,4 @@
-import { runGroupWinRates, runScoreTest } from "./show-score-test.js";
+import { runRankDistribution, runScoreTest } from "./show-score-test.js";
 import { formatError } from "./show-utils.js";
 import { ensureApi } from "./show-wasm.js";
 
@@ -9,7 +9,7 @@ self.onmessage = async ({ data }) => {
     const api = await ensureApi(info, info, info);
     const onCheckpoint = progress => self.postMessage({ type: "checkpoint", progress });
     if (data.groups) {
-      runGroupWinRates(api, data.groups, onCheckpoint);
+      runRankDistribution(api, data.groups, onCheckpoint);
     } else {
       runScoreTest(api, data, onCheckpoint);
     }

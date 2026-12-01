@@ -89,6 +89,7 @@ Runtime error 后会话进入 sticky failure（poisoned）：`is_failed() = true
 | `prepared_win_rate(prepared, n, eval_rq, thread)`     | 基于 PreparedRunner 的胜率统计 |
 | `win_rate_summary(raw, n, eval_rq, thread)`           | 胜率统计，返回胜场/总场次/耗时 |
 | `team_win_rate_summary(team1, team2, n, ...)`         | 对齐 `bench win-rate` 的两队胜率 |
+| `rank_distribution(raw, n, eval_rq=None, thread=0)`   | 同场混战各队的名次表，`counts[i][0]`、`percentages[i][0]` 对应第 i 队的冠军次数和百分比 |
 | `group_win_rate_summary(target, against, n, ...)`     | 对齐 `bench group-win-rate` 的多对手胜率 |
 | `score(raw, n, mode, eval_rq, thread)`                | 对齐 `bench auto` 单组输入的普通/`!` 评分 |
 | `namer_pf(raw, n, modes, keep_rq, thread)`            | 对齐 `namer-pf` 的 pp/pd/qp/qd 评分 |

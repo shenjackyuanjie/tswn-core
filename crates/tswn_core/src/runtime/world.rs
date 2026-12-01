@@ -25,11 +25,19 @@ pub struct WorldArena {
     winner_declared: bool,
     // 实体扫描保存的胜者可能与存活视图不同，此时也需要重算。
     winner_views_dirty: bool,
+    // 仅名次采样启用。序号随每次清空递增，复活后再次清空覆盖该队的旧序号。
+    eliminations: Option<Box<TeamEliminations>>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct TeamEliminations {
+    sequence: usize,
+    last: Vec<usize>,
 }
 
 impl PartialEq for WorldArena {
     /// 按战斗语义判定相等：比较行动顺序、各队 roster/存活、扁平顺序、存活队计数、游标与胜者状态；
-    /// 忽略派生缓存 `alive_team_by_entity`、`roster_count` 与瞬态 `winner_views_dirty`。
+    /// 忽略派生缓存、瞬态 `winner_views_dirty` 和采样用的淘汰记录。
     fn eq(&self, other: &Self) -> bool {
         self.round_order == other.round_order
             && self.team_roster == other.team_roster
@@ -87,6 +95,7 @@ impl WorldArena {
             winner_team: None,
             winner_declared: false,
             winner_views_dirty: alive_group_count == 1,
+            eliminations: None,
         };
         world.rebuild_alive_team_cache(entities.len());
         world
@@ -177,6 +186,10 @@ impl WorldArena {
         self.round_pos = -1;
         self.winner_team = None;
         self.winner_declared = false;
+        if let Some(history) = &mut self.eliminations {
+            history.sequence = 0;
+            history.last.clear();
+        }
         // 场前刚按视图统计过存活队，只有恰好一队时需要下次同步补上胜者。
         self.winner_views_dirty = self.alive_group_count == 1;
     }
@@ -376,6 +389,18 @@ impl WorldArena {
     /// 返回指定队的存活实体切片；队索引越界返回 `None`。
     pub fn team_alive(&self, team: usize) -> Option<&[EntityIdx]> { self.team_alive.get(team).map(Vec::as_slice) }
 
+    /// 从当前时刻记录全队离场的次序。复用战场时，新一局自动从零开始。
+    pub fn track_team_eliminations(&mut self) { self.eliminations.get_or_insert_with(Default::default); }
+
+    /// 该运行时队伍最后一次被清空的序号，从 1 起算；未发生或未开启记录时为 0。
+    pub fn last_team_elimination(&self, team: usize) -> usize {
+        self.eliminations
+            .as_ref()
+            .and_then(|history| history.last.get(team))
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// 仅供目标预选使用的双队视图；不提交到真实战场，也不推进战斗。
     pub fn targeting_duel(&self, actor_team: usize, target_team: usize) -> Self {
         let mut view = self.clone();
@@ -481,6 +506,13 @@ impl WorldArena {
             if was_team_alive && team_alive.is_empty() {
                 self.winner_views_dirty = true;
                 self.alive_group_count = self.alive_group_count.saturating_sub(1);
+                if let Some(history) = &mut self.eliminations {
+                    if history.last.len() <= team {
+                        history.last.resize(team + 1, 0);
+                    }
+                    history.sequence += 1;
+                    history.last[team] = history.sequence;
+                }
             }
         }
         if let Some(cached) = self.alive_team_by_entity.get_mut(actor.0 as usize) {

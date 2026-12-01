@@ -192,6 +192,7 @@ fn module_init(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(prepared_win_rate, m)?)?;
     m.add_function(wrap_pyfunction!(compute_show_timeline, m)?)?;
     m.add_function(wrap_pyfunction!(cli_api::win_rate_summary, m)?)?;
+    m.add_function(wrap_pyfunction!(cli_api::rank_distribution, m)?)?;
     m.add_function(wrap_pyfunction!(cli_api::team_win_rate_summary, m)?)?;
     m.add_function(wrap_pyfunction!(cli_api::group_win_rate_summary, m)?)?;
     m.add_function(wrap_pyfunction!(cli_api::score, m)?)?;
@@ -211,6 +212,7 @@ fn module_init(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<cli_api::PyUnsupportedOptionError>()?;
     m.add_class::<cli_api::PyInternalError>()?;
     m.add_class::<cli_api::PyWinRateResult>()?;
+    m.add_class::<cli_api::PyRankDistribution>()?;
     m.add_class::<cli_api::PyScoreResult>()?;
     m.add_class::<cli_api::PyNamerPfResult>()?;
     m.add_class::<cli_api::PyBatchRateResult>()?;

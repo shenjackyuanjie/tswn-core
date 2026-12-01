@@ -200,6 +200,14 @@ core 定义六个稳定错误码：`INVALID_INPUT`、`INVALID_ARGUMENT`、`UNSUP
 
 验证入口：[verify_battle_docs.py](../../scripts/verify_battle_docs.py) 提取本页 Rust/Python/WASM 示例执行，依赖已构建的本地 Python 扩展与 Node WASM 产物；[verify_battle_cross_binding.py](../../scripts/verify_battle_cross_binding.py) 使用真实 Rust CLI、Python 扩展、C 动态库和 Node WASM，逐字段精确比较四组输入在完整/限轮两种设置下的 initial、frames、result。
 
+### 多方混战名次概率
+
+Rust 和 Python 调用 `rank_distribution(raw, n, eval_rq, thread)`，WASM 调用 `rank_distribution(raw, n, eval_rq?)`，C 调用 `tswn_rank_distribution_json`。命令行可直接运行 `tswn-cli bench rank-distribution -r "甲\n\n乙\n\n丙" -n 1000`。所有参赛队伍共用这 1000 场，组队规则和采样种子与固定阵容胜率一致。
+
+`teams` 按输入顺序列出各队成员。`counts[i][r]` 是输入下标为 `i` 的队伍取得第 `r + 1` 名的场数，`percentages[i][r]` 为该格场数占全部 `total` 场的百分比。达到回合上限仍无胜者的场次记入 `unresolved`，各队在这些场次均无名次。零场采样返回相同形状的全零表。
+
+机制判定的胜者列第一。其他队伍按全队最后一次离场的顺序排名，越晚离场名次越高，即使同一招淘汰多队也按实际结算顺序区分。召唤物计入所属队的存活，复活后再次出局以最后一次为准。特殊机制提前判胜时，其他仍存活的队伍并列，后续名次跳号，如第一、并列第二、并列第二、第四。
+
 ## 稳定性边界
 
 长期稳定、可以作为对外契约依赖的部分：

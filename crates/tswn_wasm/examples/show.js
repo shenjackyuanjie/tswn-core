@@ -26,7 +26,7 @@ import {
   readStaticReplayInputFromSearch,
 } from "./show-routing.js";
 import { ensureApi, createBattleStreamSource } from "./show-wasm.js";
-import { parseScoreTestInput, scoreCheckpointHtml, startScoreWorker, winRateTableHtml } from "./show-score-test.js";
+import { parseScoreTestInput, rankTableHtml, scoreCheckpointHtml, startScoreWorker } from "./show-score-test.js";
 
 import { BattleStreamController } from "./show-stream.js";
 import { BattleDisplay } from "./show-display.js";
@@ -661,9 +661,9 @@ function clearCurrentNickname() {
  */
 function showScoreTest(scoreInput) {
   const { input, label, groups } = scoreInput;
-  const progressText = groups ? "每队计算 10000 场" : "累计 1000 场和 10000 场时显示结果";
+  const progressText = "累计 1000 场和 10000 场时显示结果";
   const cancel = document.createElement("button");
-  cancel.className = "goBtn";
+  cancel.className = "goBtn inline";
   cancel.textContent = "停止测试";
   const names = document.createElement("div");
   names.className = "score-test-names";
@@ -691,8 +691,8 @@ function showScoreTest(scoreInput) {
     stopScoreWorker = startScoreWorker(scoreInput, {
       onCheckpoint(progress) {
         if (groups) {
-          results.innerHTML = winRateTableHtml(progress.results);
-          const message = `${label} · 已完成 ${progress.results.length}/${groups.length} 队。`;
+          results.innerHTML = rankTableHtml(progress.table);
+          const message = `${label} · 已完成 ${progress.table.total.toLocaleString()} 场。`;
           if (progress.done) finish(message);
           else headerMeta.textContent = message;
         } else {

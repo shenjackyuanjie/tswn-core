@@ -2,6 +2,11 @@
 
 ## 未发布
 
+### 多方混战名次概率
+
+- 新增 `cli_api::rank_distribution` 和 `tswn-cli bench rank-distribution`。一次采样返回所有输入队伍各名次的场数与百分比，`RankDistributionSession` 支持分批追加场次。
+- 胜者列第一，其余队伍按最后一次全队离场的先后排名，召唤物和复活都计入。特殊机制提前判胜时，其余存活队伍并列。未决场次计入百分比的分母，各队在该场均无名次。
+
 ### 普通双队胜率的八线程 PGO 构建
 
 - 新增 `python scripts/pgo_build.py --kind win-rate`，以正式 CLI 的 8 组单挑和 8 组双打训练，再生成可独立运行的 `tswn-cli`。

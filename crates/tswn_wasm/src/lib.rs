@@ -83,7 +83,7 @@ use model::{
 };
 pub use score::ScoreTestSession;
 use wasm_bindgen::prelude::*;
-pub use win_rate::WinRateSession;
+pub use win_rate::{RankDistributionSession, WinRateSession};
 
 /// 确保 panic hook 只安装一次。
 static PANIC_HOOK: Once = Once::new();
@@ -197,6 +197,14 @@ pub fn win_rate_summary(
         .map(Into::into)
         .map_err(error::cli_api_error)
         .and_then(|result| ts_out(&result))
+}
+
+/// 用同一批对局统计各输入队伍的名次，百分比以总场数为分母。
+#[wasm_bindgen(unchecked_return_type = "RankDistribution")]
+pub fn rank_distribution(raw_input: String, total_rounds: usize, eval_rq: Option<f64>) -> WasmResult<JsValue> {
+    install_panic_hook();
+    let table = tswn_core::cli_api::rank_distribution(&raw_input, total_rounds, eval_rq, 1).map_err(error::cli_api_error)?;
+    battle::dto_to_js(&table)
 }
 
 #[wasm_bindgen]

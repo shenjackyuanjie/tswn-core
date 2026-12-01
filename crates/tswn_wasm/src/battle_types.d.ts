@@ -7,6 +7,15 @@ export type BattleTone = "normal" | "damage" | "recover" | "knockout" | "status_
 export type BattleReplayTextPartKind = "text" | "highlight" | "player" | "data";
 export type BattleReplayOptions = BattleOptions;
 
+/** 各队名次的计数与百分比。行按输入队伍排列，第 0 列是第一名。 */
+export interface RankDistribution {
+    teams: string[][];
+    counts: number[][];
+    percentages: number[][];
+    total: number;
+    unresolved: number;
+}
+
 export interface BattleReplay {
     /** 受控单位逼停回放时是等待指令的实体 id；非暂停时不出现。 */
     paused_actor?: number | null;

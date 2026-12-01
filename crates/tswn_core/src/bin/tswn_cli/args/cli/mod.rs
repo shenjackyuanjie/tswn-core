@@ -189,6 +189,18 @@ enum BenchSubcommand {
     ///   tswn-cli bench auto -f input.txt -n 10000 -t 8
     #[command(verbatim_doc_comment)]
     Auto(BenchAutoCommand),
+    /// 在同一批混战中统计每支队伍取得各个名次的概率，按输入顺序输出。
+    #[command(name = "rank-distribution")]
+    RankDistribution {
+        #[command(flatten)]
+        input: InputArgs,
+        /// 模拟场数。
+        #[arg(short = 'n', long = "count", default_value_t = 10000)]
+        count: usize,
+        /// 线程数，0 自动选择，1 为单线程。
+        #[arg(short = 't', long, default_value_t = 0)]
+        thread: u32,
+    },
     /// 显式运行两队胜率测试。
     ///
     /// 两队之间用换行分隔，队内默认用 `+` 分隔；传入 `--double-plus` 时队内改用 `++` 分隔。
@@ -777,6 +789,11 @@ impl ParsedCli {
                     threads: cmd.options.thread,
                     perf: cmd.options.perf,
                     buckets_step: cmd.options.buckets_step,
+                },
+                BenchSubcommand::RankDistribution { input, count, thread } => ParsedCommand::BenchRankDistribution {
+                    raw: input.read_or_stdin()?,
+                    n: count,
+                    thread,
                 },
                 BenchSubcommand::WinRate(cmd) => {
                     let input = match (&cmd.raw, &cmd.file) {

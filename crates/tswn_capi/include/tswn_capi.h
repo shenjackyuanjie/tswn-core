@@ -358,6 +358,12 @@ tswn_status_t tswn_win_rate_summary_json_with_eval_rq(
     tswn_str_t* out_json
 );
 
+/* 混战名次表 JSON：teams 为输入顺序；counts 和 percentages 的第 0 列是第一名。
+ * total 含 unresolved 场未决对局。成功输出按 len 读取，以 tswn_str_free 释放。 */
+tswn_status_t tswn_rank_distribution_json(const char* raw_text_utf8, size_t n, uint32_t thread, tswn_str_t* out_json);
+tswn_status_t tswn_rank_distribution_json_with_eval_rq(
+    const char* raw_text_utf8, size_t n, uint32_t thread, double eval_rq, tswn_str_t* out_json);
+
 tswn_status_t tswn_team_win_rate_summary_json(
     const char* team1_utf8,
     const char* team2_utf8,

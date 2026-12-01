@@ -1,5 +1,9 @@
 # 更新日志
 
+## 未发布
+
+- 新增 `tswn_rank_distribution_json` 和 `tswn_rank_distribution_json_with_eval_rq`。返回的 JSON 按输入顺序列出所有队伍的各名次场数和百分比，并给出总场数和未决场数。调用方使用 `tswn_str_free` 释放结果。
+
 ## [0.7.0] - 2026-11-26
 
 ### 破坏性变更

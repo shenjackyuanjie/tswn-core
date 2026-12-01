@@ -14,6 +14,29 @@ use crate::convert::{ts_in, ts_out};
 use crate::error::{WasmResult, invalid_input, runner_init_failed, unsupported_option, win_rate_invalid_groups};
 use crate::model::{WinRateOptions, WinRateProgress, WinRateResult, WinRateTiming};
 
+/// 多队名次表的分批采样会话，每次 step 返回全部已采样对局的累计表。
+#[wasm_bindgen]
+pub struct RankDistributionSession {
+    inner: tswn_core::cli_api::RankDistributionSession,
+}
+
+#[wasm_bindgen]
+impl RankDistributionSession {
+    #[wasm_bindgen(constructor)]
+    pub fn new(raw_input: String, eval_rq: Option<f64>) -> WasmResult<RankDistributionSession> {
+        crate::install_panic_hook();
+        let inner = tswn_core::cli_api::RankDistributionSession::new(&raw_input, eval_rq).map_err(crate::error::cli_api_error)?;
+        Ok(Self { inner })
+    }
+
+    /// 从下一局开始追加 count 场，可在 Worker 中按需读取中途结果。
+    #[wasm_bindgen(unchecked_return_type = "RankDistribution")]
+    pub fn step(&mut self, count: usize) -> WasmResult<JsValue> {
+        self.inner.step(count, 1).map_err(crate::error::cli_api_error)?;
+        crate::battle::dto_to_js(&self.inner.result())
+    }
+}
+
 /// 校验输入并构建预备 runner：至少需要两支非空队伍。
 fn build_prepared_runner(raw_input: String, eval_rq: f64) -> WasmResult<PreparedRuntimeRunner> {
     if raw_input.trim().is_empty() {

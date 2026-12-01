@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 新增 `tswn_py.rank_distribution(raw, n, eval_rq=None, thread=0)`，返回 `RankDistribution` 对象。`counts[i][r]` 和 `percentages[i][r]` 分别给出输入下标为 `i` 的队伍取得第 `r + 1` 名的场数和百分比。
 - 战斗事件及回放片段保留 Core 的 `dialogue` 语气，Python 播放器可据此显示 Boss 台词。
 
 ## [0.6.0] - 2026-11-26

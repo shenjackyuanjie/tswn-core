@@ -30,6 +30,8 @@
 | `group_win_rate(target, against, total_rounds, options?)` | 批量计算 target 对多个 opponent 的胜率，返回 `GroupWinRateResult[]` |
 | `win_rate_summary(...)` / `team_win_rate_summary(...)`    | CLI 对齐的详细胜率摘要，返回 `CliWinRateResult`                     |
 | `group_win_rate_summary(...)`                             | CLI 对齐的批量详细胜率摘要，返回 `CliGroupWinRateResult[]`          |
+| `rank_distribution(raw, n, eval_rq?)`                     | 同场混战所有输入队伍的名次计数与百分比，返回 `RankDistribution` |
+| `new RankDistributionSession(raw, eval_rq?)`              | `step(count)` 追加采样并返回累计名次表，使用后调用 `free()` |
 | `score(...)` / `namer_pf(...)`                            | CLI 对齐的评分 / 命配 helper                                        |
 | `batch_rate(...)` / `pair_rate(...)`                      | CLI 对齐的批量对抗 / 配对评分 helper                                |
 | `to_diy(...)` / `to_diy_batch(...)`                       | CLI 对齐的导出 helper                                               |

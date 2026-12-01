@@ -2,6 +2,11 @@
 
 本文件记录跨 crate 的维护与兼容性变更；各 crate 的版本发布历史仍以对应 CHANGELOG 为准。
 
+## 未发布 · 2026-12-01 多方混战名次概率表
+
+- Rust、CLI、Python、C 和 WASM 现在可以用同一批混战统计每队从第一名到末名的场数和百分比。表格按输入顺序列出队伍，第一列就是各队的胜率。[接口与排名规则](docs/reference/public-api.md#多方混战名次概率)
+- 网页示例的 `!test!` 模式在累计 1,000 场和 10,000 场时展示整张表，悬停单元格可查看对应场数。
+
 ## 未发布 · 2026-12-01 普通对局胜率 CLI 的 PGO 构建
 
 - 新增 `python scripts/pgo_build.py --kind win-rate`。使用 16 组普通双队阵容训练，默认启用 `no_debug,mimalloc_alloc`。

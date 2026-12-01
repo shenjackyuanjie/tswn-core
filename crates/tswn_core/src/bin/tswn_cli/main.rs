@@ -21,6 +21,7 @@
 //! - `runtime normalized-run`: 输出主 Runtime 的 normalized run。
 //! - `bench auto`: 按输入组数自动切换评分基准测试或胜率基准测试。
 //! - `bench win-rate`: 显式比较两队胜率。
+//! - `bench rank-distribution`：统计同场混战各支队伍的名次概率。
 //! - `bench group-win-rate`: 目标组对多个对手组逐个统计并汇总平均胜率。
 //! - `bench batch-rate` / `bench cqp`: 批量计算选手组对靶子组列表的平均胜率。
 //! - `bench pair`: 评估选手与队友二人组的 top-head 胜率和。
@@ -105,6 +106,7 @@ fn main() {
             perf,
             buckets_step,
         } => bench::run_benchmark(&raw, n, mode, threads, perf, buckets_step),
+        ParsedCommand::BenchRankDistribution { raw, n, thread } => bench::run_rank_distribution(&raw, n, thread),
         ParsedCommand::BenchWinRate {
             team1,
             team2,

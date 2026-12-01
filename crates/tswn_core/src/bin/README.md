@@ -16,6 +16,7 @@ cargo run -p tswn_core --bin tswn-cli -- fight -f input.txt
 cargo run -p tswn_core --bin tswn-cli -- fight --jsonl -f input.txt --max-rounds 20000
 cargo run -p tswn_core --bin tswn-cli -- runtime diff -f input.txt
 cargo run -p tswn_core --bin tswn-cli -- bench win-rate -f input.txt -n 10000
+cargo run -p tswn_core --bin tswn-cli -- bench rank-distribution -r "甲\n\n乙\n\n丙" -n 1000
 cargo run -p tswn_core --bin tswn-cli -- runtime normalized-run -f input.txt --max-rounds 20000
 ```
 

@@ -31,7 +31,9 @@ use super::{
     ScoreRosterBuffers, ScoreRoundScratch, SkillLoadout, default_custom_runtime_import_config,
 };
 
+mod rank;
 mod score_session;
+pub use rank::{RankCounts, prepared_rank_counts};
 pub use score_session::{SCORE_TEST_TOTAL, ScoreSkillFrequency, ScoreTestError, ScoreTestProgress, ScoreTestSession};
 
 /// 胜率并行阈值：轮次总数低于该值时即使有 worker 预算也串行执行，避免线程创建与争用开销。
@@ -520,7 +522,8 @@ fn profile_seed_for_round(seed: &mut String, round: usize) -> &[String] {
         &[]
     } else {
         seed.clear();
-        let _ = write!(seed, "seed:{}@!", crate::runtime::PROFILE_START as usize + round);
+        let id = u128::from(crate::runtime::PROFILE_START) + round as u128;
+        let _ = write!(seed, "seed:{id}@!");
         std::slice::from_ref(seed)
     }
 }

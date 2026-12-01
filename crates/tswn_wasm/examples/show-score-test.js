@@ -16,7 +16,7 @@ export function parseScoreTestInput(raw) {
   const groups = input.split(/\n\s*\n/).map(group => group.split("\n").map(line => line.trimEnd()));
   if (groups.length > 1) {
     if (enhanced) throw new Error("! 仅用于强化陪测；测试队伍胜率时请移除这一行。");
-    return { input, groups, label: "对战胜率" };
+    return { input, groups, label: "名次概率" };
   }
   const [names] = groups;
   const duel = names.length === 2 && names[0] === names[1];
@@ -43,25 +43,20 @@ export function runScoreTest(api, { input, enhanced }, onCheckpoint) {
   }
 }
 
-export function runGroupWinRates(api, groups, onCheckpoint) {
-  if (typeof api.WinRateSession !== "function") throw new Error("当前 WASM 不支持胜率会话，请更新 WASM 或刷新页面。");
-  const total = SCORE_TEST_CHECKPOINTS.at(-1);
-  const results = [];
-  for (const [index, group] of groups.entries()) {
-    const order = [group, ...groups.filter((_, opponentIndex) => opponentIndex !== index)];
-    const raw = order.map(team => team.join("\n")).join("\n\n");
-    const session = new api.WinRateSession(raw, total, { thread: 1 });
-    try {
-      const progress = session.step(total);
-      if (progress.rounds_done !== total || progress.total_rounds !== total || !progress.done) {
-        throw new Error("胜率进度与预期不符，请更新 WASM 或刷新页面。");
-      }
-      const { wins, rounds_done, percent } = progress;
-      results.push({ names: group.join(" / "), wins, rounds: rounds_done, percent });
-    } finally {
-      session.free();
+export function runRankDistribution(api, groups, onCheckpoint) {
+  if (typeof api.RankDistributionSession !== "function") throw new Error("当前 WASM 不支持名次统计，请更新 WASM 或刷新页面。");
+  const raw = groups.map(team => team.join("\n")).join("\n\n");
+  const session = new api.RankDistributionSession(raw);
+  let completed = 0;
+  try {
+    for (const checkpoint of SCORE_TEST_CHECKPOINTS) {
+      const table = session.step(checkpoint - completed);
+      if (table.total !== checkpoint) throw new Error("名次统计场数与预期不符。");
+      onCheckpoint({ table, done: checkpoint === SCORE_TEST_CHECKPOINTS.at(-1) });
+      completed = checkpoint;
     }
-    onCheckpoint({ results: results.slice(), done: results.length === groups.length });
+  } finally {
+    session.free();
   }
 }
 
@@ -116,11 +111,17 @@ export function scoreCheckpointHtml(progress) {
   </section>`;
 }
 
-export function winRateTableHtml(results) {
-  const rows = results.map((row, index) => `<tr><td>队伍 ${index + 1}：${escapeHtml(row.names)}</td><td>${row.wins.toLocaleString()}</td><td>${row.rounds.toLocaleString()}</td><td>${row.percent.toFixed(2)}%</td></tr>`).join("");
+export function rankTableHtml({ teams, counts, percentages, total, unresolved }) {
+  const columns = teams.map((_, i) => `<th scope="col">第${i + 1}名</th>`).join("");
+  const rows = teams.map((members, team) => {
+    const cells = percentages[team].map((percent, rank) =>
+      `<td title="${counts[team][rank].toLocaleString()} 场">${percent.toFixed(2)}%</td>`).join("");
+    return `<tr><th scope="row">${escapeHtml(members.join(" / "))}</th>${cells}</tr>`;
+  }).join("");
   return `<section class="score-test-result">
-    <h3>对战胜率 · 每队对其余队伍</h3>
-    <table><thead><tr><th scope="col">队伍</th><th scope="col">胜场</th><th scope="col">场数</th><th scope="col">胜率</th></tr></thead>
+    <h3>名次概率 · ${total.toLocaleString()} 场</h3>
+    ${unresolved ? `<p>未决 ${unresolved.toLocaleString()} 场，计入总场数。</p>` : ""}
+    <table><thead><tr><th scope="col">队伍</th>${columns}</tr></thead>
     <tbody>${rows}</tbody></table>
   </section>`;
 }
