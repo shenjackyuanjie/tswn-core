@@ -1,0 +1,43 @@
+/* 切换入口位于说明文字下面，继续遵循勾选框在文字左边的阅读顺序。 */
+.settings-sidebar .plist-header { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; }
+.settings-sidebar .plist-header .mobile-settings-close { position: absolute; right: 10px; top: 8px; }
+.arena2-note { line-height: 1.5; font-size: 12px; }
+.arena2-switch { display: flex; align-items: center; gap: 7px; font-size: 14px; cursor: pointer; }
+.arena2-switch input { width: auto; margin: 0; accent-color: #168649; }
+/* 绿色与原蓝色保持相近的明暗层次；深色主题单独配置。 */
+:root.arena2-active {
+  --sky-0:#c8fce0; --sky-1:#6cec9c; --sky-2:#2ad66a; --sky-3:#12ae47;
+  --paper:#fbfffd; --paper-2:#f1fcf5; --ink:#215232; --line:#c6efd6;
+  --border:rgba(198,239,214,.95); --border-soft:rgba(198,239,214,.75);
+  --sidebar-bg:rgba(251,255,253,.92); --body-bg:rgba(255,255,255,.76);
+  --surface-gradient-end:rgba(241,252,245,.92); --skill:#008c42;
+}
+:root.arena2-active[data-theme="dark"] {
+  --sky-0:#174d2c; --sky-1:#2db85c; --sky-2:#4be880; --sky-3:#74ef9b;
+  --paper:#11261a; --paper-2:#193624; --ink:#d9efdf; --line:#316343;
+  --border:rgba(76,139,96,.75); --sidebar-bg:rgba(17,38,25,.95);
+  --body-bg:rgba(11,32,19,.88); --surface-gradient-end:rgba(17,43,27,.96);
+}
+.arena2-active .plist-header { background:linear-gradient(180deg,rgba(108,236,156,.98),rgba(42,214,106,.98)); }
+.arena2-active[data-theme="dark"] .plist-header { background:linear-gradient(180deg,#2d8e4f,#174d2c); }
+/* 内容保留在原节点中，关闭开关即可无损恢复回放、名单和输入。 */
+.arena2-active .battle-stage > .plist > *,
+.arena2-active .pbody-shell > *,
+.arena2-active #settingsSidebar .side-controls,
+.arena2-active #rateChart,
+.arena2-active #stateRates,
+.arena2-active .panels,
+.arena2-active .boss-choice-list { display:none !important; }
+.arena2-active #settingsSidebar { display:block !important; }
+.arena2-active #settingsSidebar .plist-title,
+.arena2-active #settingsSidebar .arena2-note,
+.arena2-active #settingsSidebar .mobile-settings-close { display:none !important; }
+/* 左侧保留同尺寸绿色顶框，但不显示原版标题和角色。 */
+.arena2-active .battle-stage > .plist > .plist-header { display:grid !important; min-height:60px; }
+.arena2-active .battle-stage > .plist > .plist-header > * { visibility:hidden; }
+.arena2-active #rightControls button,
+.arena2-active #toggleSettingsBtn { background:linear-gradient(180deg,var(--sky-3),var(--sky-1)); }
+/* 小屏切换后设置栏脱离隐藏的输入面板，退出开关始终可达。 */
+@media(max-width:900px) {
+ .arena2-active #settingsSidebar { position:absolute; inset:0 0 0 auto; width:min(360px,calc(100% - 20px)); }
+}

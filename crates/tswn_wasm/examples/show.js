@@ -7,6 +7,7 @@
  * @typedef {import("./show-types.js").InvolvedSet} InvolvedSet
  */
 
+import { setupArena2Switch } from "./show-arena2.js?v=20261203";
 import { createShowPlayback } from "./show-playback.js";
 import { createThemeControls, setupPlayerHighlight, isEditableKeyTarget, copyTextToClipboard } from "./show-ui.js";
 import {
@@ -111,6 +112,7 @@ let settingsOpener = null;
 let bossPicker = null;
 
 function syncSettings() {
+  if (document.documentElement.classList.contains("arena2-active")) return;
   const inline = settingsOpen && settingsViewport.matches && !inputPanel.hidden;
   if (inline && settingsSidebar.parentElement !== inputPanel) {
     inputSettingsBtn.after(settingsSidebar);
@@ -155,6 +157,7 @@ settingsViewport.addEventListener("change", () => {
   syncSettings();
 });
 document.addEventListener("keydown", event => {
+  if (document.documentElement.classList.contains("arena2-active")) return;
   if (event.key === "Escape" && !event.defaultPrevented && settingsViewport.matches && settingsOpen) {
     closeMobileSettings();
     event.preventDefault();
@@ -327,6 +330,16 @@ const {
 
 // ============================================================================
 // 胶水函数（直接操作 DOM 或全局状态）
+// 2.0 暂为空白工作区；暂停旧回放，关闭后按进入前的播放状态恢复。
+let arena2WasPlaying = false;
+const arena2Mode = setupArena2Switch({
+  app: document.querySelector("#showApp"),
+  toggle: document.querySelector("#arena2Toggle"),
+  sidebar: settingsSidebar,
+  onEnter() { arena2WasPlaying = Boolean(currentBattle && !playbackPaused && !playbackFinished); pausePlayback(); },
+  onLeave() { syncSettings(); if (arena2WasPlaying) resumePlayback(); },
+});
+
 // ============================================================================
 
 /**
@@ -873,6 +886,7 @@ function showRateChart(samples) {
 }
 
 async function startBattle({ persistInput = true } = {}) {
+  if (arena2Mode.active) return;
   const clickStartedAt = performance.now();
   const rawInput = inputName.value.trim();
   if (!rawInput) {
@@ -1143,6 +1157,7 @@ stepForwardFrameBtn.addEventListener("click", () => {
 
 // 键盘快捷键
 document.addEventListener("keydown", (event) => {
+  if (arena2Mode.active) return;
   if (event.defaultPrevented || isEditableKeyTarget(event.target) ||
       event.target.closest?.("#settingsSidebar,#toggleSettingsBtn,.boss-choice-list,.rate-window-header,.mobile-settings-open")) {
     return;

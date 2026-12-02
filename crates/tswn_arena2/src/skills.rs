@@ -1,0 +1,115 @@
+//! 技能槽容量独立于原版；未注册槽不产生名字技能，也不冒充已实现技能。
+use crate::rng::Random;
+use serde::Serialize;
+pub const SKILL_CAPACITY: usize = 70;
+pub const SACRIFICE: usize = 35;
+pub const NAMES: [&str; 36] = [
+    "火球术",
+    "冰冻术",
+    "雷击术",
+    "地裂术",
+    "吸血攻击",
+    "投毒",
+    "连击",
+    "会心一击",
+    "瘟疫",
+    "生命之轮",
+    "狂暴术",
+    "魅惑",
+    "加速术",
+    "减速术",
+    "诅咒",
+    "治愈魔法",
+    "苏生术",
+    "净化",
+    "铁壁",
+    "蓄力",
+    "聚气",
+    "背刺",
+    "血祭",
+    "分身",
+    "幻术",
+    "防御",
+    "守护",
+    "伤害反弹",
+    "护身符",
+    "护盾",
+    "反击",
+    "吞噬",
+    "亡灵复活",
+    "垂死",
+    "隐匿",
+    "舍身攻击",
+];
+pub fn is_active(id: usize) -> bool { id < 25 || id == SACRIFICE }
+#[derive(Debug, Clone, Serialize)]
+pub struct SkillDefinition {
+    pub id: usize,
+    pub name: Option<&'static str>,
+    pub active: bool,
+}
+/// 固定返回全部 70 槽；未实现项明确为空，不分配虚构技能或熟练度。
+pub fn catalog() -> Vec<SkillDefinition> {
+    (0..SKILL_CAPACITY)
+        .map(|id| SkillDefinition {
+            id,
+            name: NAMES.get(id).copied(),
+            active: is_active(id),
+        })
+        .collect()
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SkillSet {
+    /// 始终恰好 70 项，公开序列化时不会截断第 64～70 项。
+    levels: Vec<u32>,
+    order: Vec<usize>,
+}
+impl SkillSet {
+    /// 名字洗牌后仍取十六组四数最小值，沿用阈值、末位翻倍与槽位强化。
+    pub(crate) fn from_name(base: &[u8; 128], rng: &mut Random) -> Self {
+        assert!(NAMES.len() <= SKILL_CAPACITY, "技能注册不能超过70项");
+        let mut order: Vec<_> = (0..NAMES.len()).chain(SKILL_CAPACITY..SKILL_CAPACITY + 5).collect();
+        rng.shuffle(&mut order);
+        let mut levels = vec![0u32; SKILL_CAPACITY];
+        let mut boosted = [false; SKILL_CAPACITY];
+        for (slot, offset) in (64..128).step_by(4).enumerate() {
+            let key = order[slot];
+            let small = *base[offset..offset + 4].iter().min().unwrap();
+            if key < NAMES.len() && small > 10 {
+                levels[key] = u32::from(small - 10);
+            }
+        }
+        for &key in order.iter().rev() {
+            if key < NAMES.len() && is_active(key) && levels[key] > 0 {
+                levels[key] *= 2;
+                boosted[key] = true;
+                break;
+            }
+        }
+        for (slot, left, right) in [(14, 60, 61), (15, 62, 63)] {
+            let key = order[slot];
+            if key < NAMES.len() && levels[key] > 0 && !boosted[key] {
+                levels[key] += u32::from(base[left].min(base[right])).min(levels[key]);
+                boosted[key] = true;
+            }
+        }
+        order.retain(|&id| id < NAMES.len());
+        Self { levels, order }
+    }
+    pub fn levels(&self) -> &[u32] { &self.levels }
+    pub fn level(&self, id: usize) -> Option<u32> { self.levels.get(id).copied() }
+    pub fn order(&self) -> &[usize] { &self.order }
+    /// 先抽一次 MP 门槛，再按名字顺序和熟练度逐项判定，绝不自由发动未学会技能。
+    pub fn select(&self, mp: i32, rng: &mut Random) -> Option<(usize, i32)> {
+        let cost = 8 + i32::from(rng.byte() & 15);
+        if mp < cost {
+            return None;
+        }
+        for &id in &self.order {
+            if is_active(id) && self.levels[id] > 0 && u32::from(rng.byte() & 127) < self.levels[id] {
+                return Some((id, cost));
+            }
+        }
+        None
+    }
+}

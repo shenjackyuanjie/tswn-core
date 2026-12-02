@@ -7,6 +7,8 @@ edition = "2024"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+# 2.0 只依赖独立普通角色规则，不经由 tswn 的特殊角色注册表。
+tswn_arena2 = { path = "../tswn_arena2" }
 console_error_panic_hook = "0.1.7"
 js-sys = "0.3.106"
 serde = { version = "1.0.229", features = ["derive"] }

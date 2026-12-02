@@ -1,0 +1,70 @@
+//! 2.0 独立随机流，只保留名字构建与标准攻击需要的兼容算法。
+#[derive(Debug, Clone)]
+pub struct Random {
+    pub(crate) state: [u8; 256],
+    i: u8,
+    j: u8,
+}
+impl Random {
+    pub fn new(key: &[u8]) -> Self {
+        let mut rng = Self {
+            state: std::array::from_fn(|i| i as u8),
+            i: 0,
+            j: 0,
+        };
+        rng.update(key, 1);
+        rng
+    }
+    /// KSA 更新不重置 PRGA 游标，与原版名字构建的 update 一致。
+    pub fn update(&mut self, key: &[u8], rounds: usize) {
+        assert!(!key.is_empty());
+        for _ in 0..rounds {
+            let mut j = 0u8;
+            for i in 0..256 {
+                j = j.wrapping_add(self.state[i]).wrapping_add(key[i % key.len()]);
+                self.state.swap(i, j as usize);
+            }
+        }
+    }
+    pub fn byte(&mut self) -> u8 {
+        self.i = self.i.wrapping_add(1);
+        self.j = self.j.wrapping_add(self.state[self.i as usize]);
+        self.state.swap(self.i as usize, self.j as usize);
+        self.state[self.state[self.i as usize].wrapping_add(self.state[self.j as usize]) as usize]
+    }
+    /// 70 项技能加五个空位仍小于 256，上界抽样保持原版的双字节消费。
+    pub fn range(&mut self, upper: usize) -> usize {
+        assert!((1..=255).contains(&upper));
+        ((usize::from(self.byte()) << 8) | usize::from(self.byte())) % upper
+    }
+    pub fn shuffle<T: Clone>(&mut self, items: &mut [T]) {
+        let n = items.len();
+        if n <= 1 {
+            return;
+        }
+        let mut order: Vec<_> = (0..n).collect();
+        let mut b = 0;
+        for _ in 0..2 {
+            for a in 0..n {
+                b = (b + order[a] + self.range(n)) % n;
+                order.swap(a, b);
+            }
+        }
+        let old = items.to_vec();
+        for (i, source) in order.into_iter().enumerate() {
+            items[i] = old[source].clone();
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rc4_standard_sequence() {
+        let mut r = Random::new(b"Key");
+        assert_eq!(
+            std::array::from_fn::<_, 10, _>(|_| r.byte()),
+            [0xeb, 0x9f, 0x77, 0x81, 0xb7, 0x34, 0xca, 0x72, 0xa7, 0x19]
+        );
+    }
+}

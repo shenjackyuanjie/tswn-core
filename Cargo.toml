@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+  "crates/tswn_arena2",
   "crates/tswn_capi",
   "crates/tswn_core",
   "crates/tswn_skill_capture",

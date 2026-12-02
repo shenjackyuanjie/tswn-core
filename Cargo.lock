@@ -4491,6 +4491,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tswn_arena2"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "tswn_capi"
 version = "0.7.0"
 dependencies = [
@@ -4626,6 +4633,7 @@ dependencies = [
  "serde",
  "serde-wasm-bindgen",
  "tsify",
+ "tswn_arena2",
  "tswn_core",
  "wasm-bindgen",
 ]

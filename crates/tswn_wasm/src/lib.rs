@@ -50,8 +50,13 @@
 //! 打包、网页运行、Node/Bun 验证和资源路径见
 //! [WASM 使用说明](https://github.com/shenjackyuanjie/tswn-core/tree/main/crates/tswn_wasm)。
 
+/// 2.0 独立接口不复用原版角色或技能编号上限。
+mod arena2;
+#[cfg(test)]
+mod arena2_tests;
 /// 对局会话的 wasm 绑定。
 mod battle;
+pub use arena2::{arena2_name_profile, arena2_sacrifice_preview, arena2_skill_capacity, arena2_skill_catalog};
 /// tsify 边界转换辅助。
 mod convert;
 /// wasm 层错误类型与构造函数。

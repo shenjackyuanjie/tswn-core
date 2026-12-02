@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark">
     <meta name="darkreader-lock">
     <title>tswn_wasm Show Demo</title>
-    <link rel="stylesheet" href="./show.css?v=0.6.1-background">
+    <link rel="stylesheet" href="./show.css?v=0.6.1-arena2">
     <script>
         (() => {
             try {
@@ -89,6 +89,9 @@
         <aside id="settingsSidebar" class="settings-sidebar" aria-label="对局设置">
             <div class="plist-header">
                 <div class="plist-title">对局设置</div>
+                <div class="plist-subtitle arena2-note">原站输入框之外的选项集中在这里，中间只保留名字输入。</div>
+                <!-- 开关留在顶栏，2.0 清空其他内容后仍能切回。 -->
+                <label class="arena2-switch"><input type="checkbox" id="arena2Toggle"><span>名字竞技场2.0</span></label>
                 <button type="button" class="micon mobile-settings-close" aria-label="收起对局设置" title="收起对局设置" aria-controls="settingsSidebar">
                     <svg class="svgicon" aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
                 </button>
@@ -286,6 +289,6 @@
         </form>
     </dialog>
     <script type="module" src="./show-theme-compat.js?v=20261013c"></script>
-    <script type="module" src="./show.js?v=0.6.1-background"></script>
+    <script type="module" src="./show.js?v=0.6.1-arena2"></script>
 </body>
 </html>

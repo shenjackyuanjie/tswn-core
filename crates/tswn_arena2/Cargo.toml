@@ -1,0 +1,8 @@
+[package]
+name = "tswn_arena2"
+version = "0.1.0"
+edition = "2024"
+description = "名字竞技场2.0独立名字与技能规则"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }

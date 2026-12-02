@@ -4,6 +4,8 @@
 @import url("./show-replay.css?v=20261126ui1");
 @import url("./show-panels.css");
 @import url("./show-settings.css?v=20261202-background");
+/* 2.0 只通过独立主题覆盖改变颜色，不滤镜处理角色图标。 */
+@import url("./show-arena2.css?v=20261203");
 
 .rate-options, .rate-options label {
     display: flex;
