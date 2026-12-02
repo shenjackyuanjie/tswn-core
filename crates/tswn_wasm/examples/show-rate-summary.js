@@ -2,11 +2,11 @@ import { escapeHtml, iconSrc } from "./show-utils.js";
 
 /** 胜场数组按输入组排序，名单和坐标轴头像也必须沿用这个顺序。 */
 export function rateTeams(players, display) {
-  const groups = new Set(players.map(p => p.input_team_index));
-  if (groups.size !== 2 || !groups.has(0) || !groups.has(1)) return [];
-  return [0, 1].map(group => players.filter(p => p.input_team_index === group).map(player => {
+  const groups = [...new Set(players.map(p => p.input_team_index))].sort((a, b) => a - b);
+  if (groups.length < 2 || groups.some((group, index) => group !== index)) return [];
+  return groups.map(group => players.filter(p => p.input_team_index === group).map(player => {
     const state = display.state(player);
-    const key = player.icon_key ?? player.id_name ?? ("#" + player.id);
+    const key = state.icon_key ?? state.id_name ?? ("#" + state.id);
     return { name: player.id_name ?? state.display_name, icon: iconSrc(display.iconBase64.get(key)) };
   }));
 }

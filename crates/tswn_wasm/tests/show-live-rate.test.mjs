@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { startLiveRate } from "../examples/show-live-rate.js";
 import { chartSvg, createRateChart } from "../examples/show-rate-chart.js";
 import { rateTeams } from "../examples/show-rate-summary.js";
+import { multiRateRadar, multiRateRows } from "../examples/show-rate-multi.js";
+import { multiRateLineSvg } from "../examples/show-rate-lines.js";
 
 function fixture() {
   const requests = [];
@@ -93,6 +95,90 @@ test("胜率名单和队首头像按输入队伍对应 Core 的胜场数组", ()
   const teams = rateTeams(players, display);
   assert.deepEqual(teams.map(t => t.map(p => p.name)), [["甲"], ["乙", "丙"]]);
   assert.deepEqual(teams.map(t => t[0].icon), ["data:image/png;base64,甲", "data:image/png;base64,乙"]);
+  const multi = [...players, { input_team_index: 2, id_name: "丁", display_name: "简称", icon_key: "丁" }];
+  display.iconBase64.set("丁", "丁");
+  assert.deepEqual(rateTeams(multi, display).map(team => team.map(p => p.name)), [["甲"], ["乙", "丙"], ["丁"]]);
+});
+
+test("多队条形图分别按获胜概率和期望名次排序，未决场次不产生名次", () => {
+  const teams = [[{ name: "甲" }], [{ name: "乙" }], [{ name: "丙" }]];
+  const point = { completed: 10, unresolved: 2, wins: [3, 4, 1], rankSums: [13, 16, 19] };
+  const win = multiRateRows(teams, point, "win");
+  assert.deepEqual(win.map(row => row.index), [1, 0, 2]);
+  assert.deepEqual(win.map(row => row.value), [40, 30, 10]);
+  const rank = multiRateRows(teams, point, "rank");
+  assert.deepEqual(rank.map(row => row.index), [0, 1, 2]);
+  assert.deepEqual(rank.map(row => row.value), [1.625, 2, 2.375]);
+  const unresolved = { completed: 2, unresolved: 2, wins: [0, 0, 0], rankSums: [0, 0, 0] };
+  assert.deepEqual(multiRateRows(teams, unresolved, "rank").map(row => row.value), [null, null, null]);
+});
+
+test("多队采样从回放帧读取存活队伍数，快退恢复开局刻度", () => {
+  const requests = [];
+  const worker = { postMessage: message => requests.push(message), terminate() {} };
+  const initialStates = [0, 1, 2, 3].map(team_index => ({ team_index, alive: true }));
+  const source = { raw_input: "1\n\n2\n\n3\n\n4", sessionOptions: {}, wasmFiles: {}, teamCount: 4, initialStates };
+  let displayed;
+  const rate = startLiveRate(source, 100, worker, (points, length) => { displayed = points[length - 1]; });
+  assert.equal(requests[0].teamCount, 4);
+  worker.onmessage({ data: { frameIndex: -1, round: 0, done: true } });
+  assert.equal(displayed.aliveTeams, 4);
+  const states = initialStates.map(state => state.team_index === 1 ? { ...state, alive: false } : state);
+  states.push({ team_index: 1, alive: false }); // 使魔随第二队最后一名角色离场。
+  const plan = { frames: [{ end: 3, frame: { round_index: 15, states } }] };
+  rate.seek(plan, 3);
+  worker.onmessage({ data: { frameIndex: 0, round: 16, done: true } });
+  assert.equal(displayed.aliveTeams, 3);
+  rate.seek(plan, 0);
+  assert.equal(displayed.aliveTeams, 4);
+  rate.seek(plan, 3);
+  assert.equal(displayed.aliveTeams, 3);
+  assert.equal(requests.length, 2);
+});
+
+test("多队雷达图按输入队伍排列，以当前最优值为外圈", () => {
+  const teams = [[{ name: "a" }], [{ name: "b" }], [{ name: "c" }]];
+  const point = { completed: 10, unresolved: 2, wins: [0, 6, 2], rankSums: [16, 14, 18] };
+  const win = multiRateRadar(multiRateRows(teams, point, "win", true), "win");
+  assert.match(win.caption, /中心 0\.00%，外圈 60\.00%/);
+  assert.match(win.svg, /<polygon points="180\.00,180\.00 288\.25,242\.50 143\.92,200\.83" fill="#2484e4"/);
+  const rank = multiRateRadar(multiRateRows(teams, point, "rank", true), "rank", { aliveTeams: 3 });
+  assert.match(rank.caption, /中心 3（存活队伍数），外圈 1\.75/);
+  assert.match(rank.svg, /<polygon points="180\.00,80\.00 288\.25,242\.50 115\.05,217\.50" fill="#2484e4"/);
+  const eliminated = { ...point, rankSums: [15, 9, 24] };
+  const afterElimination = multiRateRadar(multiRateRows(teams, eliminated, "rank", true), "rank", { aliveTeams: 2 });
+  assert.match(afterElimination.caption, /中心 2（存活队伍数），外圈 1\.13/);
+  assert.match(afterElimination.svg, /<polygon points="180\.00,162\.14 288\.25,242\.50 180\.00,180\.00" fill="#2484e4"/);
+  const terminal = { completed: 1, unresolved: 0, rankSums: [2, 1, 3] };
+  const finalRank = multiRateRadar(multiRateRows(teams, terminal, "rank", true), "rank", { aliveTeams: 1 });
+  assert.match(finalRank.caption, /中心 1（存活队伍数），外圈 1\.00/);
+  assert.match(finalRank.svg, /<polygon points="180\.00,180\.00 288\.25,242\.50 180\.00,180\.00" fill="#2484e4"/);
+  const tied = multiRateRadar(multiRateRows(teams, { ...point, rankSums: [16, 16, 16] }, "rank", true), "rank", { aliveTeams: 3 });
+  assert.match(tied.caption, /中心 3（存活队伍数），外圈 2\.00/);
+  assert.match(tied.svg, /<polygon points="180\.00,55\.00 288\.25,242\.50 71\.75,242\.50" fill="#2484e4"/);
+  const unresolved = { ...point, unresolved: 10, wins: [0, 0, 0] };
+  const unavailable = multiRateRadar(multiRateRows(teams, unresolved, "rank", true), "rank");
+  assert.match(unavailable.caption, /暂无名次/);
+  assert.equal(unavailable.svg, "");
+  const zero = multiRateRadar(multiRateRows(teams, unresolved, "win", true), "win");
+  assert.match(zero.svg, /<polygon points="180\.00,180\.00 180\.00,180\.00 180\.00,180\.00" fill="#2484e4"/);
+});
+
+test("多队折线按所选队伍和实际回合画点，未决的排名期望留空", () => {
+  const points = [
+    { round: 0, cursor: 0, completed: 4, unresolved: 0, wins: [2, 1, 1], rankSums: [7, 8, 9] },
+    { round: 2, cursor: 4, completed: 4, unresolved: 4, wins: [0, 0, 0], rankSums: [0, 0, 0] },
+    { round: 6, cursor: 8, completed: 4, unresolved: 0, wins: [0, 4, 0], rankSums: [8, 4, 12] },
+  ];
+  const theme = { ink: "black", line: "blue", grid: "gray" };
+  const first = multiRateLineSvg(points, 3, 0, "win", 3, theme, true);
+  const second = multiRateLineSvg(points, 3, 1, "win", 3, theme, true);
+  assert.match(first, /points="44\.00,76\.00 138\.33,136\.00 327\.00,136\.00"/);
+  assert.match(second, /points="44\.00,106\.00 138\.33,136\.00 327\.00,16\.00"/);
+  const rank = multiRateLineSvg(points, 3, 1, "rank", 3, theme, true);
+  assert.deepEqual([...rank.matchAll(/<polyline points="([^"]+)"/g)].map(match => match[1]), ["44.00,76.00", "327.00,16.00"]);
+  assert.doesNotMatch(rank, /data-cursor="4"/);
+  assert.doesNotMatch(multiRateLineSvg(points, 2, 1, "rank", 3, theme, true), /data-cursor="8"/);
 });
 
 test("同一回合先报告进度，采满才画点；旧节点在采样时保持原位", () => {

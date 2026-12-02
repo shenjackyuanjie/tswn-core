@@ -29,11 +29,12 @@ import { ensureApi, createBattleStreamSource } from "./show-wasm.js";
 import { parseScoreTestInput, rankTableHtml, scoreCheckpointHtml, startScoreWorker } from "./show-score-test.js";
 
 import { BattleStreamController } from "./show-stream.js";
-import { BattleDisplay } from "./show-display.js";
+import { BattleDisplay } from "./show-display.js?v=20261202-team-icons";
 import { BattleMetrics } from "./show-metrics.js";
-import { startLiveRate } from "./show-live-rate.js";
+import { startLiveRate } from "./show-live-rate.js?v=20261202-radar";
 import { createRateChart } from "./show-rate-chart.js";
-import { rateTeams } from "./show-rate-summary.js";
+import { createMultiRateChart } from "./show-rate-multi.js?v=20261202-bar-color";
+import { rateTeams } from "./show-rate-summary.js?v=20261202-team-icons";
 import { setupRateWindow } from "./show-rate-window.js";
 import { setupBossPicker } from "./show-boss-picker.js";
 
@@ -723,11 +724,13 @@ function showRateChart(samples) {
   rateHost.hidden = false;
   fitRateWindow();
   const teams = rateTeams(currentBattle.players, battleDisplay);
-  rateChart = createRateChart(rateHost, samples, stepPlaybackTo, teams);
+  rateChart = teams.length > 2
+    ? createMultiRateChart(rateHost, samples, teams, stepPlaybackTo)
+    : createRateChart(rateHost, samples, stepPlaybackTo, teams);
   try {
-    if (teams.length !== 2) throw new Error("实时胜率需要两队自动对战。");
+    if (teams.length < 2) throw new Error("实时胜率需要至少两队自动对战。");
     const worker = new Worker(new URL("./show-rate-worker.js", import.meta.url), { type: "module" });
-    liveRate = startLiveRate(rateSource, samples, worker, rateChart.render);
+    liveRate = startLiveRate({ ...rateSource, teamCount: teams.length, initialStates: currentBattle.initial_states }, samples, worker, rateChart.render);
     if (currentPlan) liveRate.seek(currentPlan, playbackCursor);
   } catch (error) {
     rateChart.render([], 0, formatError(error));

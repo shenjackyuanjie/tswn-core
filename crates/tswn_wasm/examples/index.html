@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark">
     <meta name="darkreader-lock">
     <title>tswn_wasm Show Demo</title>
-    <link rel="stylesheet" href="./show.css?v=0.6.1">
+    <link rel="stylesheet" href="./show.css?v=0.6.1-line-gif">
     <script>
         (() => {
             try {
@@ -36,7 +36,7 @@
                 <div id="playerList" class="player-groups">
                     <div class="welcome">
                         <div><strong>战斗还没开始。</strong></div>
-                        <div>双队对战可以在「对局设置」开启实时胜率。</div>
+                        <div>多队对战可以在「对局设置」开启实时胜率。</div>
                         <div>点击输入面板里的 <strong>开始</strong> 即可播放整场战斗。</div>
                     </div>
                 </div>
@@ -145,7 +145,7 @@
                 </select>
                 <p class="input-note">开始对战时，所选 Boss 会作为单独一队加入。</p>
                 <div class="rate-options">
-                    <label><input id="liveRateToggle" type="checkbox"> 双队实时胜率</label>
+                    <label><input id="liveRateToggle" type="checkbox"> 实时胜率</label>
                     <label>每回合 <input id="rateSamples" type="number" inputmode="numeric" min="1" max="10000" value="10000" step="1" required disabled> 场</label>
                 </div>
                 <div class="version-marker small">
@@ -253,7 +253,7 @@
 
     </div>
 
-    <dialog id="rateExport" aria-label="胜率图 PNG">
+    <dialog id="rateExport" aria-label="实时统计图导出">
         <img alt="当前回放的实时胜率图">
         <form method="dialog">
             <span>长按图片可保存</span>
@@ -262,6 +262,6 @@
         </form>
     </dialog>
     <script type="module" src="./show-theme-compat.js?v=20261013c"></script>
-    <script type="module" src="./show.js?v=0.6.1"></script>
+    <script type="module" src="./show.js?v=0.6.1-bar-color"></script>
 </body>
 </html>
