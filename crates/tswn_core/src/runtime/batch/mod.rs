@@ -211,6 +211,9 @@ pub fn runtime_groups_win_rate_timed(
     runtime_groups_win_rate_with_timing::<true>(groups, n, eval_rq, thread)
 }
 
+/// 仅由本模块在取得内置配置后构造。该批次内没有外部调用者能在行动间改写实体所属队伍。
+pub struct BuiltinWinRateBatch(());
+
 /// [`runtime_groups_win_rate`] 与 [`runtime_groups_win_rate_timed`] 的 const 泛型实现：构建默认配置与准备 runner 后转交 prepared 路径。
 fn runtime_groups_win_rate_with_timing<const TIMED: bool>(
     groups: &[Vec<String>],
@@ -219,7 +222,8 @@ fn runtime_groups_win_rate_with_timing<const TIMED: bool>(
     thread: u32,
 ) -> Result<RuntimeBatchSummary, RuntimeBatchError> {
     let config = default_custom_runtime_import_config()?;
-    let prepared = PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(groups, eval_rq, config)?;
+    let mut prepared = PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(groups, eval_rq, config)?;
+    prepared.use_builtin_duel_views(BuiltinWinRateBatch(()));
     prepared_runtime_win_rate_with_timing::<TIMED>(&prepared, n, thread)
 }
 
@@ -720,6 +724,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn builtin_duel_targets_follow_revival_and_spawn_order() {
+        use crate::runtime::{EntityArena, EntityIdx, ExtensionRegistry, PlayerTemplate, WorldArena};
+
+        let mut entities =
+            EntityArena::from_templates((0..4).map(|id| PlayerTemplate::new(id + 1, format!("p{id}"), id / 2, 100, 1)).collect());
+        let mut world = WorldArena::from_entities(&entities);
+        world.use_builtin_duel_views(BuiltinWinRateBatch(()));
+        let check = |world: &WorldArena, entities: &EntityArena| {
+            let alive = world.flat_alive();
+            for team in [0, 1, 2] {
+                let teammates = alive.iter().map(|&id| entities.get(id).unwrap().runtime.team == team);
+                let first_enemy = teammates.clone().position(|ally| !ally).map(|i| alive[i]);
+                assert_eq!(world.first_alive_enemy_from_team(team, entities), first_enemy);
+                let skips = teammates.enumerate().filter_map(|(i, ally)| ally.then_some(i)).collect::<Vec<_>>();
+                let span = world.builtin_duel_ally_span(team).unwrap();
+                let mut reference = RC4::new(b"duel-targets", 1);
+                let mut candidate = reference.clone();
+                for _ in 0..32 {
+                    assert_eq!(candidate.pick_skip_span(alive, span), reference.pick_skip_range(alive, &skips));
+                }
+                assert_eq!(
+                    (candidate.i, candidate.j, candidate.main_val),
+                    (reference.i, reference.j, reference.main_val)
+                );
+            }
+        };
+        check(&world, &entities);
+        for actor in [EntityIdx(0), EntityIdx(1)] {
+            entities.get_mut(actor).unwrap().runtime.alive = false;
+            assert!(world.mark_dead(actor, 0));
+            check(&world, &entities);
+        }
+        entities.get_mut(EntityIdx(0)).unwrap().runtime.alive = true;
+        world.revive_alive(EntityIdx(0), 0);
+        let child = entities.spawn_from_template(PlayerTemplate::new(5, "child", 1, 30, 1), &ExtensionRegistry::default());
+        world.add_spawned_alive(child, 1);
+        assert_eq!(world.flat_alive(), &[EntityIdx(2), EntityIdx(3), child, EntityIdx(0)]);
+        check(&world, &entities);
+    }
+
+    #[test]
     fn boss_win_rate_matches_vite_for_each_of_the_first_thousand_seeds() {
         let groups = [
             ["aokiji@!", "conan@!", "ikaruga@!", "mario@!", "slime@!", "sonic@!", "yuri@!"].as_slice(),
@@ -997,7 +1042,9 @@ mod chunk_regressions {
         )
         .unwrap();
         let mut scalar = prepared.new_reusable_runner();
-        let mut batched = prepared.new_reusable_runner();
+        let mut batch_prepared = prepared.clone();
+        batch_prepared.use_builtin_duel_views(BuiltinWinRateBatch(()));
+        let mut batched = batch_prepared.new_reusable_runner();
         let mut seed = String::new();
         let mut seed_scratch = WinRateSeedScratch::new(&prepared, WIN_RATE_SEED_BATCH);
         let carry = 100_000_000 - crate::runtime::PROFILE_START as usize;
@@ -1011,7 +1058,7 @@ mod chunk_regressions {
             for round in start..end {
                 prepared.reset_with_seed(&mut scalar, profile_seed_for_round(&mut seed, round)).unwrap();
                 let batched_result = seeds.next().map(|state| {
-                    prepared.reset_with_prepared_seed(&mut batched, state).unwrap();
+                    batch_prepared.reset_with_prepared_seed(&mut batched, state).unwrap();
                     assert_eq!(batched.input_groups(), scalar.input_groups(), "round={round}");
                     let expected_rng = &scalar.runtime().rng;
                     let actual_rng = &batched.runtime().rng;
@@ -1028,6 +1075,11 @@ mod chunk_regressions {
                 if let Some(batched_result) = batched_result {
                     assert_eq!(batched_result, result, "round={round}");
                     assert_eq!(batched.input_group_won(0), scalar.input_group_won(0), "round={round}");
+                    assert_eq!(
+                        batched.runtime().world.flat_alive(),
+                        scalar.runtime().world.flat_alive(),
+                        "round={round}"
+                    );
                     let expected_rng = &scalar.runtime().rng;
                     let actual_rng = &batched.runtime().rng;
                     assert_eq!(
@@ -1037,7 +1089,7 @@ mod chunk_regressions {
                     );
                 }
             }
-            let actual = prepared_runtime_win_rate_range(&prepared, start, end).unwrap();
+            let actual = prepared_runtime_win_rate_range(&batch_prepared, start, end).unwrap();
             assert_eq!(
                 (actual.total, actual.wins, actual.errors, actual.guard_exhausted),
                 (end - start, expected.wins, 0, expected.guard_exhausted)

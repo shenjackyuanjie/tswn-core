@@ -109,6 +109,9 @@ impl CombatRuntime {
         team: usize,
     ) -> (std::borrow::Cow<'a, [EntityIdx]>, crate::rc4::PickSkipRange) {
         let alive = world.flat_alive();
+        if let Some(skips) = world.builtin_duel_ally_span(team) {
+            return (std::borrow::Cow::Borrowed(alive), skips);
+        }
         let mut skips = crate::rc4::PickSkipRange::default();
         for (index, &id) in alive.iter().enumerate() {
             if let Some(entity) = entities.get(id) {

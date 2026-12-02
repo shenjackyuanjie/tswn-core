@@ -25,6 +25,8 @@ pub struct WorldArena {
     winner_declared: bool,
     // 实体扫描保存的胜者可能与存活视图不同，此时也需要重算。
     winner_views_dirty: bool,
+    // 仅封闭的内置双队胜率 worker 开启。准备、死亡、复活、召唤都维持同队在 flat_alive 中连续。
+    builtin_duel_views: bool,
     // 仅名次采样启用。序号随每次清空递增，复活后再次清空覆盖该队的旧序号。
     eliminations: Option<Box<TeamEliminations>>,
 }
@@ -96,6 +98,7 @@ impl WorldArena {
             winner_declared: false,
             winner_views_dirty: alive_group_count == 1,
             eliminations: None,
+            builtin_duel_views: false,
         };
         world.rebuild_alive_team_cache(entities.len());
         world
@@ -298,6 +301,9 @@ impl WorldArena {
 
     /// 行动者已读出队伍时，直接按同一扁平次序查找敌人。
     pub fn first_alive_enemy_from_team(&self, actor_team: usize, entities: &EntityArena) -> Option<EntityIdx> {
+        if self.builtin_duel_views && actor_team < 2 {
+            return self.team_alive[actor_team ^ 1].first().copied();
+        }
         self.flat_alive
             .iter()
             .copied()
@@ -417,6 +423,25 @@ impl WorldArena {
 
     /// 返回跨队扁平存活顺序切片。
     pub fn flat_alive(&self) -> &[EntityIdx] { &self.flat_alive }
+
+    pub fn use_builtin_duel_views(&mut self, _batch: super::batch::BuiltinWinRateBatch) { self.builtin_duel_views = true; }
+
+    pub const fn uses_builtin_duel_views(&self) -> bool { self.builtin_duel_views }
+
+    /// 直接从双队存活列表取得抽样的排除区间。整队消灭后再复活时，两队的前后顺序可能翻转。
+    #[inline]
+    pub fn builtin_duel_ally_span(&self, team: usize) -> Option<crate::rc4::PickSkipRange> {
+        if !self.builtin_duel_views {
+            return None;
+        }
+        let allies = self.team_alive(team).unwrap_or_default();
+        let start = if self.flat_alive.first() == allies.first() {
+            0
+        } else {
+            self.flat_alive.len() - allies.len()
+        };
+        Some((start..start + allies.len()).collect())
+    }
 
     /// 返回按 legacy 语义维护的存活队伍计数；队伍被清空后复活不会补回该计数。
     pub fn alive_group_count(&self) -> usize { self.alive_group_count }
