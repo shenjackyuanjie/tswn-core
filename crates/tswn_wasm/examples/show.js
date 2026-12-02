@@ -31,7 +31,7 @@ import { parseScoreTestInput, rankTableHtml, scoreCheckpointHtml, startScoreWork
 import { BattleStreamController } from "./show-stream.js";
 import { BattleDisplay } from "./show-display.js?v=20261202-team-icons";
 import { BattleMetrics } from "./show-metrics.js";
-import { startLiveRate } from "./show-live-rate.js?v=20261202-radar";
+import { startLiveRate } from "./show-live-rate.js?v=20261202-background";
 import { createRateChart } from "./show-rate-chart.js";
 import { createMultiRateChart } from "./show-rate-multi.js?v=20261202-bar-color";
 import { rateTeams } from "./show-rate-summary.js?v=20261202-team-icons";
@@ -88,38 +88,59 @@ const bossSelect = document.querySelector("#bossSelect");
 const settingsSidebar = document.querySelector("#settingsSidebar");
 const toggleSettingsBtn = document.querySelector("#toggleSettingsBtn");
 const settingsButtons = document.querySelectorAll(".mobile-settings-open");
+const inputSettingsBtn = inputPanel.querySelector(".mobile-settings-open");
+const settingsViewport = matchMedia("(max-width: 900px)");
+let settingsOpen = true;
 let settingsOpener = null;
 let bossPicker = null;
 
-toggleSettingsBtn.addEventListener("click", () => {
-  bossPicker?.close();
-  const collapsed = document.querySelector("#showApp").classList.toggle("settings-collapsed");
-  const label = collapsed ? "展开对局设置" : "收起对局设置";
-  toggleSettingsBtn.setAttribute("aria-expanded", String(!collapsed));
+function syncSettings() {
+  const inline = settingsOpen && settingsViewport.matches && !inputPanel.hidden;
+  if (inline && settingsSidebar.parentElement !== inputPanel) {
+    inputSettingsBtn.after(settingsSidebar);
+  } else if (!inline && settingsSidebar.parentElement === inputPanel) {
+    toggleSettingsBtn.before(settingsSidebar);
+  }
+  document.querySelector("#showApp").classList.toggle("settings-collapsed", !settingsOpen);
+  settingsSidebar.classList.toggle("is-open", settingsOpen);
+  const label = settingsOpen ? "收起对局设置" : "展开对局设置";
+  toggleSettingsBtn.setAttribute("aria-expanded", String(settingsOpen));
   toggleSettingsBtn.setAttribute("aria-label", label);
   toggleSettingsBtn.title = label;
-});
-
-function closeSettings() {
-  bossPicker?.close();
-  settingsSidebar.classList.remove("is-open");
-  for (const button of settingsButtons) button.setAttribute("aria-expanded", "false");
-  settingsOpener?.focus();
-  settingsOpener = null;
+  for (const button of settingsButtons) button.setAttribute("aria-expanded", String(settingsOpen));
 }
+
+function setSettingsOpen(open, opener = null) {
+  if (!open) bossPicker?.close();
+  settingsOpen = open;
+  settingsOpener = opener;
+  syncSettings();
+}
+toggleSettingsBtn.addEventListener("click", () => setSettingsOpen(!settingsOpen));
+
+function closeMobileSettings() {
+  const opener = settingsOpener ?? (inputPanel.hidden ? null : inputSettingsBtn);
+  setSettingsOpen(false);
+  opener?.focus();
+}
+
 for (const button of settingsButtons) {
   button.addEventListener("click", () => {
-    settingsOpener = button;
-    settingsSidebar.classList.add("is-open");
-    for (const toggle of settingsButtons) toggle.setAttribute("aria-expanded", "true");
-    settingsSidebar.querySelector(".mobile-settings-close").focus();
+    if (settingsOpen) closeMobileSettings();
+    else {
+      setSettingsOpen(true, button);
+      settingsSidebar.querySelector(".mobile-settings-close").focus();
+    }
   });
 }
-settingsSidebar.querySelector(".mobile-settings-close").addEventListener("click", closeSettings);
-matchMedia("(max-width: 900px)").addEventListener("change", closeSettings);
+settingsSidebar.querySelector(".mobile-settings-close").addEventListener("click", closeMobileSettings);
+settingsViewport.addEventListener("change", () => {
+  bossPicker?.close();
+  syncSettings();
+});
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && !event.defaultPrevented && settingsSidebar.classList.contains("is-open")) {
-    closeSettings();
+  if (event.key === "Escape" && !event.defaultPrevented && settingsViewport.matches && settingsOpen) {
+    closeMobileSettings();
     event.preventDefault();
   }
 });
@@ -579,6 +600,7 @@ function closePanel(panel) {
  */
 function openInputEditor(selectAll = false) {
   openPanel(inputPanel);
+  setSettingsOpen(true);
   window.requestAnimationFrame(() => {
     inputName.focus();
     if (selectAll) {
@@ -729,7 +751,7 @@ function showRateChart(samples) {
     : createRateChart(rateHost, samples, stepPlaybackTo, teams);
   try {
     if (teams.length < 2) throw new Error("实时胜率需要至少两队自动对战。");
-    const worker = new Worker(new URL("./show-rate-worker.js", import.meta.url), { type: "module" });
+    const worker = new Worker(new URL("./show-rate-worker.js?v=20261202-background", import.meta.url), { type: "module" });
     liveRate = startLiveRate({ ...rateSource, teamCount: teams.length, initialStates: currentBattle.initial_states }, samples, worker, rateChart.render);
     if (currentPlan) liveRate.seek(currentPlan, playbackCursor);
   } catch (error) {
@@ -762,6 +784,7 @@ async function startBattle({ persistInput = true } = {}) {
     return;
   }
 
+  setSettingsOpen(false);
   if (!scoreInput) speedMode = DEFAULT_SPEED_MODE;
   if (persistInput) {
     persistInputValue();
@@ -1048,6 +1071,7 @@ document.addEventListener("keydown", (event) => {
 closeInputBtn.addEventListener("click", () => {
   if (currentBattle) {
     closePanel(inputPanel);
+    if (settingsViewport.matches) setSettingsOpen(false);
   }
 });
 

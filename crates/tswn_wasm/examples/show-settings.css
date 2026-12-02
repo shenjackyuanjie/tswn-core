@@ -44,6 +44,20 @@
         box-shadow: -4px 0 16px #0003;
     }
     .settings-sidebar.is-open { display: block; }
+    #inputPanel { overflow-y: auto; }
+    #inputPanel #textdiv { min-height: 96px; }
+    #inputPanel .goBar { flex-shrink: 0; }
+    #inputPanel .settings-sidebar {
+        position: relative;
+        inset: auto;
+        z-index: auto;
+        width: 100%;
+        flex: none;
+        border: 1px solid var(--sky-1);
+        border-radius: 6px;
+        box-shadow: none;
+    }
+    #inputPanel .settings-sidebar .side-controls { padding: 10px; gap: 8px; }
     .dock-settings { margin-right: auto; }
 }
 .boss-picker-trigger { display: flex; align-items: center; gap: 8px; min-height: 44px; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--ink); text-align: left; box-shadow: none; }

@@ -3,7 +3,7 @@
 @import url("./show-players.css");
 @import url("./show-replay.css?v=0.5.13");
 @import url("./show-panels.css");
-@import url("./show-settings.css");
+@import url("./show-settings.css?v=20261202-background");
 
 .rate-options, .rate-options label {
     display: flex;

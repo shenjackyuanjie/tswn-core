@@ -24,24 +24,29 @@ function fixture() {
   return { source, rate, requests, views, deliver, plan, worker, terminated: () => terminated };
 }
 
-test("开局独立采样，预取和播放到半帧都不请求未来节点", () => {
-  const { source, rate, requests, views, deliver, plan } = fixture();
-  rate.seek(plan, 2);
+test("一次启动后台就能算到终局，尚未播完的帧不会提前显示", () => {
+  const { source, rate, requests, views, deliver, plan, worker, terminated } = fixture();
   assert.deepEqual(requests, [{ frameIndex: -1, rawInput: source.raw_input, sessionOptions: source.sessionOptions, wasmFiles: source.wasmFiles, samples: 75 }]);
   deliver(-1, 0, false);
   assert.deepEqual(views.at(-1).points, []);
   assert.equal(views.at(-1).pending.round, 0);
-  rate.seek(plan, 3);
-  assert.equal(requests.length, 1);
   deliver(-1, 0);
   assert.equal(views.at(-1).points[0].cursor, 0);
-  assert.deepEqual(requests.at(-1), { frameIndex: 0, roundIndex: 2 });
   deliver(0, 3);
+  deliver(1, 7);
+  worker.onmessage({ data: { complete: true } });
+  assert.equal(terminated(), 1);
+  assert.equal(requests.length, 1);
+  rate.seek(plan, 2);
+  assert.equal(views.at(-1).points.length, 1);
+  rate.seek(plan, 3);
   assert.deepEqual(views.at(-1).points.map(p => [p.round, p.cursor]), [[0, 0], [3, 3]]);
+  rate.seek(plan, 8);
+  assert.deepEqual(views.at(-1).points.map(p => [p.round, p.cursor]), [[0, 0], [3, 3], [7, 8]]);
 });
 
 test("后退裁剪图表，迟到的采样和回看的缓存都服从播放游标", () => {
-  const { rate, requests, views, deliver, plan, terminated } = fixture();
+  const { rate, requests, views, deliver, plan, worker, terminated } = fixture();
   deliver(-1, 0);
   rate.seek(plan, 8);
   deliver(0, 3);
@@ -54,10 +59,10 @@ test("后退裁剪图表，迟到的采样和回看的缓存都服从播放游�
   rate.seek(plan, 0);
   deliver(1, 7);
   assert.deepEqual(views.at(-1).points.map(p => p.round), [0]);
-  plan.complete = true;
+  worker.onmessage({ data: { complete: true } });
   rate.seek(plan, 8);
   assert.deepEqual(views.at(-1).points.map(p => p.round), [0, 3, 7]);
-  assert.deepEqual(requests.map(r => r.frameIndex), [-1, 0, 1]);
+  assert.deepEqual(requests.map(r => r.frameIndex), [-1]);
   assert.equal(terminated(), 1);
   rate.seek(plan, 0);
   assert.equal(views.at(-1).points.length, 1);
@@ -126,14 +131,15 @@ test("多队采样从回放帧读取存活队伍数，快退恢复开局刻度",
   const states = initialStates.map(state => state.team_index === 1 ? { ...state, alive: false } : state);
   states.push({ team_index: 1, alive: false }); // 使魔随第二队最后一名角色离场。
   const plan = { frames: [{ end: 3, frame: { round_index: 15, states } }] };
-  rate.seek(plan, 3);
   worker.onmessage({ data: { frameIndex: 0, round: 16, done: true } });
+  assert.equal(displayed.aliveTeams, 4);
+  rate.seek(plan, 3);
   assert.equal(displayed.aliveTeams, 3);
   rate.seek(plan, 0);
   assert.equal(displayed.aliveTeams, 4);
   rate.seek(plan, 3);
   assert.equal(displayed.aliveTeams, 3);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 1);
 });
 
 test("多队雷达图按输入队伍排列，以当前最优值为外圈", () => {
