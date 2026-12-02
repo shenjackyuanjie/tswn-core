@@ -689,6 +689,13 @@ impl RuntimeRunner {
 }
 
 impl PreparedRuntimeRunner {
+    pub fn use_builtin_duel_views(&mut self, batch: super::batch::BuiltinWinRateBatch) {
+        let runtime = &mut self.prototype.runtime;
+        if !runtime.has_boss_entities && self.battle_roster.has_small_team_identity_keys() {
+            runtime.world.use_builtin_duel_views(batch);
+        }
+    }
+
     /// 按默认 eval_rq 从混合 roster 预构建可复用阵容。
     pub fn from_custom_mixed_roster(
         raw_groups: &[Vec<String>],

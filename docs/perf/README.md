@@ -15,6 +15,8 @@
 
 ## 调查报告
 
+- [普通双队胜率的分身、主动技能判定与开局名单复测（2026-12-02）](reports/ordinary-win-rate-followup-2026-12-02.md)
+- [普通双队选敌、自动回合与分身优化的八线程复测（2026-12-02）](reports/ordinary-win-rate-duel-2026-12-02.md)
 - [普通 1v1、2v2 胜率 CLI 的八线程 PGO 复测（2026-12-01）](reports/ordinary-win-rate-pgo-2026-12-01.md)
 - [普通 1v1、2v2 的回合开销与候选优化复测（2026-12-01）](reports/ordinary-round-cost-2026-12-01.md)
 - [可见战斗片段的侧栏快照优化（2026-11-23）](reports/replay-sidebar-2026-11-23.md)：快照去重、会话端到端配对基准和逐帧对拍。

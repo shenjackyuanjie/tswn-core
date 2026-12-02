@@ -404,6 +404,15 @@ unsafe fn score_name_base_avx2(values: &[u8; 256]) -> [u8; 128] {
     name_base
 }
 
+/// 同一阵容的队伍顺序与队内顺序确定后，开局名单和存活视图也随之确定。
+#[derive(Debug)]
+struct SmallTeamSeedViews {
+    teams: Vec<usize>,
+    team_roster: Vec<Vec<EntityIdx>>,
+    team_alive: Vec<Vec<EntityIdx>>,
+    flat_alive: Vec<EntityIdx>,
+}
+
 /// 与 seed 无关的 Runtime 对局初始化模板。
 ///
 /// 名字解析、组队加成、玩家 build 和召唤物蓝图只执行一次；每场对局只需根据
@@ -419,6 +428,7 @@ pub struct PreparedBattleRoster {
     base_names_sorted: Vec<String>,
     profile_seed_rc4_prefix: Option<Rc4KeySchedulePrefix>,
     small_team_identity_keys: Option<Box<[String]>>,
+    small_team_seed_views: Option<std::sync::Arc<[SmallTeamSeedViews]>>,
     id_key_names: Vec<String>,
     sorted_by_id_name: Vec<PlrId>,
     recycle_score_buffers: bool,

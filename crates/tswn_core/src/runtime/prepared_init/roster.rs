@@ -265,6 +265,7 @@ impl PreparedBattleRoster {
             base_names_sorted,
             profile_seed_rc4_prefix: None,
             small_team_identity_keys: None,
+            small_team_seed_views: None,
             id_key_names,
             sorted_by_id_name,
             squad_leaders: cached.squad_leaders.clone(),
@@ -376,6 +377,7 @@ impl PreparedBattleRoster {
             base_names_sorted,
             profile_seed_rc4_prefix,
             small_team_identity_keys,
+            small_team_seed_views: None,
             id_key_names,
             sorted_by_id_name,
             squad_leaders,
@@ -408,6 +410,7 @@ impl PreparedBattleRoster {
             base_names_sorted,
             profile_seed_rc4_prefix: _,
             small_team_identity_keys: _,
+            small_team_seed_views: _,
             id_key_names,
             sorted_by_id_name,
             recycle_score_buffers,
@@ -515,15 +518,51 @@ impl PreparedBattleRoster {
     /// 小队身份串可用于交错准备同一阵容的多局开局。
     pub fn has_small_team_identity_keys(&self) -> bool { self.small_team_identity_keys.is_some() }
 
+    /// 批量计算开始前，为每种开局排列各构造一次名单。所有 worker 共享同一份只读数据。
+    pub fn prepare_small_team_seed_views(&mut self) {
+        let Some(keys) = &self.small_team_identity_keys else { return };
+        if self.small_team_seed_views.is_some() {
+            return;
+        }
+        let mut state = self.new_seed_state();
+        let views = (0..keys.len())
+            .map(|order| {
+                state.battle_groups.clone_from(&self.input_groups);
+                for (team, group) in state.battle_groups.iter_mut().enumerate() {
+                    if order & (2 << team) != 0 {
+                        group.swap(0, 1);
+                    }
+                }
+                if order & 1 != 0 {
+                    state.battle_groups.swap(0, 1);
+                }
+                self.refill_seed_views(&mut state);
+                SmallTeamSeedViews {
+                    teams: state.teams.clone(),
+                    team_roster: state.team_roster.clone(),
+                    team_alive: state.team_alive.clone(),
+                    flat_alive: state.flat_alive.clone(),
+                }
+            })
+            .collect();
+        self.small_team_seed_views = Some(views);
+    }
+
     /// 保持各局的排序和 RC4 状态独立；交错执行等长身份串的反馈混入。
     pub fn refill_small_team_seed_batch<const N: usize>(&self, states: &mut [PreparedBattleSeed; N], mut rngs: [RC4; N]) {
         let identities = self.small_team_identity_keys.as_ref().expect("小队 seed 批次需要预拼身份串");
-        let keys: [_; N] = std::array::from_fn(|index| {
-            let order = self.refill_seed_order(&mut states[index], &mut rngs[index]);
-            identities[order].as_bytes()
-        });
-        RC4::mix_key_bytes_interleaved(&mut rngs, keys);
-        for (state, rng) in states.iter_mut().zip(rngs) {
+        let orders: [_; N] = std::array::from_fn(|index| self.refill_seed_order(&mut states[index], &mut rngs[index]));
+        RC4::mix_key_bytes_interleaved(&mut rngs, orders.map(|order| identities[order].as_bytes()));
+        for ((state, rng), order) in states.iter_mut().zip(rngs).zip(orders) {
+            if let Some(views) = &self.small_team_seed_views {
+                let views = &views[order];
+                state.teams.clone_from(&views.teams);
+                state.team_roster.clone_from(&views.team_roster);
+                state.team_alive.clone_from(&views.team_alive);
+                state.flat_alive.clone_from(&views.flat_alive);
+            } else {
+                self.refill_seed_views(state);
+            }
             self.finish_seed_state(state, rng);
         }
     }
@@ -541,6 +580,7 @@ impl PreparedBattleRoster {
                 rng.encrypt_bytes(&mut [0]);
             }
         }
+        self.refill_seed_views(state);
         self.finish_seed_state(state, rng);
     }
 
@@ -605,14 +645,6 @@ impl PreparedBattleRoster {
     }
 
     fn finish_seed_state(&self, state: &mut PreparedBattleSeed, mut rng: RC4) {
-        state.teams.clear();
-        state.teams.resize(self.players.len(), 0);
-        for (team, group) in state.battle_groups.iter().enumerate() {
-            for &player in group {
-                state.teams[player] = team;
-            }
-        }
-
         state.speed_points.clear();
         state.speed_points.resize(self.players.len(), 0);
         for &player in &state.round_order {
@@ -620,6 +652,17 @@ impl PreparedBattleRoster {
         }
         for &leader in &self.squad_leaders {
             state.speed_points[leader] += 20480;
+        }
+        state.rng = rng;
+    }
+
+    fn refill_seed_views(&self, state: &mut PreparedBattleSeed) {
+        state.teams.clear();
+        state.teams.resize(self.players.len(), 0);
+        for (team, group) in state.battle_groups.iter().enumerate() {
+            for &player in group {
+                state.teams[player] = team;
+            }
         }
 
         Self::refill_entity_groups(&mut state.team_roster, &state.battle_groups);
@@ -636,7 +679,6 @@ impl PreparedBattleRoster {
         }
         state.flat_alive.clear();
         state.flat_alive.extend(state.team_alive.iter().flatten().copied());
-        state.rng = rng;
     }
 
     /// 复用目标向量容量，把 PlrId 分组改写为 EntityIdx 分组。
