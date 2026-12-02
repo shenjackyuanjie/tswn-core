@@ -69,6 +69,10 @@ struct EffectiveActionWeights {
 /// 分身和首发模板可共享固定槽位。修改阵容或重填 score profile 时按需分离。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct SkillLayout {
+    // 分身继承同一份构建等级与强化，重填 profile 或改变强化时才复制。
+    build_levels: SmallVec<[u32; 8]>,
+    boosts: SmallVec<[Option<SkillBoost>; 8]>,
+    boosted: SmallVec<[bool; 8]>,
     skills: SmallVec<[SkillId; 8]>,
     fixed_lane_keys: SmallVec<[usize; 8]>,
     merge_lane_order: SmallVec<[usize; 8]>,
@@ -79,9 +83,6 @@ struct SkillLayout {
 pub struct SkillLoadout {
     layout: Arc<SkillLayout>,
     levels: SmallVec<[u32; 8]>,
-    build_levels: SmallVec<[u32; 8]>,
-    boosts: SmallVec<[Option<SkillBoost>; 8]>,
-    boosted: SmallVec<[bool; 8]>,
     active_order: SmallVec<[usize; 8]>,
     pre_action_order: SmallVec<[usize; 8]>,
     post_damage_order: SmallVec<[usize; 8]>,
@@ -110,9 +111,6 @@ impl Default for SkillLoadout {
         Self {
             layout: Arc::default(),
             levels: SmallVec::new(),
-            build_levels: SmallVec::new(),
-            boosts: SmallVec::new(),
-            boosted: SmallVec::new(),
             active_order: SmallVec::new(),
             pre_action_order: SmallVec::new(),
             post_damage_order: SmallVec::new(),
@@ -136,9 +134,6 @@ impl PartialEq for SkillLoadout {
     fn eq(&self, other: &Self) -> bool {
         self.layout == other.layout
             && self.levels == other.levels
-            && self.build_levels == other.build_levels
-            && self.boosts == other.boosts
-            && self.boosted == other.boosted
             && self.active_order == other.active_order
             && self.pre_action_order == other.pre_action_order
             && self.post_damage_order == other.post_damage_order
@@ -166,11 +161,11 @@ impl SkillLoadout {
                 skills,
                 fixed_lane_keys,
                 merge_lane_order,
+                build_levels,
+                boosts,
+                boosted,
             }),
             levels,
-            build_levels,
-            boosts,
-            boosted,
             active_order,
             pre_action_order: SmallVec::new(),
             post_damage_order,
@@ -203,11 +198,11 @@ impl SkillLoadout {
                 skills,
                 fixed_lane_keys,
                 merge_lane_order,
+                build_levels,
+                boosts,
+                boosted,
             }),
             levels,
-            build_levels,
-            boosts,
-            boosted,
             active_order,
             pre_action_order: SmallVec::new(),
             post_damage_order,
@@ -253,11 +248,11 @@ impl SkillLoadout {
                 skills: skill_ids,
                 fixed_lane_keys,
                 merge_lane_order,
+                build_levels,
+                boosts,
+                boosted,
             }),
             levels,
-            build_levels,
-            boosts,
-            boosted,
             active_order,
             pre_action_order: SmallVec::new(),
             post_damage_order,
@@ -291,9 +286,9 @@ impl SkillLoadout {
         let layout = Arc::make_mut(&mut self.layout);
         layout.skills.clear();
         self.levels.clear();
-        self.build_levels.clear();
-        self.boosts.clear();
-        self.boosted.clear();
+        layout.build_levels.clear();
+        layout.boosts.clear();
+        layout.boosted.clear();
         layout.fixed_lane_keys.clear();
         layout.merge_lane_order.clear();
         self.active_order.clear();
@@ -310,9 +305,9 @@ impl SkillLoadout {
             lane_by_key[key] = lane;
             layout.skills.push(skill_id);
             self.levels.push(levels[key]);
-            self.build_levels.push(boosts[key].as_ref().map_or(levels[key], SkillBoost::base_level));
-            self.boosts.push(boosts[key].clone());
-            self.boosted.push(boosted[key]);
+            layout.build_levels.push(boosts[key].as_ref().map_or(levels[key], SkillBoost::base_level));
+            layout.boosts.push(boosts[key].clone());
+            layout.boosted.push(boosted[key]);
             layout.fixed_lane_keys.push(key);
             layout.merge_lane_order.push(lane);
         }
@@ -397,9 +392,10 @@ impl SkillLoadout {
             self.levels.clone_from(&prepared.levels);
         }
         if dirty & SKILL_DIRTY_BOOSTS != 0 {
-            self.build_levels.clone_from(&prepared.build_levels);
-            self.boosts.clone_from(&prepared.boosts);
-            self.boosted.clone_from(&prepared.boosted);
+            let layout = Arc::make_mut(&mut self.layout);
+            layout.build_levels.clone_from(&prepared.layout.build_levels);
+            layout.boosts.clone_from(&prepared.layout.boosts);
+            layout.boosted.clone_from(&prepared.layout.boosted);
         }
         if dirty & SKILL_DIRTY_ACTIVE_HOOKS != 0 {
             self.active_order.clone_from(&prepared.active_order);
@@ -576,13 +572,15 @@ impl SkillLoadout {
     pub fn level_at(&self, fixed_lane: usize) -> Option<u32> { self.levels.get(fixed_lane).copied() }
 
     /// 指定 lane 的构建等级（导入基线）；越界返回 None。
-    pub fn build_level_at(&self, fixed_lane: usize) -> Option<u32> { self.build_levels.get(fixed_lane).copied() }
+    pub fn build_level_at(&self, fixed_lane: usize) -> Option<u32> { self.layout.build_levels.get(fixed_lane).copied() }
 
     /// 指定 lane 的强化记录；越界或未强化返回 None。
-    pub fn boost_at(&self, fixed_lane: usize) -> Option<&SkillBoost> { self.boosts.get(fixed_lane).and_then(Option::as_ref) }
+    pub fn boost_at(&self, fixed_lane: usize) -> Option<&SkillBoost> {
+        self.layout.boosts.get(fixed_lane).and_then(Option::as_ref)
+    }
 
     /// 指定 lane 是否已强化；越界返回 None。
-    pub fn boosted_at(&self, fixed_lane: usize) -> Option<bool> { self.boosted.get(fixed_lane).copied() }
+    pub fn boosted_at(&self, fixed_lane: usize) -> Option<bool> { self.layout.boosted.get(fixed_lane).copied() }
 
     /// 指定 lane 的固定键（legacy 兼容编号）；越界返回 None。
     pub fn fixed_lane_key_at(&self, fixed_lane: usize) -> Option<usize> { self.layout.fixed_lane_keys.get(fixed_lane).copied() }
@@ -697,8 +695,8 @@ impl SkillLoadout {
         let mut clone = self.clone();
         let mut eligibility_changed = false;
         for lane in 0..clone.levels.len() {
-            let clamped = self.build_levels[lane].min(self.levels[lane]);
-            clone.levels[lane] = match &self.boosts[lane] {
+            let clamped = self.layout.build_levels[lane].min(self.levels[lane]);
+            clone.levels[lane] = match &self.layout.boosts[lane] {
                 None | Some(SkillBoost::Normal(_)) => clamped,
                 Some(SkillBoost::LastBoost(_)) => clamped.saturating_mul(2),
                 Some(SkillBoost::SlotBoost { boost, .. }) => clamped.saturating_add((*boost).min(clamped)),
@@ -719,13 +717,14 @@ impl SkillLoadout {
 
     pub fn rebuilt_for_score_clone(&self, plan: &super::ScoreCloneSkillBoostPlan) -> Self {
         let mut clone = self.clone();
+        let layout = Arc::make_mut(&mut clone.layout);
         let mut eligibility_changed = false;
         for lane in 0..clone.levels.len() {
-            let key = clone.layout.fixed_lane_keys[lane];
-            clone.levels[lane] = self.build_levels[lane].min(self.levels[lane]);
+            let key = layout.fixed_lane_keys[lane];
+            clone.levels[lane] = self.layout.build_levels[lane].min(self.levels[lane]);
             eligibility_changed |= self.levels[lane] > 0 && clone.levels[lane] == 0;
-            clone.boosts[lane] = None;
-            clone.boosted[lane] = key < 64 && plan.initially_boosted_mask & (1u64 << key) != 0;
+            layout.boosts[lane] = None;
+            layout.boosted[lane] = key < 64 && plan.initially_boosted_mask & (1u64 << key) != 0;
         }
 
         if let Some(lane) = clone
@@ -733,27 +732,27 @@ impl SkillLoadout {
             .iter()
             .rev()
             .copied()
-            .find(|lane| clone.layout.fixed_lane_keys[*lane] < 25 && clone.levels[*lane] > 0 && !clone.boosted[*lane])
+            .find(|lane| layout.fixed_lane_keys[*lane] < 25 && clone.levels[*lane] > 0 && !layout.boosted[*lane])
         {
             let base = clone.levels[lane];
             clone.levels[lane] = base.saturating_mul(2);
-            clone.boosted[lane] = true;
-            clone.boosts[lane] = Some(SkillBoost::LastBoost(base));
+            layout.boosted[lane] = true;
+            layout.boosts[lane] = Some(SkillBoost::LastBoost(base));
         }
 
         for &(key, max_boost) in plan.slot_boosts.iter().flatten() {
             let key = usize::from(key);
-            let Some(lane) = clone.layout.fixed_lane_keys.iter().position(|candidate| *candidate == key) else {
+            let Some(lane) = layout.fixed_lane_keys.iter().position(|candidate| *candidate == key) else {
                 continue;
             };
-            if clone.levels[lane] == 0 || clone.boosted[lane] {
+            if clone.levels[lane] == 0 || layout.boosted[lane] {
                 continue;
             }
             let base = clone.levels[lane];
             let boost = u32::from(max_boost).min(base);
             clone.levels[lane] = base.saturating_add(boost);
-            clone.boosted[lane] = true;
-            clone.boosts[lane] = Some(SkillBoost::SlotBoost { base, boost });
+            layout.boosted[lane] = true;
+            layout.boosts[lane] = Some(SkillBoost::SlotBoost { base, boost });
         }
 
         clone
@@ -868,9 +867,9 @@ impl SkillLoadout {
 
     /// 设置已强化标记；长度必须与技能数一致，否则 panic。
     pub fn with_boosted_flags(mut self, boosted: impl IntoIterator<Item = bool>) -> Self {
-        self.boosted = boosted.into_iter().collect();
+        Arc::make_mut(&mut self.layout).boosted = boosted.into_iter().collect();
         assert_eq!(
-            self.boosted.len(),
+            self.layout.boosted.len(),
             self.layout.skills.len(),
             "runtime boosted flags must match skill loadout length"
         );
@@ -880,14 +879,15 @@ impl SkillLoadout {
     /// 复刻 legacy `boost_last()`：从行动顺序末尾寻找首个未强化的正等级技能。
     pub fn boost_last_active_except_key(&mut self, excluded_fixed_key: usize) -> bool {
         for &lane in self.active_order.iter().rev() {
-            if self.layout.fixed_lane_keys[lane] == excluded_fixed_key || self.levels[lane] == 0 || self.boosted[lane] {
+            if self.layout.fixed_lane_keys[lane] == excluded_fixed_key || self.levels[lane] == 0 || self.layout.boosted[lane] {
                 continue;
             }
             let base = self.levels[lane];
             self.levels[lane] = base.saturating_mul(2);
-            self.build_levels[lane] = base;
-            self.boosts[lane] = Some(SkillBoost::LastBoost(base));
-            self.boosted[lane] = true;
+            let layout = Arc::make_mut(&mut self.layout);
+            layout.build_levels[lane] = base;
+            layout.boosts[lane] = Some(SkillBoost::LastBoost(base));
+            layout.boosted[lane] = true;
             self.mark_hook_mutation(SKILL_DIRTY_LEVELS | SKILL_DIRTY_BOOSTS);
             return true;
         }

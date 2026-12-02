@@ -336,6 +336,25 @@ fn skill_loadout_rebuilds_clone_levels_from_build_baseline_before_boosts() {
 }
 
 #[test]
+fn clone_boost_and_owner_reset_keep_independent_levels() {
+    let baseline = SkillLoadout::from_skill_levels([(SkillId(1), 8), (SkillId(2), 12)]);
+    let mut owner = baseline.clone();
+    assert!(owner.set_level_at(1, 5));
+    let first_clone = owner.rebuilt_for_clone();
+    assert!(owner.boost_last_active_except_key(0));
+    let boosted_clone = owner.rebuilt_for_clone();
+    owner.reset_battle_fields_from(&baseline);
+
+    assert_eq!(owner, baseline);
+    assert_eq!(first_clone.level_at(1), Some(5));
+    assert_eq!(first_clone.boosted_at(1), Some(false));
+    assert_eq!(first_clone.build_level_at(1), Some(12));
+    assert_eq!(boosted_clone.level_at(1), Some(10));
+    assert_eq!(boosted_clone.build_level_at(1), Some(5));
+    assert_eq!(boosted_clone.boost_at(1), Some(&crate::namerena::SkillBoost::LastBoost(5)));
+}
+
+#[test]
 fn skill_loadout_clone_rebuild_keeps_zero_build_lane_out_of_action_order_when_disabled() {
     let mut clone = SkillLoadout::from_skill_levels([(SkillId(1), 0), (SkillId(2), 4)]).with_active_order([0, 1]);
 
