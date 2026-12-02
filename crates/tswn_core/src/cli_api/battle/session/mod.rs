@@ -51,11 +51,72 @@ pub struct BattleSession {
     paused_forced_action: Option<ForcedAction>,
     /// 被动 hook 等待玩家确认时保留的请求；此会话不应继续推进。
     pending_passive: Option<crate::runtime::PassiveRequest>,
+    /// 仅多队名次采样会话从开局记录淘汰顺序。
+    rank_tracking: bool,
 }
 
 impl BattleSession {
     /// 每个边界可使用的独立续局种子数。
     pub const STATE_RATE_MAX_SAMPLES: u32 = 10_000;
+
+    /// 必须在推进前启用，以保留采样边界之前的队伍淘汰记录。
+    pub fn enable_rank_tracking(&mut self) -> CliApiResult<()> {
+        if self.rank_tracking {
+            return Ok(());
+        }
+        if self.rounds_advanced() != 0 || self.frames_emitted() != 0 {
+            return Err(crate::cli_api::CliApiError::InvalidArgument("名次记录须在开局前启用".into()));
+        }
+        self.driver.runner.runtime_mut().world.track_team_eliminations();
+        self.rank_tracking = true;
+        Ok(())
+    }
+
+    /// 从当前边界续局并按输入队伍统计名次；未决局不计入名次。
+    pub fn current_rank_batch(&self, start: u32, count: u32) -> CliApiResult<crate::runtime::RankCounts> {
+        use crate::cli_api::CliApiError;
+        if let Some(error) = &self.driver.failure {
+            return Err(error.clone());
+        }
+        if !(1..=32).contains(&count) || start > Self::STATE_RATE_MAX_SAMPLES - count {
+            return Err(CliApiError::InvalidArgument(
+                "名次采样每批 1～32 场，累计上限为 10000 场".into(),
+            ));
+        }
+        let runner = &self.driver.runner;
+        let control = &runner.runtime().control;
+        if !self.rank_tracking
+            || runner.input_groups().len() < 2
+            || control.controlled_team().is_some()
+            || control.pending() != 0
+            || control.passive_decision_mode()
+            || !self.options.passive_decisions.is_empty()
+        {
+            return Err(CliApiError::UnsupportedOption("实时名次需要开局启用记录的多队自动对战".into()));
+        }
+        let mut teams = std::collections::HashSet::with_capacity(runner.input_groups().len());
+        for input_team in 0..runner.input_groups().len() {
+            if !teams.insert(self.target_runtime_team(input_team)?) {
+                return Err(CliApiError::UnsupportedOption("实时名次需要独立的战斗队伍".into()));
+            }
+        }
+        let mut ranks = crate::runtime::RankCounts::new(runner.input_groups().len());
+        if self.is_done() {
+            for _ in 0..count {
+                ranks.record_battle(runner);
+            }
+            return Ok(ranks);
+        }
+        runner.validate_ready().map_err(|e| CliApiError::Runtime(e.to_string()))?;
+        let remaining = self.options.max_rounds - self.rounds_advanced();
+        for sample in start..start + count {
+            let mut trial = runner.clone();
+            trial.runtime_mut().rng = crate::rc4::RC4::new(format!("state-win-rate:{sample}").as_bytes(), 1);
+            trial.run_to_completion_prevalidated(remaining);
+            ranks.record_battle(&trial);
+        }
+        Ok(ranks)
+    }
 
     /// 从当前自动对战边界独立续局，按输入队伍顺序返回 [第一队胜、第二队胜、未决]。
     /// 每批 1～32 场；开局可直接调用。相同样本编号在同一边界可复现，不消费正式对局 RNG。
@@ -212,6 +273,7 @@ impl BattleSession {
             paused: None,
             paused_forced_action: None,
             pending_passive: None,
+            rank_tracking: false,
         })
     }
 

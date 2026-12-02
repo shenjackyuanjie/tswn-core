@@ -41,6 +41,12 @@ impl RankCounts {
         }
     }
 
+    /// 记录一场已经结束的对局，沿用批量名次统计的并列与未决规则。
+    pub fn record_battle(&mut self, runner: &RuntimeRunner) {
+        let mut finishes = Vec::with_capacity(self.counts.len());
+        self.record(runner, &mut finishes);
+    }
+
     fn record(&mut self, runner: &RuntimeRunner, finishes: &mut Vec<(Finish, usize)>) {
         self.total += 1;
         let world = &runner.runtime.world;

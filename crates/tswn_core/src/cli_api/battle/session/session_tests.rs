@@ -106,6 +106,65 @@ fn state_rates_validate_budget_and_count_unresolved_trials() {
     assert!(manual.current_win_rate_batch(0, 1).is_err());
 }
 
+#[test]
+fn multi_state_ranks_follow_replay_and_partition_samples() {
+    let raw = "alpha\n\nbeta\n\ngamma\nseed:rank-replay";
+    let mut sampled = BattleSession::new(raw, BattleOptions::default()).unwrap();
+    let mut reference = BattleSession::new(raw, BattleOptions::default()).unwrap();
+    assert!(sampled.current_rank_batch(0, 1).is_err());
+    sampled.enable_rank_tracking().unwrap();
+    for _ in 0..3 {
+        let mut a = sampled.current_rank_batch(0, 5).unwrap();
+        a.merge(sampled.current_rank_batch(5, 7).unwrap());
+        assert_eq!(a, sampled.current_rank_batch(0, 12).unwrap());
+        assert_eq!(a.total, 12);
+        assert_eq!(a.counts.iter().map(|row| row[0]).sum::<usize>() + a.unresolved, 12);
+        assert!(a.counts.iter().all(|row| row.iter().sum::<usize>() + a.unresolved == 12));
+        assert_eq!(sampled.next_frame().unwrap(), reference.next_frame().unwrap());
+        if sampled.is_done() {
+            break;
+        }
+    }
+    assert!(reference.enable_rank_tracking().is_err());
+    while !sampled.is_done() {
+        assert_eq!(sampled.next_frame().unwrap(), reference.next_frame().unwrap());
+    }
+    let terminal = sampled.current_rank_batch(0, 1).unwrap();
+    assert_eq!(terminal.total, 1);
+    assert_eq!(terminal.counts.iter().map(|row| row[0]).sum::<usize>() + terminal.unresolved, 1);
+}
+
+#[test]
+fn multi_state_ranks_keep_truncated_trials_unresolved() {
+    let mut session = BattleSession::new(
+        "alpha\n\nbeta\n\ngamma",
+        BattleOptions {
+            max_rounds: 1,
+            ..BattleOptions::default()
+        },
+    )
+    .unwrap();
+    session.enable_rank_tracking().unwrap();
+    let ranks = session.current_rank_batch(0, 8).unwrap();
+    assert_eq!((ranks.total, ranks.unresolved), (8, 8));
+    assert!(ranks.counts.iter().flatten().all(|&count| count == 0));
+    assert!(session.current_rank_batch(9999, 2).is_err());
+}
+
+#[test]
+fn multi_state_ranks_keep_eliminations_from_before_sampling() {
+    let mut session = BattleSession::new("alpha\n\nbeta\n\ngamma", BattleOptions::default()).unwrap();
+    session.enable_rank_tracking().unwrap();
+    let runner = &mut session.driver.runner;
+    let actor = runner.input_groups()[0][0];
+    let team = runner.runtime().entities.get(actor).unwrap().runtime.team;
+    runner.runtime_mut().entities.get_mut(actor).unwrap().runtime.hp = 0;
+    runner.runtime_mut().world.remove_alive(actor, team);
+    let ranks = session.current_rank_batch(0, 1).unwrap();
+    assert_eq!((ranks.total, ranks.unresolved), (1, 0));
+    assert_eq!(ranks.counts[0][2], 1);
+}
+
 // 暂停面板必须包含本次行动前已触发的护盾，不能显示回滚检查点的旧状态。
 #[test]
 fn controlled_pause_exposes_pre_action_shield() {
