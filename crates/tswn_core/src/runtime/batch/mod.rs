@@ -224,6 +224,9 @@ fn runtime_groups_win_rate_with_timing<const TIMED: bool>(
     let config = default_custom_runtime_import_config()?;
     let mut prepared = PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(groups, eval_rq, config)?;
     prepared.use_builtin_duel_views(BuiltinWinRateBatch(()));
+    if n >= WIN_RATE_SEED_BATCH {
+        prepared.battle_roster.prepare_small_team_seed_views();
+    }
     prepared_runtime_win_rate_with_timing::<TIMED>(&prepared, n, thread)
 }
 
