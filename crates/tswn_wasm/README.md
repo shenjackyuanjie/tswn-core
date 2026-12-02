@@ -7,9 +7,9 @@
 为网页前端提供 JS 友好的 wasm 封装，不暴露裸指针或 C ABI 字符串；会话对象需要显式 `free()` 释放。
 可直接支撑类似 `fast-namerena/index.html` 的静态页面。
 
-在仓库根目录运行 `uv run scripts/serve_wasm.py`，打开完整回放页即可体验 [`!test!` 交互评分](examples/README.md#test-交互评分)与[双队实时胜率](examples/README.md#双队实时胜率)。
+在仓库根目录运行 `uv run scripts/serve_wasm.py`，打开完整回放页即可体验 [`!test!` 交互评分](examples/README.md#test-交互评分)与[实时胜率](examples/README.md#实时胜率)。
 
-桌面右侧的「对局设置」可挑选挑战 Boss 或开启胜率图，右上角箭头可收起设置栏。手机上可点「对局设置」打开面板。左下角的胜率图自动缩放横轴，显示从开局到当前回合的完整曲线，浮窗支持拖动、缩放和收起。
+桌面右侧的「对局设置」可挑选挑战 Boss 或开启胜率图，右上角箭头可收起设置栏。手机上可点「对局设置」打开面板。双队对战显示完整胜率曲线。多方混战的获胜概率和排名期望均可用条形图、折线图或雷达图查看，点头像可切换折线的队伍。浮窗支持拖动、缩放和收起。
 
 ## 导出
 
@@ -40,7 +40,9 @@
 
 ### BattleSession（正式对局 API）
 
-双队自动对战可以在开局或任一帧末调用 `session.current_win_rate_batch(start, count)`。返回的 `Uint32Array` 依次给出输入第一队胜场、第二队胜场和未决场数。每批接受 1～32 场，样本从 0 编号，`start + count` 上限由 `BattleSession.state_rate_max_samples()` 返回（10,000）。续局沿用当前边界的完整战斗状态和剩余回合预算，相同边界、相同样本编号可重现。终局调用按已知结果归类。浏览器交互见[双队实时胜率](examples/README.md#双队实时胜率)。
+双队自动对战可以在开局或任一帧末调用 `session.current_win_rate_batch(start, count)`。返回的 `Uint32Array` 依次给出输入第一队胜场、第二队胜场和未决场数。每批接受 1～32 场，样本从 0 编号，`start + count` 上限由 `BattleSession.state_rate_max_samples()` 返回（10,000）。续局沿用当前边界的完整战斗状态和剩余回合预算，相同边界、相同样本编号可重现。终局调用按已知结果归类。
+
+多队对战须在推进前调用 `session.enable_rank_tracking()`，再按相同样本范围调用 `session.current_rank_batch(start, count)`。返回的 `Uint32Array` 首项为未决场数，其后按输入队伍顺序逐行排列名次计数，每行依次是第一名到第 N 名的次数。浏览器交互见[实时胜率](examples/README.md#实时胜率)。
 
 稳定 TypeScript literal 类型：
 
