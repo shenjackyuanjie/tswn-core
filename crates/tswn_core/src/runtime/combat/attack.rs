@@ -19,34 +19,11 @@ impl CombatRuntime {
     pub fn select_plain_default_attack_target(&mut self, actor: EntityIdx, smart: bool) -> Option<EntityIdx> {
         self.entities.get(actor)?;
         let actor_team = self.plain_effective_team(actor);
-        let target_pool = Self::quilt_target_pool(&self.entities, &self.world);
+        let (target_pool, enemy_skip_indices) = Self::attack_sampling_inputs(&self.entities, &self.world, actor_team);
         let all_alive = target_pool.as_ref();
         if all_alive.is_empty() {
             return None;
         }
-        // 被子有存活召唤物时不可被选中：单独抽取，避免破坏原版连续跳过区间的假设。
-        if all_alive.iter().any(|idx| self.quilt_untargetable(*idx)) {
-            let candidates: smallvec::SmallVec<[EntityIdx; 8]> = all_alive
-                .iter()
-                .copied()
-                .filter(|idx| self.plain_effective_team(*idx) != actor_team && !self.quilt_untargetable(*idx))
-                .collect();
-            if candidates.is_empty() {
-                return None;
-            }
-            let index = usize::from(self.rng.next_u8()) % candidates.len();
-            return Some(candidates[index]);
-        }
-        let enemy_skip_indices = all_alive
-            .iter()
-            .enumerate()
-            .filter_map(|(index, entity)| {
-                self.entities
-                    .get(*entity)
-                    .is_some_and(|record| record.runtime.team == actor_team)
-                    .then_some(index)
-            })
-            .collect::<crate::rc4::PickSkipRange>();
         #[cfg(feature = "no_debug")]
         if let Some(index) = enemy_skip_indices.single_remaining_index(all_alive.len()) {
             if all_alive.len() > 1 {
@@ -123,6 +100,45 @@ impl CombatRuntime {
             );
         }
         scored.first().map(|(target, _)| *target)
+    }
+
+    /// 沿用原来的连续跳过区间，同时在一次遍历中检查不可选中的本体。
+    pub(super) fn attack_sampling_inputs<'a>(
+        entities: &EntityArena,
+        world: &'a WorldArena,
+        team: usize,
+    ) -> (std::borrow::Cow<'a, [EntityIdx]>, crate::rc4::PickSkipRange) {
+        let alive = world.flat_alive();
+        if let Some(skips) = world.builtin_duel_ally_span(team) {
+            return (std::borrow::Cow::Borrowed(alive), skips);
+        }
+        let mut skips = crate::rc4::PickSkipRange::default();
+        for (index, &id) in alive.iter().enumerate() {
+            if let Some(entity) = entities.get(id) {
+                if Self::is_quilt_entity(entity) {
+                    return Self::filtered_attack_sampling_inputs(entities, world, team);
+                }
+                if entity.runtime.team == team {
+                    skips.push(index);
+                }
+            }
+        }
+        (std::borrow::Cow::Borrowed(alive), skips)
+    }
+
+    #[cold]
+    fn filtered_attack_sampling_inputs<'a>(
+        entities: &EntityArena,
+        world: &'a WorldArena,
+        team: usize,
+    ) -> (std::borrow::Cow<'a, [EntityIdx]>, crate::rc4::PickSkipRange) {
+        let pool = Self::quilt_target_pool(entities, world);
+        let skips = pool
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &id)| entities.get(id).is_some_and(|entity| entity.runtime.team == team).then_some(index))
+            .collect();
+        (pool, skips)
     }
 
     pub fn plain_smart_attack_score(world: &WorldArena, target: EntityIdx, runtime: &PlayerRuntime) -> f64 {
@@ -205,13 +221,8 @@ impl CombatRuntime {
         score: impl Fn(&mut Self, EntityIdx, bool) -> f64,
     ) -> PreparedTargetList {
         let team = self.plain_effective_team(actor);
-        let target_pool = Self::quilt_target_pool(&self.entities, &self.world);
+        let (target_pool, skips) = Self::attack_sampling_inputs(&self.entities, &self.world, team);
         let alive = target_pool.as_ref();
-        let skips = alive
-            .iter()
-            .enumerate()
-            .filter_map(|(index, &id)| self.entities.get(id).is_some_and(|entity| entity.runtime.team == team).then_some(index))
-            .collect::<crate::rc4::PickSkipRange>();
         let limit = if smart { 3 } else { 2 };
         #[cfg(feature = "no_debug")]
         if let Some(index) = skips.single_remaining_index(alive.len())
@@ -330,7 +341,8 @@ impl CombatRuntime {
     ) {
         #[cfg(not(feature = "no_debug"))]
         let debug_attack = self.probe_default_attack_matches(actor);
-        if let Some(at_boost) = self.lazy_boss_at_boost(actor)
+        let lazy_boost = self.lazy_boss_at_boost(actor);
+        if let Some(at_boost) = lazy_boost
             && self.has_lazy_infection(target)
             && self.rng.next_u8() < 128
         {
@@ -359,7 +371,7 @@ impl CombatRuntime {
             .unwrap_or_else(|| panic!("unknown runtime default attack actor: {}", actor.0))
             .runtime
             .get_at(use_magic, &mut self.rng)
-            * self.lazy_boss_at_boost(actor).unwrap_or(1.0);
+            * lazy_boost.unwrap_or(1.0);
         #[cfg(not(feature = "no_debug"))]
         if debug_attack {
             eprintln!(
@@ -367,8 +379,7 @@ impl CombatRuntime {
                 actor.0, target.0, atp, self.rng.i, self.rng.j,
             );
         }
-        // 青雉只免疫 SklAttack 的物理回调；普通玩家、青雉和斑鸠使用它，
-        // 其他 Boss 的 SklSimpleAttack 与物理技能都不使用该回调。
+        // 青雉和小恶魔区分 SklAttack 的物理回调与普通的无回调伤害。
         let kind = if !use_magic
             && self.entities.get(actor).is_some_and(|entity| {
                 if entity.runtime.flags.contains(PlayerKindFlags::BOSS) {
@@ -386,7 +397,7 @@ impl CombatRuntime {
         };
         let on_damage = if let Some(mutation) = self.covid_boss_mutation(actor) {
             PlainAttackOnDamage::CovidDefaultSpread { mutation }
-        } else if self.lazy_boss_at_boost(actor).is_some() {
+        } else if lazy_boost.is_some() {
             PlainAttackOnDamage::LazyDefaultSpread
         } else {
             PlainAttackOnDamage::None
@@ -402,16 +413,10 @@ impl CombatRuntime {
     /// 读取一拳超人的 (回合数, 累计伤害, 攻击者数, 召唤物数)；无状态返回 None。
     pub fn saitama_boss_state(&self, actor: EntityIdx) -> Option<(i32, i32, usize, usize)> {
         self.entities.get(actor)?.states.entries().iter().find_map(|entry| {
-            let StatePayload::SaitamaBoss {
-                turns,
-                damages,
-                hitters,
-                minions,
-            } = &entry.payload
-            else {
+            let StatePayload::SaitamaBoss(state) = &entry.payload else {
                 return None;
             };
-            Some((*turns, *damages, hitters.len(), minions.len()))
+            Some((state.turns, state.damages, state.hitters.len(), state.minions.len()))
         })
     }
 
@@ -456,10 +461,10 @@ impl CombatRuntime {
                 .states
                 .entry_mut(PLAIN_SAITAMA_BOSS_STATE_KEY)
                 .expect("runtime saitama state disappeared");
-            let StatePayload::SaitamaBoss { turns, .. } = &mut entry.payload else {
+            let StatePayload::SaitamaBoss(state) = &mut entry.payload else {
                 panic!("runtime saitama state key is occupied by another state");
             };
-            *turns += 1;
+            state.turns += 1;
             return;
         }
 
@@ -1375,10 +1380,10 @@ mod tests {
             .states
             .entry_mut(PLAIN_SAITAMA_BOSS_STATE_KEY)
             .unwrap();
-        let StatePayload::SaitamaBoss { damages, .. } = &mut entry.payload else {
+        let StatePayload::SaitamaBoss(state) = &mut entry.payload else {
             panic!("一拳超人应带有 Boss 状态");
         };
-        *damages = 256;
+        state.damages = 256;
         let mut updates = RunUpdates::new();
         runtime.drain_plain_saitama_action_into(actor, None, &mut updates);
         assert!(!runtime.plain_battle_has_ended());

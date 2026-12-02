@@ -5,6 +5,7 @@
 //! - 对局播放：[`battle::BattleSession`]；完整收集：[`battle::battle_replay`]。
 //! - 学习数据：[`battle::BattleModelSession`]，复用同一终止策略但不构造展示对象。
 //! - 两队/多队胜率：[`win_rate_summary`]、[`team_win_rate_summary`]、[`group_win_rate_summary`]。
+//! - [`rank_distribution`] 计算同场混战各队的名次概率表，[`RankDistributionSession`] 可分批追加采样。
 //! - 名字评分与组合评估：[`score`]、[`namer_pf`]、[`batch_rate`]、[`pair_rate`]。
 //! - 格式转换与图标：[`to_diy`]、[`to_diy_batch`]、[`icon_info`]。
 //!
@@ -18,6 +19,8 @@ pub mod battle;
 mod bench;
 /// to-diy 导出与组文本解析实现。
 mod parse;
+mod rank;
+pub use rank::{RankDistribution, RankDistributionSession, rank_distribution};
 
 pub use crate::runtime::{PlannedAction, PlannedActionError, PlannedSkill};
 #[allow(deprecated)]

@@ -388,6 +388,19 @@ impl PlayerTemplate {
 
     /// 指定玩家类型构造模板；约束与 [`Self::new`] 相同。
     pub fn with_kind(id: PlrId, name: impl Into<String>, kind: PlayerKindId, team: usize, max_hp: i32, attack: i32) -> Self {
+        Self::with_kind_and_loadout(id, name, kind, team, max_hp, attack, SkillLoadout::default())
+    }
+
+    /// 构造已有技能表的玩家，避免为立即被覆盖的空技能表分配基线。
+    pub fn with_kind_and_loadout(
+        id: PlrId,
+        name: impl Into<String>,
+        kind: PlayerKindId,
+        team: usize,
+        max_hp: i32,
+        attack: i32,
+        skills: SkillLoadout,
+    ) -> Self {
         assert!(max_hp > 0, "runtime player max_hp must be positive");
         let name = name.into();
         // 冴月麟固定为 -26 攻击，保留有符号语义而不改写普通角色约束。
@@ -403,7 +416,7 @@ impl PlayerTemplate {
             clan_name: name.clone(),
             name,
             kind,
-            skills: SkillLoadout::default(),
+            skills,
             team,
             max_hp,
             attack,
@@ -430,6 +443,39 @@ impl PlayerTemplate {
             reuse_stats_on_recast: false,
             inherit_owner_def_res: false,
         }
+    }
+
+    /// 冴月麟的唯一有符号面板。规范身份由输入解析后的名字与队伍用 `@` 拼接；
+    /// 此处按大小写精确匹配，不额外去空白、折叠大小写或删除 `@!`。
+    pub fn allows_signed_namerena_stats(player: &crate::namerena::PreparedPlayer, flags: PlayerKindFlags) -> bool {
+        flags.contains(PlayerKindFlags::BOSS)
+            && player.class == crate::namerena::PlayerClass::Boss
+            && player.name == "rin"
+            && player.clan_name == "!"
+            && player.id_key_name == "rin@!"
+            && player.status.attack == -26
+            && player.status.magic == -26
+    }
+
+    /// 从已经分类的名竞玩家构造身份和攻魔基底，普通模板继续使用非负校验。
+    pub fn from_namerena_base(player: &crate::namerena::PreparedPlayer, id: PlrId, team: usize, flags: PlayerKindFlags) -> Self {
+        let status = &player.status;
+        let mut template = if Self::allows_signed_namerena_stats(player, flags) {
+            let mut template = Self::new(id, player.name.clone(), team, status.max_hp, 0);
+            template.attack = status.attack;
+            template.magic = status.magic;
+            template.atk_sum = status.attack;
+            template
+        } else {
+            Self::new(id, player.name.clone(), team, status.max_hp, status.attack).with_magic(status.magic)
+        };
+        if flags.contains(PlayerKindFlags::BOSS) && player.name.ends_with('_') {
+            template.name = player.combat_name().to_owned();
+        }
+        template.id_key_name.clone_from(&player.id_key_name);
+        template.clan_name.clone_from(&player.clan_name);
+        template.display_name.clone_from(&player.display_name);
+        template
     }
 
     /// 消费已经回收的身份字符串，直接构造数字 score profile 模板。

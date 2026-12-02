@@ -1,5 +1,6 @@
 /** 四列 Boss 下拉表；隐藏 select 保留原有挑战参数与单选语义。 */
 export function setupBossPicker(select, toggle, loadIcon) {
+
   const trigger = document.createElement("button");
   trigger.type = "button";
   trigger.className = "boss-picker-trigger";
@@ -64,6 +65,7 @@ export function setupBossPicker(select, toggle, loadIcon) {
   }
   function open() {
     if (!toggle.checked) return;
+
     position();
     list.hidden = false;
     trigger.setAttribute("aria-expanded", "true");
@@ -85,6 +87,7 @@ export function setupBossPicker(select, toggle, loadIcon) {
   }
   trigger.addEventListener("click", () => list.hidden ? open() : close());
   trigger.addEventListener("keydown", event => {
+
     if (event.key !== "ArrowDown") return;
     event.preventDefault();
     open();
@@ -92,6 +95,7 @@ export function setupBossPicker(select, toggle, loadIcon) {
   });
   list.addEventListener("keydown", event => {
     if (event.key === "Escape") {
+
       close(); trigger.focus(); return;
     }
     const current = buttons.indexOf(document.activeElement);

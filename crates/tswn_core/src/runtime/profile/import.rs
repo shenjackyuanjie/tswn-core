@@ -381,8 +381,8 @@ impl CustomBed2Import {
                             player_index,
                             raw: raw.clone(),
                             message: format!(
-                                "native player import produced unsupported status max_hp={} attack={} defense={} resistance={}",
-                                status.max_hp, status.attack, status.defense, status.resistance
+                                "native player import produced unsupported status max_hp={} attack={} magic={} defense={} resistance={}",
+                                status.max_hp, status.attack, status.magic, status.defense, status.resistance
                             ),
                         });
                     }

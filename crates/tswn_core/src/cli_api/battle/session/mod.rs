@@ -51,6 +51,8 @@ pub struct BattleSession {
     paused_forced_action: Option<ForcedAction>,
     /// 被动 hook 等待玩家确认时保留的请求；此会话不应继续推进。
     pending_passive: Option<crate::runtime::PassiveRequest>,
+    /// 仅多队名次采样会话从开局记录淘汰顺序。
+    rank_tracking: bool,
 }
 
 #[cfg(test)]
@@ -65,7 +67,7 @@ mod state_rate_tests {
         let whole = measured.current_win_rate_batch(0, 16).unwrap();
         let a = measured.current_win_rate_batch(0, 8).unwrap();
         let b = measured.current_win_rate_batch(8, 8).unwrap();
-        assert_eq!(whole, a.iter().zip(b).map(|(a, b)| a + b).collect::<Vec<_>>());
+        assert_eq!(whole.to_vec(), a.iter().zip(b).map(|(a, b)| a + b).collect::<Vec<_>>());
         assert_eq!(whole.iter().sum::<u32>(), 16);
         while !measured.is_done() {
             assert_eq!(measured.next_frame().unwrap(), reference.next_frame().unwrap());
@@ -108,53 +110,100 @@ mod state_rate_tests {
 }
 
 impl BattleSession {
-    /// 克隆完整边界独立续局，只替换试算 RNG，不消费正式对局随机流。
-    pub fn current_win_rate_batch(&self, start: u32, count: u32) -> CliApiResult<Vec<u32>> {
-        if self.driver.search.is_some()
-            || self.driver.runner.input_groups().len() != 2
-            || !self.driver.runner.runtime().control.controlled_teams().is_empty()
-            || self.driver.runner.runtime().control.pending() != 0
-            || self.driver.runner.runtime().control.passive_decision_mode()
-            || !self.options.passive_decisions.is_empty()
-            || count == 0
-            || count > 32
-            || start.saturating_add(count) > 10000
-        {
-            return Err(crate::cli_api::CliApiError::InvalidArgument(
-                "state rates require two legacy teams, count 1..32, total <= 10000".into(),
-            ));
+    pub const STATE_RATE_MAX_SAMPLES: u32 = 10_000;
+    pub fn enable_rank_tracking(&mut self) -> CliApiResult<()> {
+        if self.rank_tracking {
+            return Ok(());
         }
+        if self.rounds_advanced() != 0 || self.frames_emitted() != 0 {
+            return Err(crate::cli_api::CliApiError::InvalidArgument("名次记录须在开局前启用".into()));
+        }
+        self.driver.runner.runtime_mut().world.track_team_eliminations();
+        self.rank_tracking = true;
+        Ok(())
+    }
+    pub fn current_rank_batch(&self, start: u32, count: u32) -> CliApiResult<crate::runtime::RankCounts> {
+        use crate::cli_api::CliApiError;
         if let Some(error) = &self.driver.failure {
             return Err(error.clone());
         }
-        let teams: Vec<_> = self
-            .initial_states
-            .iter()
-            .map(|s| s.team_index)
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        if teams.len() != 2 {
-            return Err(crate::cli_api::CliApiError::InvalidArgument(
-                "state rates require exactly two runtime teams".into(),
+        if !(1..=32).contains(&count) || start > Self::STATE_RATE_MAX_SAMPLES - count {
+            return Err(CliApiError::InvalidArgument(
+                "名次采样每批 1～32 场，累计上限为 10000 场".into(),
             ));
         }
-        let mut counts = vec![0, 0, 0];
+        let runner = &self.driver.runner;
+        let control = &runner.runtime().control;
+        if !self.rank_tracking
+            || runner.input_groups().len() < 2
+            || control.controlled_team().is_some()
+            || control.pending() != 0
+            || control.passive_decision_mode()
+            || !self.options.passive_decisions.is_empty()
+        {
+            return Err(CliApiError::UnsupportedOption("实时名次需要开局启用记录的多队自动对战".into()));
+        }
+        let mut teams = std::collections::HashSet::with_capacity(runner.input_groups().len());
+        for input_team in 0..runner.input_groups().len() {
+            if !teams.insert(self.target_runtime_team(input_team)?) {
+                return Err(CliApiError::UnsupportedOption("实时名次需要独立的战斗队伍".into()));
+            }
+        }
+        let mut ranks = crate::runtime::RankCounts::new(runner.input_groups().len());
         if self.is_done() {
-            let winner = self.driver.runner.runtime().world.winner_team();
-            let index = winner.and_then(|team| teams.iter().position(|id| *id == team)).unwrap_or(2);
-            counts[index] = count;
+            for _ in 0..count {
+                ranks.record_battle(runner);
+            }
+            return Ok(ranks);
+        }
+        runner.validate_ready().map_err(|e| CliApiError::Runtime(e.to_string()))?;
+        let remaining = self.options.max_rounds - self.rounds_advanced();
+        for sample in start..start + count {
+            let mut trial = runner.clone();
+            trial.runtime_mut().rng = crate::rc4::RC4::new(format!("state-win-rate:{sample}").as_bytes(), 1);
+            trial.run_to_completion_prevalidated(remaining);
+            ranks.record_battle(&trial);
+        }
+        Ok(ranks)
+    }
+    /// 克隆完整边界独立续局，只替换试算 RNG，不消费正式对局随机流。
+    pub fn current_win_rate_batch(&self, start: u32, count: u32) -> CliApiResult<[u32; 3]> {
+        use crate::cli_api::CliApiError;
+        if let Some(error) = &self.driver.failure {
+            return Err(error.clone());
+        }
+        if !(1..=32).contains(&count) || start > Self::STATE_RATE_MAX_SAMPLES - count {
+            return Err(CliApiError::InvalidArgument(
+                "胜率采样每批 1～32 场，累计上限为 10000 场".into(),
+            ));
+        }
+        let runner = &self.driver.runner;
+        let control = &runner.runtime().control;
+        if runner.input_groups().len() != 2
+            || control.controlled_team().is_some()
+            || control.pending() != 0
+            || control.passive_decision_mode()
+            || !self.options.passive_decisions.is_empty()
+        {
+            return Err(CliApiError::UnsupportedOption("实时胜率仅支持两队自动对战".into()));
+        }
+        let teams = [self.target_runtime_team(0)?, self.target_runtime_team(1)?];
+        if teams[0] == teams[1] {
+            return Err(CliApiError::UnsupportedOption("实时胜率需要两个独立的战斗队伍".into()));
+        }
+        let bucket = |winner| teams.iter().position(|&team| Some(team) == winner).unwrap_or(2);
+        let mut counts = [0; 3];
+        if self.is_done() {
+            counts[bucket(runner.runtime().world.winner_team())] = count;
             return Ok(counts);
         }
-        let remaining = self.options.max_rounds.saturating_sub(self.driver.rounds_advanced);
+        runner.validate_ready().map_err(|e| CliApiError::Runtime(e.to_string()))?;
+        let remaining = self.options.max_rounds - self.rounds_advanced();
         for sample in start..start + count {
-            let mut trial = self.driver.runner.clone();
+            let mut trial = runner.clone();
             trial.runtime_mut().rng = crate::rc4::RC4::new(format!("state-win-rate:{sample}").as_bytes(), 1);
-            let result = trial.run_to_completion(remaining);
-            match result.winner_team.and_then(|team| teams.iter().position(|id| *id == team)) {
-                Some(index) => counts[index] += 1,
-                None => counts[2] += 1,
-            }
+            let result = trial.run_to_completion_prevalidated(remaining);
+            counts[bucket(result.winner_team)] += 1;
         }
         Ok(counts)
     }
@@ -187,7 +236,6 @@ impl BattleSession {
         self.driver.runner.runtime_mut().scratch.clever_skill_multiplier_micros = parts;
         Ok(())
     }
-
     /// 解析并初始化对局，不推进回合；空输入、零上限或非有限 eval_rq 返回错误。
     ///
     /// 未启用 `png_render` 时，请求 `include_icons=true` 返回 `UnsupportedOption`，
@@ -300,6 +348,7 @@ impl BattleSession {
             paused: None,
             paused_forced_action: None,
             pending_passive: None,
+            rank_tracking: false,
         })
     }
 
@@ -1097,6 +1146,7 @@ fn tone_name(value: ReplayTone) -> &'static str {
 /// 稳定字符串名解析回 `ReplayTone`，未知值按 Normal。
 fn tone_from_name(value: &str) -> ReplayTone {
     match value {
+        "dialogue" => ReplayTone::Dialogue,
         "damage" => ReplayTone::Damage,
         "recover" => ReplayTone::Recover,
         "knockout" => ReplayTone::Knockout,

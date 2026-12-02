@@ -128,6 +128,11 @@ pub enum ParsedCommand {
         /// 分段输出步长（每 N 场输出一次累积胜率）。
         buckets_step: Option<usize>,
     },
+    BenchRankDistribution {
+        raw: String,
+        n: usize,
+        thread: u32,
+    },
     BenchWinRate {
         /// 第一队输入，格式与普通输入中的单组相同。
         team1: String,

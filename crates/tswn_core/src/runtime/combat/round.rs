@@ -12,6 +12,41 @@ enum PostActionPriority {
     Infinity,
 }
 
+/// 概率抽样规则在执行前分类，普通技能可以直接消耗一个概率字节。
+#[derive(Clone, Copy)]
+enum ActionRollRule {
+    Standard,
+    Charge,
+    Absorb,
+    Iron,
+    Accumulate,
+    Assassinate,
+    Summon,
+    Shadow,
+    WeaponS11,
+    WeaponDeathNote,
+    WeaponXuanYue,
+}
+
+impl ActionRollRule {
+    #[inline]
+    fn for_skill(skill: BuiltinActiveSkill, smart: bool) -> Self {
+        match skill {
+            BuiltinActiveSkill::Charge => Self::Charge,
+            BuiltinActiveSkill::Absorb if smart => Self::Absorb,
+            BuiltinActiveSkill::Iron => Self::Iron,
+            BuiltinActiveSkill::Accumulate => Self::Accumulate,
+            BuiltinActiveSkill::Assassinate if smart => Self::Assassinate,
+            BuiltinActiveSkill::Summon => Self::Summon,
+            BuiltinActiveSkill::Shadow if smart => Self::Shadow,
+            BuiltinActiveSkill::WeaponS11 => Self::WeaponS11,
+            BuiltinActiveSkill::WeaponDeathNote => Self::WeaponDeathNote,
+            BuiltinActiveSkill::WeaponXuanYue => Self::WeaponXuanYue,
+            _ => Self::Standard,
+        }
+    }
+}
+
 /// 卡牌兼容模式的降级战报；前端按这句话判断「点名的技能没生效」。
 pub const FORCED_FALLBACK_MESSAGE: &str = "[1]的指定技能无法生效，改为普通攻击";
 
@@ -49,28 +84,32 @@ impl PlannedTargeting {
 
 impl CombatRuntime {
     /// 推进一个最小回合并返回 outcome；没有可见内容时继续推进直到产生。
-    pub fn run_minimal_round(&mut self) -> RoundOutcome { self.run_minimal_round_with_capture::<true, _>(round_outcome) }
+    pub fn run_minimal_round(&mut self) -> RoundOutcome { self.run_minimal_round_with_capture::<true, false, _>(round_outcome) }
 
     /// 搜索试算不收集展示更新，生产构建也保留此入口。
     pub fn run_minimal_round_no_capture(&mut self) -> RoundOutcome {
         if let Some(winner) = self.world.sync_winner_from_alive_views() {
             return round_outcome(None, None, Some(winner));
         }
-        self.run_minimal_round_with_capture::<false, _>(round_outcome)
+        self.run_minimal_round_with_capture::<false, false, _>(round_outcome)
     }
 
     /// 调用方已确认当前没有胜者；批量循环只接收本回合的胜者编号。
     pub fn run_active_round_no_capture(&mut self) -> Option<usize> {
-        self.run_minimal_round_with_capture::<false, _>(|_, _, winner| winner)
+        if self.world.uses_builtin_duel_views() && self.scheduler.uses_legacy_step_scheduler() {
+            self.run_minimal_round_with_capture::<false, true, _>(|_, _, winner| winner)
+        } else {
+            self.run_minimal_round_with_capture::<false, false, _>(|_, _, winner| winner)
+        }
     }
 
     /// 循环推进最小回合直到产出 outcome；未捕获模式下每轮同步胜者并提前返回。
-    fn run_minimal_round_with_capture<const CAPTURE_UPDATES: bool, O>(
+    fn run_minimal_round_with_capture<const CAPTURE_UPDATES: bool, const BUILTIN_DUEL: bool, O>(
         &mut self,
         build: impl Fn(Option<ActionPlan>, Option<RuntimeFrame>, Option<usize>) -> O,
     ) -> O {
         loop {
-            if let Some(outcome) = self.run_minimal_round_once_with_capture::<CAPTURE_UPDATES, _>(&build) {
+            if let Some(outcome) = self.run_minimal_round_once_with_capture::<CAPTURE_UPDATES, BUILTIN_DUEL, _>(&build) {
                 return outcome;
             }
             if !CAPTURE_UPDATES && let Some(winner) = self.world.winner_team() {
@@ -81,11 +120,11 @@ impl CombatRuntime {
 
     /// 尝试推进一个最小回合；未选出行动时返回 None。
     pub fn run_minimal_round_once(&mut self) -> Option<RoundOutcome> {
-        self.run_minimal_round_once_with_capture::<true, _>(round_outcome)
+        self.run_minimal_round_once_with_capture::<true, false, _>(round_outcome)
     }
 
     /// 尝试推进一个最小回合：同步胜者、选出行动并补发冰冻解除事件；未选出行动时直接收尾当前批次。
-    fn run_minimal_round_once_with_capture<const CAPTURE_UPDATES: bool, O>(
+    fn run_minimal_round_once_with_capture<const CAPTURE_UPDATES: bool, const BUILTIN_DUEL: bool, O>(
         &mut self,
         build: impl FnOnce(Option<ActionPlan>, Option<RuntimeFrame>, Option<usize>) -> O,
     ) -> Option<O> {
@@ -114,12 +153,14 @@ impl CombatRuntime {
                 "[1]从[冰冻]中解除",
                 0,
             ));
-            self.quilt_thaw(target, &mut updates);
+            if !BUILTIN_DUEL {
+                self.quilt_thaw(target, &mut updates);
+            }
         }
         let Some(mut action) = selected_action else {
             return Some(self.finish_round_with_capture::<CAPTURE_UPDATES, _>(None, updates, build));
         };
-        let legacy_plain_action = self.scheduler.uses_legacy_step_scheduler();
+        let legacy_plain_action = BUILTIN_DUEL || self.scheduler.uses_legacy_step_scheduler();
         self.scratch.selected_actor_round = self.round;
         #[cfg(not(feature = "no_debug"))]
         let debug_tick = crate::debug::debug_tick();
@@ -144,7 +185,9 @@ impl CombatRuntime {
         #[cfg(not(feature = "no_debug"))]
         let action_rng_before = RngCheckpoint::from_rc4(&self.rng);
         // 药水持续到服用者的下一次行动，不因其他单位行动而失效。
-        self.revert_active_potion(action.actor);
+        if !BUILTIN_DUEL {
+            self.revert_active_potion(action.actor);
+        }
         let smart = self.roll_actor_smart(action.actor);
         if legacy_plain_action {
             // 属性修改器身份的 `RinickModifierPreAction` 在行动前静默清除负向状态，
@@ -154,19 +197,20 @@ impl CombatRuntime {
         // 潜行 pending 的 pre-action 槽位可能在技能表重建（升级/合并/状态刷新）时被丢掉，
         // tswn 自己在施放时会 ensure 一次，这里在每次行动前补回来，
         // 之后完全交给引擎的 pre_action 规则判断要不要背刺、会不会被识破。
-        if self.is_controlled_actor(action.actor) {
+        if !BUILTIN_DUEL && self.is_controlled_actor(action.actor) {
             if let Some(pending) = self.entities.get(action.actor).and_then(|entity| entity.runtime.assassinate) {
                 if let Some(entity) = self.entities.get_mut(action.actor) {
                     entity.template.skills.ensure_pre_action_lane(pending.fixed_lane);
                 }
             }
         }
-        let plain_skill_pre_action = legacy_plain_action
+        let skills = &self.entities.get(action.actor).expect("runtime pre-action owner missing").template.skills;
+        let plain_skill_pre_action = (legacy_plain_action && !skills.pre_action_order().is_empty())
             .then(|| self.run_plain_skill_pre_action_accumulator(action.actor))
             .unwrap_or_default();
 
         let skills = &self.entities.get(action.actor).expect("runtime pre-action owner missing").template.skills;
-        if !legacy_plain_action || skills.may_have_enabled_hook(ProcMask::PRE_ACTION) {
+        if !legacy_plain_action || skills.needs_hook_dispatch(ProcMask::PRE_ACTION, !self.effects.is_empty(), &self.registry) {
             let skill_plan =
                 self.scheduler
                     .skill_hook_plan_for_loadout(skills, &self.registry, action.actor, ProcMask::PRE_ACTION);
@@ -202,11 +246,15 @@ impl CombatRuntime {
                 return None;
             }
             // 专属计时只在真正获得行动时推进，冰冻期间保留剪枝预告。
-            self.begin_squall_action(action.actor, &mut updates);
-            self.begin_return_void_action(action.actor, &mut updates);
-            self.begin_rosmontic_action(action.actor, &mut updates);
+            if !BUILTIN_DUEL
+                && (self.has_boss_entities || self.entities.get(action.actor).is_some_and(|e| e.runtime.boss.is_some()))
+            {
+                self.begin_squall_action(action.actor, &mut updates);
+                self.begin_return_void_action(action.actor, &mut updates);
+                self.begin_rosmontic_action(action.actor, &mut updates);
+            }
             let forced_pre_action_skill = plain_skill_pre_action.forced_skill.is_some();
-            let prepared = self.prepare_plain_action(action.actor, smart, plain_skill_pre_action);
+            let prepared = self.prepare_plain_action_with_control::<BUILTIN_DUEL>(action.actor, smart, plain_skill_pre_action);
             // 卡牌兼容模式：点名的技能放不出来时引擎改用普攻，这里补一条说明战报。
             if let Some((actor, reason)) = crate::runtime::forced_action::take_fallback() {
                 updates.add_newline();
@@ -293,7 +341,9 @@ impl CombatRuntime {
             self.drain_action_damage_phase_into(action.actor, ProcMask::PRE_DAMAGE, &mut updates);
             match prepared_plain_action.take() {
                 Some(PreparedPlainAction::BasicAttack { target, use_magic, .. }) => {
-                    if self
+                    if BUILTIN_DUEL || !self.has_boss_entities {
+                        self.drain_plain_default_attack_into(action.actor, target, use_magic, &mut updates);
+                    } else if self
                         .entities
                         .get(action.actor)
                         .is_some_and(|e| e.template.name == crate::runtime::combat::boss::yi::BAIXIE)
@@ -363,9 +413,13 @@ impl CombatRuntime {
                 updates.add_newline();
             }
             self.drain_post_action_chain_into(action.actor, &mut updates);
-            self.end_return_void_action(action.actor);
-            self.end_rosmontic_action(action.actor, &mut updates);
-            self.quilt_post_action(action.actor, &mut updates);
+            if !BUILTIN_DUEL
+                && (self.has_boss_entities || self.entities.get(action.actor).is_some_and(|e| e.runtime.boss.is_some()))
+            {
+                self.end_return_void_action(action.actor);
+                self.end_rosmontic_action(action.actor, &mut updates);
+                self.quilt_post_action(action.actor, &mut updates);
+            }
             if !legacy_plain_action || !self.plain_battle_has_ended() {
                 self.drain_plain_update_end_into(&mut updates);
             }
@@ -403,7 +457,7 @@ impl CombatRuntime {
     /// 技能执行完再读取状态位图，保留技能新增状态在同一阶段立即生效的顺序。
     fn drain_action_damage_phase_into(&mut self, owner: EntityIdx, hook: ProcMask, updates: &mut RunUpdates) {
         let skills = &self.entities.get(owner).expect("runtime damage phase owner missing").template.skills;
-        if skills.may_have_enabled_hook(hook) {
+        if skills.needs_hook_dispatch(hook, !self.effects.is_empty(), &self.registry) {
             let plan = self.scheduler.skill_hook_plan_for_loadout(skills, &self.registry, owner, hook);
             self.drain_skill_hook_plan_into(&plan, updates);
         }
@@ -430,14 +484,20 @@ impl CombatRuntime {
         }
         let mut skill_plans = self.scheduler.skill_post_action_plans(skills, &self.registry, owner);
         self.drain_skill_hook_entries_into(owner, ProcMask::POST_ACTION, &skill_plans.early, updates);
-        let skills_after_early = &self
+        let owner_entity = self
             .entities
             .get(owner)
-            .unwrap_or_else(|| panic!("unknown runtime post-action owner entity: {}", owner.0))
-            .template
-            .skills;
+            .unwrap_or_else(|| panic!("unknown runtime post-action owner entity: {}", owner.0));
+        let skills_after_early = &owner_entity.template.skills;
         if skills_after_early.hook_generation() != skill_plans.generation {
             skill_plans = self.scheduler.skill_post_action_plans(skills_after_early, &self.registry, owner);
+        }
+        // 早段技能可能登记状态或修改技能。使用执行后的视图判断后续阶段是否为空。
+        if skill_plans.deferred.is_empty()
+            && skill_plans.late.is_empty()
+            && !owner_entity.states.hook_mask().intersects(ProcMask::POST_ACTION)
+        {
+            return;
         }
 
         enum PostActionHook {
@@ -446,7 +506,6 @@ impl CombatRuntime {
         }
 
         let state_plan = self.scheduler.state_hook_plan(&self.entities, owner, ProcMask::POST_ACTION);
-        let owner_entity = self.entities.get(owner).expect("runtime post-action owner missing");
         let charge = if owner_entity.runtime.charge.post_action_active {
             self.registry.skill_id_by_export_name(BuiltinActiveSkill::Charge.export_name())
         } else {
@@ -481,7 +540,7 @@ impl CombatRuntime {
                             | StatePayload::Haste { .. }
                             | StatePayload::Slow { .. }
                             | StatePayload::Iron { .. } => PostActionPriority::Infinity,
-                            StatePayload::CovidInfection { .. } | StatePayload::LazyInfection { .. }
+                            StatePayload::CovidInfection(_) | StatePayload::LazyInfection { .. }
                                 if state.is_boss_infection(&self.entities) =>
                             {
                                 PostActionPriority::Infinity
@@ -494,7 +553,9 @@ impl CombatRuntime {
             chain.push(((priority, entry.runtime_registration_order), PostActionHook::State(entry)));
         }
         // 原版 MList.j 先按 sortId 插入，再按同一 sortId 的登记顺序执行。
-        chain.sort_by_key(|(key, _)| *key);
+        if chain.len() > 1 {
+            chain.sort_by_key(|(key, _)| *key);
+        }
         let mut deferred_owner_state_clears = Vec::new();
         let mut skip_states = false;
         for (_, hook) in chain {
@@ -543,6 +604,7 @@ impl CombatRuntime {
     }
 
     /// 批量路径不会生成 frame，也不需要重新扫描实体表判定赢家。
+    #[inline(always)]
     fn finish_round_with_capture<const CAPTURE_UPDATES: bool, O>(
         &mut self,
         action: Option<ActionPlan>,
@@ -600,6 +662,16 @@ impl CombatRuntime {
         smart: bool,
         pre_action: PlainSkillPreActionOutcome,
     ) -> Option<PreparedPlainAction> {
+        self.prepare_plain_action_with_control::<false>(actor, smart, pre_action)
+    }
+
+    /// 内置双队胜率 worker 独占默认控制器，行动脚本和待处理药水始终为空。
+    fn prepare_plain_action_with_control<const BUILTIN_DUEL: bool>(
+        &mut self,
+        actor: EntityIdx,
+        smart: bool,
+        pre_action: PlainSkillPreActionOutcome,
+    ) -> Option<PreparedPlainAction> {
         crate::runtime::forced_action::hit();
         // 涵虚及菜不进入普通熟练度抽签，菜也不执行普攻。
         if self.is_restaurant_actor(actor) || self.is_return_void_actor(actor) || self.is_rosmontic_boss(actor, "robot") {
@@ -628,7 +700,15 @@ impl CombatRuntime {
         }
         // Rosmontic 的台词与蓄力直接进入专属行动；快照保留每个阶段。
         if self.has_rosmontic_action(actor) {
-            self.entities.get_mut(actor).unwrap().runtime.rosmontic.as_mut().unwrap().smart = smart;
+            self.entities
+                .get_mut(actor)
+                .unwrap()
+                .runtime
+                .boss
+                .as_deref_mut()
+                .and_then(|b| b.rosmontic.as_mut())
+                .unwrap()
+                .smart = smart;
             return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
                 selected: crate::namerena::BossActionSkill::Rosmontic,
                 targets: PreparedTargetList::new(),
@@ -708,7 +788,10 @@ impl CombatRuntime {
         let engine_forced = pre_action.forced_skill.is_some();
         let berserk_forced = !pre_action.clear_forced_action && self.has_plain_berserk_state(actor);
         let mut script_consumed = false;
-        if !engine_forced && let Some((planned, use_turn_wisdom)) = self.control.take_for_with_wisdom(actor.0 as PlrId) {
+        if !BUILTIN_DUEL
+            && !engine_forced
+            && let Some((planned, use_turn_wisdom)) = self.control.take_for_with_wisdom(actor.0 as PlrId)
+        {
             // 药水不占行动：先结算这一手附带的药水，再决定用哪个技能。
             if planned.potion > 0 {
                 self.apply_potion(actor, planned.potion);
@@ -726,7 +809,7 @@ impl CombatRuntime {
             }
         }
         // 受控单位没有排好的指令就停下来等玩家，绝不代替玩家行动。
-        if !engine_forced && !script_consumed && self.is_controlled_actor(actor) {
+        if !BUILTIN_DUEL && !engine_forced && !script_consumed && self.is_controlled_actor(actor) {
             let forced_action = berserk_forced.then_some(ForcedAction::Berserk);
             self.control.set_awaiting_forced_action(actor.0 as PlrId, forced_action, smart);
             return None;
@@ -751,7 +834,7 @@ impl CombatRuntime {
         if self
             .entities
             .get(actor)
-            .is_some_and(|e| e.runtime.squall.is_some() || e.runtime.squall_helper.is_some())
+            .is_some_and(|e| e.runtime.boss.as_ref().is_some_and(|b| b.squall.is_some() || b.squall_helper.is_some()))
         {
             return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
                 selected: crate::namerena::BossActionSkill::Squall,
@@ -789,7 +872,7 @@ impl CombatRuntime {
                 actor_entity.runtime.magic_point,
                 actor_entity.runtime.attack,
                 actor_entity.runtime.magic,
-                actor_entity.runtime.flags.contains(PlayerKindFlags::BOSS),
+                !BUILTIN_DUEL && actor_entity.runtime.flags.contains(PlayerKindFlags::BOSS),
             )
         };
         #[cfg(not(feature = "cards"))]
@@ -1445,7 +1528,7 @@ impl CombatRuntime {
     }
 
     pub fn select_plain_berserk_forced_attack_target(&mut self, smart: bool) -> Option<EntityIdx> {
-        let target_pool = Self::quilt_target_pool(&self.entities, &self.world);
+        let target_pool = Self::target_pool(self.has_boss_entities, &self.entities, &self.world);
         let all_alive = target_pool.as_ref();
         if all_alive.is_empty() {
             return None;
@@ -1902,10 +1985,27 @@ impl CombatRuntime {
 
     /// 行动抽样准入门槛：按技能类型检查当前是否允许尝试，如蓄力、吸收、钢铁、蓄劲、暗杀与召唤各有 gate。
     fn plain_action_skill_allowed(&self, actor: EntityIdx, builtin_skill: BuiltinActiveSkill, _level: u32, smart: bool) -> bool {
+        self.action_roll_gate(
+            actor,
+            builtin_skill,
+            ActionRollRule::for_skill(builtin_skill, smart),
+            _level,
+            smart,
+        )
+    }
+
+    fn action_roll_gate(
+        &self,
+        actor: EntityIdx,
+        _builtin_skill: BuiltinActiveSkill,
+        rule: ActionRollRule,
+        _level: u32,
+        smart: bool,
+    ) -> bool {
         #[cfg(not(feature = "no_debug"))]
         let probe_action = self.probe_plain_action_matches(actor);
-        match builtin_skill {
-            BuiltinActiveSkill::Charge => {
+        match rule {
+            ActionRollRule::Charge => {
                 let actor_runtime = &self
                     .entities
                     .get(actor)
@@ -1918,7 +2018,7 @@ impl CombatRuntime {
                             "[action_probe:runtime:prob] actor={} skill={} level={} smart={} skipped=charge_gate active={} hp={} \
                          rc4=({}, {})",
                             actor.0,
-                            builtin_skill.export_name(),
+                            _builtin_skill.export_name(),
                             _level,
                             smart,
                             actor_runtime.charge.active,
@@ -1930,7 +2030,7 @@ impl CombatRuntime {
                     return false;
                 }
             }
-            BuiltinActiveSkill::Absorb if smart => {
+            ActionRollRule::Absorb => {
                 let actor_entity = self
                     .entities
                     .get(actor)
@@ -1942,7 +2042,7 @@ impl CombatRuntime {
                             "[action_probe:runtime:prob] actor={} skill={} level={} smart={} skipped=absorb_low_missing_hp \
                          hp={} max_hp={} rc4=({}, {})",
                             actor.0,
-                            builtin_skill.export_name(),
+                            _builtin_skill.export_name(),
                             _level,
                             smart,
                             actor_entity.runtime.hp,
@@ -1954,7 +2054,7 @@ impl CombatRuntime {
                     return false;
                 }
             }
-            BuiltinActiveSkill::Iron => {
+            ActionRollRule::Iron => {
                 if self
                     .entities
                     .get(actor)
@@ -1965,7 +2065,7 @@ impl CombatRuntime {
                     return false;
                 }
             }
-            BuiltinActiveSkill::Accumulate => {
+            ActionRollRule::Accumulate => {
                 let actor_runtime = &self
                     .entities
                     .get(actor)
@@ -1978,7 +2078,7 @@ impl CombatRuntime {
                             "[action_probe:runtime:prob] actor={} skill={} level={} smart={} skipped=accumulate_gate \
                          active={} hp={} rc4=({}, {})",
                             actor.0,
-                            builtin_skill.export_name(),
+                            _builtin_skill.export_name(),
                             _level,
                             smart,
                             actor_runtime.accumulate.active,
@@ -1990,7 +2090,7 @@ impl CombatRuntime {
                     return false;
                 }
             }
-            BuiltinActiveSkill::Assassinate if smart => {
+            ActionRollRule::Assassinate => {
                 if self.entities.get(actor).is_some_and(|entity| {
                     entity
                         .states
@@ -2001,13 +2101,13 @@ impl CombatRuntime {
                     return false;
                 }
             }
-            BuiltinActiveSkill::Summon => {
+            ActionRollRule::Summon => {
                 if !self.plain_summon_probability_allowed(actor, smart) {
                     return false;
                 }
             }
             // 影袭在智能模式且 HP < 80 时短路，不消耗概率字节。
-            BuiltinActiveSkill::Shadow if smart => {
+            ActionRollRule::Shadow => {
                 if self
                     .entities
                     .get(actor)
@@ -2021,7 +2121,7 @@ impl CombatRuntime {
                         eprintln!(
                             "[action_probe:runtime:prob] actor={} skill={} level={} smart={} skipped=shadow_low_hp rc4=({}, {})",
                             actor.0,
-                            builtin_skill.export_name(),
+                            _builtin_skill.export_name(),
                             _level,
                             smart,
                             self.rng.i,
@@ -2048,12 +2148,17 @@ impl CombatRuntime {
         let level = self.card_skill_level(actor, builtin_skill, level);
         #[cfg(not(feature = "no_debug"))]
         let probe_action = self.probe_plain_action_matches(actor);
-        if !self.plain_action_skill_allowed(actor, builtin_skill, level, smart) {
+        let rule = ActionRollRule::for_skill(builtin_skill, smart);
+        #[cfg(feature = "no_debug")]
+        if matches!(rule, ActionRollRule::Standard) {
+            return self.rng.r127() < level;
+        }
+        if !self.action_roll_gate(actor, builtin_skill, rule, level, smart) {
             return false;
         }
-        match builtin_skill {
+        match rule {
             // 剁手刀：等级为 0 时直接失败且不消耗字节；否则只掷一次 r63。
-            BuiltinActiveSkill::WeaponS11 => {
+            ActionRollRule::WeaponS11 => {
                 let actor_entity = self
                     .entities
                     .get(actor)
@@ -2087,7 +2192,7 @@ impl CombatRuntime {
                 return pass;
             }
             // 死亡笔记：只有写下的目标仍在场时才可能行动；智能模式不消耗字节。
-            BuiltinActiveSkill::WeaponDeathNote => {
+            ActionRollRule::WeaponDeathNote => {
                 let Some(mark) = self.death_note_live_mark(actor) else {
                     return false;
                 };
@@ -2097,7 +2202,7 @@ impl CombatRuntime {
                 return self.rng.c50();
             }
             // 玄月奖杯只注册受击回调，从不进入主动扫描。
-            BuiltinActiveSkill::WeaponXuanYue => return false,
+            ActionRollRule::WeaponXuanYue => return false,
             _ => {}
         }
         #[cfg(not(feature = "no_debug"))]
@@ -2195,6 +2300,84 @@ mod damage_phase_cache_tests {
         assert_eq!(updates.updates.len(), 1);
         assert_eq!(updates.updates[0].message, "post damage");
         assert_eq!(updates.updates[0].score, post.0);
+    }
+
+    #[test]
+    fn placeholder_damage_hook_flushes_pending_effect_only_when_enabled() {
+        let mut builder = ExtensionRegistryBuilder::default();
+        let skill = builder
+            .register_skill_with_hooks(
+                "core",
+                "counter",
+                DEFAULT_CORE_COUNTER_SKILL_EXPORT,
+                ProcMask::POST_DAMAGE,
+                TargetPolicy::None,
+                SkillPriority(0),
+            )
+            .unwrap();
+        let owner = EntityIdx(0);
+        let target = EntityIdx(1);
+        let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+            vec![
+                PlayerTemplate::new(1, "owner", 0, 100, 3).with_skill_loadout(SkillLoadout::from_skill_levels([(skill, 0)])),
+                PlayerTemplate::new(2, "target", 1, 100, 3),
+            ],
+            builder.build(),
+        ));
+        runtime.effects.push(QueuedEffect::Damage {
+            caster: owner,
+            target,
+            amount: 7,
+        });
+        let mut updates = RunUpdates::new();
+        runtime.drain_action_damage_phase_into(owner, ProcMask::POST_DAMAGE, &mut updates);
+        assert_eq!(runtime.entities.get(target).unwrap().runtime.hp, 100);
+        assert!(!runtime.effects.is_empty());
+
+        // 占位钩子升到一级后，这笔伤害应在当前阶段结算。
+        runtime.entities.get_mut(owner).unwrap().template.skills.set_level_at(0, 1);
+        runtime.drain_action_damage_phase_into(owner, ProcMask::POST_DAMAGE, &mut updates);
+        assert_eq!(runtime.entities.get(target).unwrap().runtime.hp, 93);
+        assert!(runtime.effects.is_empty());
+    }
+
+    #[test]
+    fn cached_placeholder_uses_handler_from_current_registry() {
+        let mut builtins = ExtensionRegistryBuilder::default();
+        let skill = builtins
+            .register_skill_with_hooks(
+                "core",
+                "hide",
+                DEFAULT_CORE_HIDE_SKILL_EXPORT,
+                ProcMask::POST_DAMAGE,
+                TargetPolicy::None,
+                SkillPriority(0),
+            )
+            .unwrap();
+        let mut loadout = SkillLoadout::from_skills([skill]);
+        loadout.prepare_hook_cache(&builtins.build());
+
+        let mut extensions = ExtensionRegistryBuilder::default();
+        let marker = extensions
+            .register_skill_with_hooks(
+                "custom",
+                "mark",
+                "custom.mark",
+                ProcMask::POST_DAMAGE,
+                TargetPolicy::None,
+                SkillPriority(0),
+            )
+            .unwrap();
+        assert_eq!(marker, skill);
+        let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+            vec![PlayerTemplate::new(1, "owner", 0, 100, 3).with_skill_loadout(loadout)],
+            extensions.build(),
+        ));
+        runtime.set_skill_handler(marker, mark);
+        let mut updates = RunUpdates::new();
+        runtime.drain_action_damage_phase_into(EntityIdx(0), ProcMask::POST_DAMAGE, &mut updates);
+        assert_eq!(updates.updates.len(), 1);
+        assert_eq!(updates.updates[0].message, "post damage");
     }
 
     #[test]

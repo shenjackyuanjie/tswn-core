@@ -89,6 +89,7 @@ Runtime error 后会话进入 sticky failure（poisoned）：`is_failed() = true
 | `prepared_win_rate(prepared, n, eval_rq, thread)`     | 基于 PreparedRunner 的胜率统计 |
 | `win_rate_summary(raw, n, eval_rq, thread)`           | 胜率统计，返回胜场/总场次/耗时 |
 | `team_win_rate_summary(team1, team2, n, ...)`         | 对齐 `bench win-rate` 的两队胜率 |
+| `rank_distribution(raw, n, eval_rq=None, thread=0)`   | 同场混战各队的名次表，`counts[i][0]`、`percentages[i][0]` 对应第 i 队的冠军次数和百分比 |
 | `group_win_rate_summary(target, against, n, ...)`     | 对齐 `bench group-win-rate` 的多对手胜率 |
 | `score(raw, n, mode, eval_rq, thread)`                | 对齐 `bench auto` 单组输入的普通/`!` 评分 |
 | `namer_pf(raw, n, modes, keep_rq, thread)`            | 对齐 `namer-pf` 的 pp/pd/qp/qd 评分 |
@@ -175,6 +176,8 @@ timeline = tswn_py.compute_show_timeline(updates, player_count=len(states))
 （`[]` 高亮文字色号）、`tone`、关联玩家 id、侧栏状态快照和胜利片段标记；文本、玩家、数值、血条前后值、死亡特效标记和 emoji 占位字段都在 `parts[]` 内。调用方可以直接渲染这些结构化字段，
 无需再根据事件文本模拟扣血、召唤、复活或状态变化。事件快照仍使用每个 tick 前后的真实引擎状态
 （`state_granularity == "tick"`）。
+
+Boss 台词使用 `tone="dialogue"`。完整回放中，Core 已将台词放在单独一行，渲染器可沿用 `rows[].clips[]` 的顺序和角色引用。
 
 `Runner.build_replay(limit=None)` 从 runner 的当前位置推进，不重新开局。`limit` 按可见事件数计量，不是帧数；`frames` 总是收录完整回合，所以同一末回合的帧内容可能比已截断的扁平 `events` 多。无论是否显式传入 limit，仍受 20,000 主回合与无进展保护；规范的停止原因与粘性错误查询应使用 `BattleSession` / `battle_replay`。
 

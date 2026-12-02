@@ -258,7 +258,7 @@ pub fn render_icon_b64_from_name(name: &str) -> String {
     format!("data:image/png;base64,{}", base64_encode(&render_icon_png_from_name(name)))
 }
 
-/// 便捷包装器: 通过玩家名称渲染 → RGBA 像素数据 (1024 字节)。
+/// 通过名称获取 RGBA 像素。普通图标为 16×16，咦的徽章为 32×32。
 pub fn render_icon_vec_from_name(name: &str) -> Vec<u8> {
     // Squall Boss 与同名队伍角色共用程序生成图标；smdd（曙光）固定使用 nan@nan 的图标。
     if name == "咦" || name == "咦@" || name.starts_with("咦@") {
@@ -275,12 +275,11 @@ pub fn render_icon_vec_from_name(name: &str) -> Vec<u8> {
         .split_once('@')
         .filter(|(_, modifiers)| modifiers.split(['@', '+']).next() == Some("!"))
         .and_then(|(base, _)| match base {
+            "rc" => Some("RbCl@RbCl"),
+            "ReturnVoid" => Some("涵虚@涵虚"),
             "Squall" => Some("Squall@Squall"),
             "smdd" => Some("nan@nan"),
-            // RC 只替换徽章，不改变其战斗身份和属性来源。
-            "rc" => Some("RbCl@RbCl"),
-            // 涵虚图标使用指定的完整名字生成。
-            "ReturnVoid" => Some("涵虚@涵虚"),
+
             "新纪元" => Some("新纪元@新纪元"),
             "Shabby_fish" => Some("Shabby_fish@Shabby_fish"),
             _ => None,

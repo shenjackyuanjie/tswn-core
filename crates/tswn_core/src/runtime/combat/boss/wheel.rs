@@ -167,7 +167,12 @@ impl CombatRuntime {
     pub fn drain_plain_wheel_exchange_into(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
         if self.is_quilt(target) || self.quilt_minion_sleeping(target) {
             updates.add(RunUpdate::new_lang(keys::SKL_EXCHANGE, actor.0 as usize, target.0 as usize, 1));
-            updates.add(RunUpdate::new(self.dodge_message_for(target), target.0 as usize, actor.0 as usize, 20));
+            updates.add(RunUpdate::new(
+                self.dodge_message_for(target),
+                target.0 as usize,
+                actor.0 as usize,
+                20,
+            ));
             return;
         }
         let (charge_active, owner_hp, owner_max_hp) = self

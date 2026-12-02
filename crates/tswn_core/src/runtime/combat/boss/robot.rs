@@ -104,7 +104,9 @@ fn scale_time(p: &mut StatePayload, factor: i32) {
     }
 }
 impl CombatRuntime {
-    pub(crate) fn has_robot_boss(&self) -> bool { self.entities.iter().any(|(id, _)| self.is_rosmontic_boss(id, "robot")) }
+    pub(crate) fn has_robot_boss(&self) -> bool {
+        self.has_boss_entities && self.entities.iter().any(|(id, _)| self.is_rosmontic_boss(id, "robot"))
+    }
     fn robot_quote(&mut self, id: EntityIdx, pool: &[&'static str], u: &mut RunUpdates) {
         let i = usize::from(self.rng.next_u8()) % pool.len();
         u.add_newline();

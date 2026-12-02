@@ -7,36 +7,38 @@
  * @typedef {import("./show-types.js").InvolvedSet} InvolvedSet
  */
 
-import { createShowPlayback } from "./show-playback.js?v=20261127restaurant3";
-import { createRateChart } from "./show-rate-chart.js?v=20261125line1";
-import { setupBossPicker } from "./show-boss-picker.js?v=20261126grid1";
-import { setupRateWindow } from "./show-rate-window.js?v=20261125png1";
-import { createThemeControls, setupPlayerHighlight, isEditableKeyTarget, copyTextToClipboard } from "./show-ui.js?v=20261125rates1";
+import { createShowPlayback } from "./show-playback.js";
+import { createThemeControls, setupPlayerHighlight, isEditableKeyTarget, copyTextToClipboard } from "./show-ui.js";
 import {
   buildIconClassCss,
   escapeHtml,
   formatError,
   validateReplayInput,
-} from "./show-utils.js?v=20261125rates1";
-import { buildPlayerDetailHtml } from "./show-detail.js?v=20261125rates1";
-import { renderIdleState, statsPanelHtml } from "./show-render.js?v=20261130md5stats1";
+} from "./show-utils.js";
+import { buildPlayerDetailHtml } from "./show-detail.js";
+import { renderIdleState, statsPanelHtml } from "./show-render.js";
 import {
   createReplayPlan,
   appendFrameToReplayPlan,
   markReplayPlanComplete,
-} from "./show-replay.js?v=20261125rates1";
+} from "./show-replay.js";
 import {
   buildShowShareUrl,
   readStaticReplayInputFromSearch,
-} from "./show-routing.js?v=20261127returnvoid1";
-import { ensureApi, createBattleStreamSource, normalizeStateRateRounds, loadBattleIcon } from "./show-wasm.js?v=20261127restaurant3";
+} from "./show-routing.js";
+import { ensureApi, createBattleStreamSource } from "./show-wasm.js";
+import { scoreCheckpointHtml as cleverCheckpointHtml } from "./show-clever-score-test.js";
+import { parseScoreTestInput, rankTableHtml, scoreCheckpointHtml, startScoreWorker } from "./show-score-test.js";
 
-import { parseScoreTestInput, scoreCheckpointHtml } from "./show-score-test.js?v=20261127returnvoid1";
-import { winRateTableHtml } from "./show-win-rate.js?v=20261130winrate2";
-
-import { BattleStreamController } from "./show-stream.js?v=20261125rates1";
-import { BattleDisplay } from "./show-display.js?v=20261125rates1";
-import { BattleMetrics } from "./show-metrics.js?v=20261125rates1";
+import { BattleStreamController } from "./show-stream.js";
+import { BattleDisplay } from "./show-display.js?v=20261202-team-icons";
+import { BattleMetrics } from "./show-metrics.js";
+import { startLiveRate } from "./show-live-rate.js?v=20261202-background";
+import { createRateChart } from "./show-rate-chart.js";
+import { createMultiRateChart } from "./show-rate-multi.js?v=20261202-bar-color";
+import { rateTeams } from "./show-rate-summary.js?v=20261202-team-icons";
+import { setupRateWindow } from "./show-rate-window.js";
+import { setupBossPicker } from "./show-boss-picker.js";
 
 // ============================================================================
 // 默认示例输入 — 可在页面中直接点击"示例"按钮填入
@@ -70,8 +72,6 @@ const inputName = document.querySelector("#input_name");
 /** @type {HTMLElement} */
 const inputPanel = document.querySelector("#inputPanel");
 /** @type {HTMLElement} */
-const endPanel = document.querySelector("#endPanel");
-/** @type {HTMLElement} */
 const detailPanel = document.querySelector("#detailPanel");
 /** @type {HTMLElement} */
 const inputStatus = document.querySelector("#inputStatus");
@@ -79,6 +79,87 @@ const inputStatus = document.querySelector("#inputStatus");
 const plistMeta = document.querySelector("#plistMeta");
 /** @type {HTMLElement} */
 const headerMeta = document.querySelector("#headerMeta");
+const runtimeModeInfo = document.querySelector("#runtimeModeInfo");
+const replayModeText = runtimeModeInfo.textContent;
+// Clever 配置保持默认原版，使用上游实时统计时互斥。
+const strategySelect=document.querySelector("#strategySelect");
+const cleverSkillMultiplier=document.querySelector("#cleverSkillMultiplier");
+const scoreLegacyOpponents=document.querySelector("#scoreLegacyOpponents");
+strategySelect.value=new URLSearchParams(location.search).get("strategy")==="search"?"search":"legacy";
+cleverSkillMultiplier.value=new URLSearchParams(location.search).get("skillMultiplier")??"1";
+function readCleverSkillMultiplier() {
+ const value=Number(cleverSkillMultiplier.value);
+ if(!Number.isFinite(value)||value<0.1||value>100)throw new Error("技能倍率须为0.1～100");
+ return value;
+}
+let scoreWorker=null;
+const rateToggle = document.querySelector("#liveRateToggle");
+const rateSamples = document.querySelector("#rateSamples");
+const rateHost = document.querySelector("#rateChart");
+strategySelect.addEventListener("change",()=>{if(strategySelect.value==="search"){rateToggle.checked=false;updateRateSettings();}});
+rateToggle.addEventListener("change",()=>{if(rateToggle.checked)strategySelect.value="legacy";});
+const fitRateWindow = setupRateWindow(rateHost);
+const bossChallenge = document.querySelector("#bossChallenge");
+const bossSelect = document.querySelector("#bossSelect");
+const settingsSidebar = document.querySelector("#settingsSidebar");
+const toggleSettingsBtn = document.querySelector("#toggleSettingsBtn");
+const settingsButtons = document.querySelectorAll(".mobile-settings-open");
+const inputSettingsBtn = inputPanel.querySelector(".mobile-settings-open");
+const settingsViewport = matchMedia("(max-width: 900px)");
+let settingsOpen = true;
+let settingsOpener = null;
+let bossPicker = null;
+
+function syncSettings() {
+  const inline = settingsOpen && settingsViewport.matches && !inputPanel.hidden;
+  if (inline && settingsSidebar.parentElement !== inputPanel) {
+    inputSettingsBtn.after(settingsSidebar);
+  } else if (!inline && settingsSidebar.parentElement === inputPanel) {
+    toggleSettingsBtn.before(settingsSidebar);
+  }
+  document.querySelector("#showApp").classList.toggle("settings-collapsed", !settingsOpen);
+  settingsSidebar.classList.toggle("is-open", settingsOpen);
+  const label = settingsOpen ? "收起对局设置" : "展开对局设置";
+  toggleSettingsBtn.setAttribute("aria-expanded", String(settingsOpen));
+  toggleSettingsBtn.setAttribute("aria-label", label);
+  toggleSettingsBtn.title = label;
+  for (const button of settingsButtons) button.setAttribute("aria-expanded", String(settingsOpen));
+}
+
+function setSettingsOpen(open, opener = null) {
+  if (!open) bossPicker?.close();
+  settingsOpen = open;
+  settingsOpener = opener;
+  syncSettings();
+}
+toggleSettingsBtn.addEventListener("click", () => setSettingsOpen(!settingsOpen));
+
+function closeMobileSettings() {
+  const opener = settingsOpener ?? (inputPanel.hidden ? null : inputSettingsBtn);
+  setSettingsOpen(false);
+  opener?.focus();
+}
+
+for (const button of settingsButtons) {
+  button.addEventListener("click", () => {
+    if (settingsOpen) closeMobileSettings();
+    else {
+      setSettingsOpen(true, button);
+      settingsSidebar.querySelector(".mobile-settings-close").focus();
+    }
+  });
+}
+settingsSidebar.querySelector(".mobile-settings-close").addEventListener("click", closeMobileSettings);
+settingsViewport.addEventListener("change", () => {
+  bossPicker?.close();
+  syncSettings();
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !event.defaultPrevented && settingsViewport.matches && settingsOpen) {
+    closeMobileSettings();
+    event.preventDefault();
+  }
+});
 /** @type {HTMLElement} */
 const detailContent = document.querySelector("#detailContent");
 /** @type {HTMLInputElement} */
@@ -90,54 +171,6 @@ const versionInfo = document.querySelector("#versionInfo");
 const coreVersionInfo = document.querySelector("#coreVersionInfo");
 /** @type {HTMLElement} */
 const modulePathInfo = document.querySelector("#modulePathInfo");
-/** @type {HTMLInputElement} */
-const stateRateToggle = document.querySelector("#stateRateToggle");
-/** @type {HTMLInputElement} 每场开始时捕获局数，回放不改变缓存口径。 */
-const stateRateRounds = document.querySelector("#stateRateRounds");
-stateRateRounds.addEventListener("input", () => {
-  stateRateRounds.value = stateRateRounds.value.replace(/[^0-9]/g, "");
-});
-function readStateRateRounds() {
-  const rounds = normalizeStateRateRounds(stateRateRounds.value);
-  stateRateRounds.value = String(rounds);
-  return rounds;
-}
-stateRateRounds.addEventListener("change", readStateRateRounds);
-const strategySelect = document.querySelector("#strategySelect");
-const cleverSkillMultiplier = document.querySelector("#cleverSkillMultiplier");
-/** 每场开始时固定倍率；仅接受十进制数字，空值或越界阻止开始。 */
-function readCleverSkillMultiplier() {
-  const text = cleverSkillMultiplier.value.trim();
-  const value = /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
-  if (!Number.isFinite(value) || value < 0.1 || value > 100) throw new Error("技能倍率请输入0.1～100之间的数字。");
-  return Math.round(value * 1e6) / 1e6;
-}
-cleverSkillMultiplier.value = new URLSearchParams(location.search).get("skillMultiplier") ?? "1";
-/** @type {HTMLInputElement} 评分验证需显式勾选，普通对局不读取此选项。 */
-const scoreLegacyOpponents = document.querySelector("#scoreLegacyOpponents");
-scoreLegacyOpponents.checked = false;
-/** @type {HTMLInputElement} 挑战 Boss：勾选后自动把所选 Boss 追加为对手，无需手写 xx@!。 */
-const bossChallenge = document.querySelector("#bossChallenge");
-/** @type {HTMLSelectElement} */
-const bossSelect = document.querySelector("#bossSelect");
-bossChallenge.checked = false;
-bossSelect.disabled = true;
-bossChallenge.addEventListener("change", () => {
-  bossSelect.disabled = !bossChallenge.checked;
-});
-// 默认原版；开启测算切换到原版，选择 Clever 关闭测算。
-strategySelect.value = new URLSearchParams(window.location.search).get("strategy") === "search" ? "search" : "legacy";
-stateRateToggle.addEventListener("change", () => {
-  if (stateRateToggle.checked) strategySelect.value = "legacy";
-  // 局数未变时继续复用同场历史；重新开启且局数变化时创建新测算。
-  const rounds = readStateRateRounds();
-  if (stateRateToggle.checked && currentBattle && (!currentBattle.state_rates_enabled || currentBattle.state_rate_rounds !== rounds)) void startBattle();
-  else updateStateRates();
-});
-strategySelect.addEventListener("change", () => {
-  if (strategySelect.value === "search") stateRateToggle.checked = false;
-  updateStateRates();
-});
 /** @type {HTMLButtonElement} */
 const startBtn = document.querySelector("#startBtn");
 /** @type {HTMLButtonElement} */
@@ -145,17 +178,11 @@ const sampleBtn = document.querySelector("#sampleBtn");
 /** @type {HTMLButtonElement} */
 const closeInputBtn = document.querySelector("#closeInputBtn");
 /** @type {HTMLButtonElement} */
-const closeEndBtn = document.querySelector("#closeEndBtn");
-/** @type {HTMLButtonElement} */
 const closeDetailBtn = document.querySelector("#closeDetailBtn");
 /** @type {HTMLButtonElement} */
 const saveNicknameBtn = document.querySelector("#saveNicknameBtn");
 /** @type {HTMLButtonElement} */
 const clearNicknameBtn = document.querySelector("#clearNicknameBtn");
-/** @type {HTMLButtonElement} */
-const playAgainBtn = document.querySelector("#playAgainBtn");
-/** @type {HTMLButtonElement} */
-const editNamesBtn = document.querySelector("#editNamesBtn");
 /** @type {HTMLButtonElement} */
 const inputBtn = document.querySelector("#inputBtn");
 /** @type {HTMLButtonElement} */
@@ -182,16 +209,6 @@ const themeDarkIcon = document.querySelector("#themeDarkIcon");
 const rightControls = document.querySelector("#rightControls");
 /** @type {HTMLButtonElement} */
 const toggleControlsBtn = document.querySelector("#toggleControlsBtn");
-const settingsSidebar = document.querySelector("#settingsSidebar");
-for (const button of document.querySelectorAll(".mobile-settings-open")) {
-  button.addEventListener("click", () => settingsSidebar.classList.add("is-mobile-open"));
-}
-document.querySelector(".mobile-settings-close").addEventListener("click", () => {
-  settingsSidebar.classList.remove("is-mobile-open");
-});
-window.matchMedia("(max-width: 900px)").addEventListener("change", event => {
-  if (!event.matches) settingsSidebar.classList.remove("is-mobile-open");
-});
 /** @type {HTMLElement} */
 const stepControls = document.querySelector("#stepControls");
 /** @type {HTMLButtonElement} */
@@ -236,13 +253,15 @@ stepForwardFrameBtn.setAttribute("aria-keyshortcuts", "ArrowDown");
 /** @type {FightReplay|null} 当前已生成的回放数据 */
 let currentBattle = null;
 let streamController = null;
-let scoreWorker = null;
-window.addEventListener("pagehide", () => scoreWorker?.terminate());
 let battleDisplay = null;
 let battleMetrics = null;
 let metricsReported = false;
 let streamError = null;
 let battleGenerationToken = 0;
+let stopScoreWorker = null;
+let liveRate = null;
+let rateSource = null;
+let rateChart = null;
 /** @type {FightState[]} 当前左侧面板对应的状态快照 */
 let currentVisibleStates = [];
 /** @type {number|null} 当前详情面板打开的 playerId */
@@ -285,6 +304,7 @@ const {
   pausePlayback, resumePlayback, togglePausePlayback, stepPlaybackTo,
   stepPlaybackForward, nextVisibleCursor, nextFrameCursor,
 } = createShowPlayback({
+  get liveRate() { return liveRate; },
   get currentBattle() { return currentBattle; }, set currentBattle(value) { currentBattle = value; },
   get streamController() { return streamController; }, set streamController(value) { streamController = value; },
   get battleDisplay() { return battleDisplay; }, set battleDisplay(value) { battleDisplay = value; },
@@ -292,7 +312,7 @@ const {
   get metricsReported() { return metricsReported; }, set metricsReported(value) { metricsReported = value; },
   get streamError() { return streamError; }, set streamError(value) { streamError = value; },
   get battleGenerationToken() { return battleGenerationToken; }, set battleGenerationToken(value) { battleGenerationToken = value; },
-  get currentVisibleStates() { return currentVisibleStates; }, set currentVisibleStates(value) { currentVisibleStates = value; },
+  get currentVisibleStates() { return currentVisibleStates; }, set currentVisibleStates(value) { currentVisibleStates = value; updateStats(value); },
   get speedMode() { return speedMode; }, set speedMode(value) { speedMode = value; },
   get playersById() { return playersById; }, set playersById(value) { playersById = value; },
   get currentPlan() { return currentPlan; }, set currentPlan(value) { currentPlan = value; },
@@ -303,85 +323,18 @@ const {
   get playbackStartedAt() { return playbackStartedAt; }, set playbackStartedAt(value) { playbackStartedAt = value; },
   get playbackPaused() { return playbackPaused; }, set playbackPaused(value) { playbackPaused = value; },
   get playbackFinished() { return playbackFinished; }, set playbackFinished(value) { playbackFinished = value; },
-}, { playerList, battleRows, endPanel, headerMeta, plistMeta, normalBtn, fastBtn, pauseBtn, shareBtn, stepControls, stepBackEventBtn, stepForwardEventBtn, stepBackFrameBtn, stepForwardFrameBtn, rememberPlayers, clearPlayerHighlight, closePanel, visibleStatesForCursor, updateStats, updateStateRates });
+}, { playerList, battleRows, headerMeta, plistMeta, normalBtn, fastBtn, pauseBtn, shareBtn, stepControls, stepBackEventBtn, stepForwardEventBtn, stepBackFrameBtn, stepForwardFrameBtn, rememberPlayers, clearPlayerHighlight, visibleStatesForCursor });
 
 // ============================================================================
 // 胶水函数（直接操作 DOM 或全局状态）
 // ============================================================================
 
-// 图表独立保留 DOM，避免胜率刷新时中断历史滑块拖动。
-let stateRateChart = null;
-
-/** 只显示已播放完的边界，回退时复用对应帧的胜率。 */
-function updateStateRates() {
-  let panel = document.querySelector("#stateRates");
-  if (!panel) { panel = document.createElement("section"); panel.id = "stateRates"; setupRateWindow(panel, exportStateRatesPng); document.body.append(panel); }
-  const enabled = stateRateToggle.checked && currentBattle?.state_rates_enabled && currentBattle.strategy !== "search" && new Set(currentBattle.players.map(p => p.team_index)).size === 2;
-  panel.hidden = !enabled;
-  // 完整播至终局后解锁；同场回退或重播仍保留导出资格。
-  if (currentBattle?.source_done && playbackFinished) currentBattle.rate_export_ready = true;
-  panel.querySelector('.rate-export-png').disabled = !enabled || !currentBattle?.rate_export_ready || panel.dataset.exporting === 'true';
-  const content = panel.querySelector(".rate-window-content");
-  if (!enabled) { content.innerHTML = ""; stateRateChart = null; return; }
-  if (!stateRateChart) {
-    content.innerHTML = '<div class="rate-summary"></div><div class="rate-chart"></div>';
-    stateRateChart = createRateChart(panel.querySelector(".rate-chart"), cursor => stepPlaybackTo(cursor));
-  }
-  const completed = currentPlan?.frames.filter(f => playbackCursor >= f.end).at(-1);
-  const rates = completed?.frame.state_rates ?? currentBattle.initial_rates;
-  const teams = [...new Set(currentBattle.players.map(p => p.team_index))].sort((a,b) => a-b);
-  const inputTeams = [...teams].sort((a,b) => {
-    const group = team => currentBattle.players.find(p => p.team_index === team)?.input_team_index ?? team;
-    return group(a) - group(b);
-  });
-  const rows = inputTeams.map(team => {
-    const names = currentBattle.players.filter(p => p.team_index === team).map(p => {
-      battleDisplay.state(p);
-      const icon = battleDisplay.iconBase64.get(p.icon_key ?? p.id_name ?? ('#' + p.id)) ?? '';
-      return '<span class="rate-member"><img alt="" src="' + escapeHtml(icon) + '">' + escapeHtml(p.id_name ?? p.display_name) + '</span>';
-    }).join("");
-    // 0% 红、50% 黄、100% 绿；高明度底色保持黑字清晰。
-    const percent = rates ? Math.max(0, Math.min(100, rates.counts[teams.indexOf(team)] / rates.rounds * 100)) : null;
-    const badgeStyle = percent == null ? '' : ' style="--rate-hue:' + (percent * 1.2).toFixed(2) + '"';
-    return '<div class="rate-team"><div>' + names + '</div><strong class="rate-value' + (percent == null ? ' is-pending' : '') + '"' + badgeStyle + '>' + (percent == null ? '等待测算' : percent.toFixed(2) + '%') + '</strong></div>';
-  }).join("");
-  const summaryHtml = '<div>' + (rates ? '100% · ' + rates.rounds.toLocaleString() + ' 场' : '每步完整测算 ' + currentBattle.state_rate_rounds.toLocaleString() + ' 场') + '</div>' + rows + (rates?.counts[2] ? '<small>未决 ' + rates.counts[2] + ' 场（计入总场数）</small>' : '');
-  const summary = panel.querySelector(".rate-summary");
-  if (summary.innerHTML !== summaryHtml) summary.innerHTML = summaryHtml;
-  const icons = inputTeams.map(team => {
-    const player = currentBattle.players.find(p => p.team_index === team);
-    battleDisplay.state(player);
-    return battleDisplay.iconBase64.get(player.icon_key ?? player.id_name ?? ('#' + player.id));
-  });
-  stateRateChart.update(currentBattle, currentPlan, playbackCursor, icons);
-}
-
-/** 结束后导出整场缓存，名单读取本场原始输入而非可修改的输入框。 */
-async function exportStateRatesPng() {
-  if (!currentBattle?.rate_export_ready || !stateRateChart) return;
-  const panel = document.querySelector('#stateRates'), button = panel.querySelector('.rate-export-png');
-  panel.dataset.exporting = 'true'; button.disabled = true; button.textContent = '正在导出…';
-  const players = [...currentBattle.players].sort((a,b)=>a.id-b.id);
-  let playerIndex = 0;
-  const rawLines = currentBattle.raw_input.split(/\r?\n/).map(line=>line.trim());
-  const seedLines = rawLines.filter(line=>/^seed:/i.test(line));
-  const rosterLines = rawLines.filter(line=>!/^seed:/i.test(line)).join('\n').trim().replace(/\n{3,}/g,'\n\n').split('\n');
-  const footer = rosterLines.map(text=>{
-    if(!text) return {text:''};
-    const player=players[playerIndex++];
-    if(!player) return {text};
-    battleDisplay.state(player);
-    return {text,icon:battleDisplay.iconBase64.get(player.icon_key ?? player.id_name ?? ('#'+player.id))};
-  });
-  footer.push({text:''},... (seedLines.length ? seedLines : ['seed：（空 seed）']).map(text=>({text})));
-  try { await stateRateChart.downloadPng(footer); }
-  catch (error) { setInputStatus(formatError(error),true); }
-  finally { delete panel.dataset.exporting; button.textContent = '导出 PNG'; updateStateRates(); }
-}
-
-/** 刷新战斗属性表：始终展示全部角色，每行一个。 */
+/**
+ * 记住玩家列表，建立 id→player 的快速查找表。
+ * 原地更新 Map（不替换引用），确保所有持有该 Map 引用的调用方都能看到最新数据。
+ * @param {FightPlayer[]} players
+ */
 function updateStats(states) {
-  updateStateRates();
   let panel = document.querySelector("#battleStats");
   if (!panel) {
     // 回放重建后仍将属性表补在标题下方，日志使用独立滚动容器。
@@ -405,30 +358,6 @@ function updateStats(states) {
   panel.scrollTop = scrollTop;
 }
 
-/**
- * 测试模式顶栏：只展示参与评分／胜率测试的名字，替换上一场战斗的属性条。
- * @param {string[]} names — 当前参与测试的名字
- * @param {string} label — 顶栏前缀，如“评分”“被测”
- */
-function updateTestStats(names, label) {
-  const panel = document.querySelector("#battleStats");
-  if (!panel) return;
-  const list = (names ?? []).filter(Boolean);
-  if (!list.length) {
-    panel.hidden = true;
-    panel.innerHTML = "";
-    return;
-  }
-  panel.hidden = false;
-  panel.innerHTML = `<div class="battle-stat-row"><span class="battle-stat-name">${escapeHtml(label)}</span><span>${escapeHtml(list.join(" / "))}</span></div>`;
-  panel.scrollTop = 0;
-}
-
-/**
- * 记住玩家列表，建立 id→player 的快速查找表。
- * 原地更新 Map（不替换引用），确保所有持有该 Map 引用的调用方都能看到最新数据。
- * @param {FightPlayer[]} players
- */
 function rememberPlayers(players) {
   playersById.clear();
   for (const player of players) {
@@ -539,16 +468,24 @@ function setInputStatus(message, isError = false) {
  */
 function setLoading(loading) {
   startBtn.disabled = loading;
-  strategySelect.disabled = loading;
-  cleverSkillMultiplier.disabled = loading;
-  stateRateToggle.disabled = loading;
-  stateRateRounds.disabled = loading;
   sampleBtn.disabled = loading;
 }
 
+function stopRateChart() {
+  liveRate?.dispose();
+  liveRate = null;
+  rateChart?.dispose();
+  rateChart = null;
+  rateHost.hidden = true;
+}
+
 function clearCurrentReplayView() {
-  scoreWorker?.terminate();
-  scoreWorker = null;
+  stopRateChart();
+  scoreWorker?.terminate();scoreWorker=null;
+  rateSource = null;
+  stopScoreWorker?.();
+  stopScoreWorker = null;
+  runtimeModeInfo.textContent = replayModeText;
   clearPlayerHighlight();
   streamController?.dispose();
   streamController = null;
@@ -562,7 +499,6 @@ function clearCurrentReplayView() {
   playbackPaused = true;
   playbackFinished = false;
   currentVisibleStates = [];
-  closePanel(endPanel);
   closePanel(detailPanel);
   renderIdleState(playerList, battleRows, plistMeta, headerMeta);
   syncPlaybackUi();
@@ -619,7 +555,7 @@ function buildShareUrl(rawInput) {
   return buildShowShareUrl(rawInput, {
     href: window.location.href,
     strategy: currentBattle?.strategy ?? strategySelect.value,
-    skillMultiplier: currentBattle?.skill_multiplier ?? readCleverSkillMultiplier(),
+    skillMultiplier: readCleverSkillMultiplier(),
   });
 }
 
@@ -707,6 +643,7 @@ function closePanel(panel) {
  */
 function openInputEditor(selectAll = false) {
   openPanel(inputPanel);
+  setSettingsOpen(true);
   window.requestAnimationFrame(() => {
     inputName.focus();
     if (selectAll) {
@@ -788,65 +725,6 @@ function clearCurrentNickname() {
  * @param {FightReplay} replay
  * @returns {Promise<void>}
  */
-/**
- * 开始一场新战斗：校验输入 → 生成回放 → 自动播放。
- * @param {{ persistInput?: boolean }} [options]
- * @returns {Promise<void>}
- */
-function startWinRateTest(input, { persistInput }) {
-  if (persistInput) persistInputValue();
-  const generation = ++battleGenerationToken;
-  stopPlaybackLoop();
-  clearCurrentReplayView();
-  playerList.textContent = input.input;
-  plistMeta.textContent = `${input.label} · ${input.groups.length} 组`;
-  headerMeta.textContent = input.label + " · 计算中";
-  battleRows.innerHTML = "";
-  // 顶栏换成当前被测组，避免沿用上一场战斗的属性条。
-  updateTestStats(input.groups[0], "被测");
-  const cancel = document.createElement("button");
-  cancel.textContent = "停止测试";
-  cancel.className = "goBtn";
-  battleRows.append(cancel);
-  closePanel(inputPanel);
-  setInputStatus("正在后台计算各组对其余组的胜率。");
-  let worker;
-  function finish(message, failed = false) {
-    worker?.terminate();
-    if (scoreWorker === worker) scoreWorker = null;
-    cancel.disabled = true;
-    headerMeta.textContent = message;
-    setInputStatus(message, failed);
-  }
-  try {
-    worker = new Worker(new URL("./show-rate-worker.js?v=20261130winrate2", import.meta.url), { type: "module" });
-    scoreWorker = worker;
-    cancel.onclick = () => finish("胜率测试已停止；保留已完成的分组。");
-    worker.onmessage = ({ data }) => {
-      if (generation !== battleGenerationToken || scoreWorker !== worker) return;
-      if (data.type === "progress") {
-        battleRows.innerHTML = "";
-        battleRows.insertAdjacentHTML("beforeend", winRateTableHtml(data.progress));
-        headerMeta.textContent = `${input.label} · 已完成 ${data.progress.length}/${input.groups.length} 组`;
-        // 顶栏跟随当前被测组刷新。
-        updateTestStats(input.groups[data.current ?? input.groups.length - 1], "被测");
-      } else if (data.type === "done") {
-        battleRows.innerHTML = "";
-        battleRows.insertAdjacentHTML("beforeend", winRateTableHtml(data.results));
-        finish(input.label + " · 已完成");
-      } else if (data.type === "error") {
-        finish("胜率测试失败：" + data.message, true);
-      }
-    };
-    worker.onerror = event => {
-      if (generation === battleGenerationToken && scoreWorker === worker) finish("胜率测试失败：" + (event.message || "后台计算异常"), true);
-    };
-    worker.postMessage({ groups: input.groups });
-  } catch (error) {
-    finish("胜率测试启动失败：" + formatError(error), true);
-  }
-}
-
 function startScoreTest(input, { persistInput }) {
   if (persistInput) persistInputValue();
   const generation = ++battleGenerationToken;
@@ -878,13 +756,13 @@ function startScoreTest(input, { persistInput }) {
     setInputStatus(message, failed);
   }
   try {
-    worker = new Worker(new URL("./show-score-worker.js?v=20261127returnvoid1", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./show-clever-score-worker.js", import.meta.url), { type: "module" });
     scoreWorker = worker;
     cancel.onclick = () => finish("评分已停止；保留已完成的检查点。");
     worker.onmessage = ({ data }) => {
       if (generation !== battleGenerationToken || scoreWorker !== worker) return;
       if (data.type === "checkpoint") {
-        battleRows.insertAdjacentHTML("beforeend", scoreCheckpointHtml(data.progress));
+        battleRows.insertAdjacentHTML("beforeend", cleverCheckpointHtml(data.progress));
         headerMeta.textContent = label + (data.progress.done ? " · 已完成" : " · 已完成 10%，继续测试至 10000 场");
       } else if (data.type === "done") {
         finish(label + " · 已完成 10000 场，已停止。");
@@ -901,11 +779,97 @@ function startScoreTest(input, { persistInput }) {
   }
 }
 
-/** 勾选“挑战 Boss”时把所选 Boss 作为独立对手组追加到输入，省去手写 xx@!。 */
-function withChallengeBoss(raw) {
-  if (!bossChallenge.checked) return raw;
-  const boss = bossSelect.value.trim();
-  return boss ? `${raw}\n\n${boss}@!` : raw;
+function updateTestStats(names, label) {
+  const panel = document.querySelector("#battleStats");
+  if (!panel) return;
+  const list = (names ?? []).filter(Boolean);
+  if (!list.length) {
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
+  panel.hidden = false;
+  panel.innerHTML = `<div class="battle-stat-row"><span class="battle-stat-name">${escapeHtml(label)}</span><span>${escapeHtml(list.join(" / "))}</span></div>`;
+  panel.scrollTop = 0;
+}
+
+function showScoreTest(scoreInput) {
+  if(strategySelect.value==="search" && scoreInput.mode!=="win_rate" && scoreInput.groups?.length<=1){startScoreTest(scoreInput,{persistInput:false});return;}
+  const { input, label, groups } = scoreInput;
+  const progressText = "累计 1000 场和 10000 场时显示结果";
+  const cancel = document.createElement("button");
+  cancel.className = "goBtn inline";
+  cancel.textContent = "停止测试";
+  const names = document.createElement("div");
+  names.className = "score-test-names";
+  names.textContent = input;
+  playerList.replaceChildren(names);
+  plistMeta.textContent = label + (groups ? ` · ${groups.length} 队` : " · 固定 10000 场");
+  runtimeModeInfo.textContent = "使用 Worker 在后台计算。";
+  headerMeta.textContent = label + " · 计算中，" + progressText + "。";
+  const results = document.createElement("div");
+  battleRows.replaceChildren(cancel, results);
+  closePanel(inputPanel);
+  setLoading(false);
+  setInputStatus("正在后台计算" + label + "。");
+
+  function finish(message, isError = false) {
+    stopScoreWorker?.();
+    stopScoreWorker = null;
+    cancel.disabled = true;
+    headerMeta.textContent = message;
+    setInputStatus(message, isError);
+  }
+
+  cancel.onclick = () => finish(label + " · 已停止，保留已完成的结果。");
+  try {
+    stopScoreWorker = startScoreWorker(scoreInput, {
+      onCheckpoint(progress) {
+        if (groups) {
+          results.innerHTML = rankTableHtml(progress.table);
+          const message = `${label} · 已完成 ${progress.table.total.toLocaleString()} 场。`;
+          if (progress.done) finish(message);
+          else headerMeta.textContent = message;
+        } else {
+          results.insertAdjacentHTML("beforeend", scoreCheckpointHtml(progress));
+          if (progress.done) finish(label + " · 完成 10000 场。");
+          else headerMeta.textContent = label + " · 已完成 10%，继续计算。";
+        }
+      },
+      onError(message) {
+        finish(label + "失败：" + message, true);
+      },
+    });
+  } catch (error) {
+    finish(label + "启动失败：" + formatError(error), true);
+  }
+}
+
+function readRateSamples() {
+  const samples = rateSamples.valueAsNumber;
+  if (!Number.isInteger(samples) || samples < 1 || samples > Number(rateSamples.max)) {
+    throw new Error(`每回合采样场数须为 1～${rateSamples.max} 的整数。`);
+  }
+  return samples;
+}
+
+function showRateChart(samples) {
+  if(strategySelect.value==="search")return;
+  stopRateChart();
+  rateHost.hidden = false;
+  fitRateWindow();
+  const teams = rateTeams(currentBattle.players, battleDisplay);
+  rateChart = teams.length > 2
+    ? createMultiRateChart(rateHost, samples, teams, stepPlaybackTo)
+    : createRateChart(rateHost, samples, stepPlaybackTo, teams);
+  try {
+    if (teams.length < 2) throw new Error("实时胜率需要至少两队自动对战。");
+    const worker = new Worker(new URL("./show-rate-worker.js?v=20261202-background", import.meta.url), { type: "module" });
+    liveRate = startLiveRate({ ...rateSource, teamCount: teams.length, initialStates: currentBattle.initial_states }, samples, worker, rateChart.render);
+    if (currentPlan) liveRate.seek(currentPlan, playbackCursor);
+  } catch (error) {
+    rateChart.render([], 0, formatError(error));
+  }
 }
 
 async function startBattle({ persistInput = true } = {}) {
@@ -917,58 +881,61 @@ async function startBattle({ persistInput = true } = {}) {
     return;
   }
   let scoreInput;
-  try { scoreInput = parseScoreTestInput(rawInput); if (strategySelect.value === "search") readCleverSkillMultiplier(); }
-  catch (error) { setInputStatus(formatError(error), true); openInputEditor(); return; }
-  const battleInput = scoreInput == null ? withChallengeBoss(rawInput) : rawInput;
-  const inputError = validateReplayInput(scoreInput?.input ?? battleInput);
+  let samples = 0;
+  try {
+    scoreInput = parseScoreTestInput(rawInput);
+    if (!scoreInput && rateToggle.checked) samples = readRateSamples();
+  } catch (error) {
+    setInputStatus(error.message, true);
+    openInputEditor();
+    return;
+  }
+  const inputError = validateReplayInput(scoreInput?.input ?? rawInput);
   if (inputError) {
     setInputStatus(inputError, true);
     openInputEditor();
     return;
   }
 
-  if (scoreInput != null) {
-    if ((scoreInput.groups?.length ?? 0) > 1) {
-      startWinRateTest(scoreInput, { persistInput });
-    } else {
-      startScoreTest(scoreInput, { persistInput });
-    }
-    return;
-  }
-
-  speedMode = DEFAULT_SPEED_MODE;
+  setSettingsOpen(false);
+  if (!scoreInput) speedMode = DEFAULT_SPEED_MODE;
   if (persistInput) {
     persistInputValue();
   }
   const generation = ++battleGenerationToken;
   stopPlaybackLoop();
   clearCurrentReplayView();
+  if (scoreInput) {
+    if(strategySelect.value==="search" && !scoreInput.groups) { startScoreTest({...scoreInput,groups:[scoreInput.input.split("\n")]},{persistInput:false});return; }
+    showScoreTest(scoreInput);
+    return;
+  }
+
   battleMetrics = new BattleMetrics({ startedAt: clickStartedAt });
   metricsReported = false;
   setLoading(true);
   setInputStatus("正在准备战斗...");
 
-  // 在异步加载前固定本场配置，避免同一条胜率曲线混用采样量。
-  const rateRounds = readStateRateRounds();
-  const strategy = strategySelect.value;
-  const ratesEnabled = stateRateToggle.checked;
-  const skillMultiplier = strategy === "search" ? readCleverSkillMultiplier() : 1;
   let source = null;
   try {
-    source = await createBattleStreamSource(battleInput, versionInfo, coreVersionInfo, modulePathInfo, { metrics: battleMetrics, strategy, skillMultiplier, stateRates: ratesEnabled, stateRateRounds: rateRounds });
+    const battleInput = bossChallenge.checked ? rawInput + "\n\n" + bossSelect.value + "@!" : rawInput;
+    const strategy=strategySelect.value;
+    const skillMultiplier=readCleverSkillMultiplier();
+    source = await createBattleStreamSource(battleInput, versionInfo, coreVersionInfo, modulePathInfo, { metrics: battleMetrics,strategy,skillMultiplier });
     if (generation !== battleGenerationToken) { source.dispose(); return; }
     currentBattle = {
-      raw_input: source.raw_input, seed_line: source.seed_line, strategy, skill_multiplier: skillMultiplier, state_rates_enabled: ratesEnabled, state_rate_rounds: rateRounds,
-      players: source.players, initial_states: source.initial_states, initial_rates: source.initial_rates,
+      raw_input: source.raw_input, seed_line: source.seed_line,
+      strategy, skill_multiplier:skillMultiplier,
+      players: source.players, initial_states: source.initial_states,
       frames: [], result: null, source_done: false,
       winner_ids: [], final_states: source.initial_states,
     };
     battleDisplay = new BattleDisplay(source.players, key => source.loadIcon(key), nicknameForKey);
+    rateSource = { raw_input: source.raw_input, sessionOptions: source.sessionOptions, wasmFiles: source.wasmFiles };
     // 在首次拉取源代码前，初始 DOM 和加载状态已经就绪。
     closePanel(inputPanel);
     beginReplayPlayback(currentBattle, { autoPlay: false });
-    // 对局注明固定倍率，编辑下场配置不会改变本场规则。
-    document.querySelector("#runtimeModeInfo").textContent = strategy === "search" ? `Clever 混合v1 · 技能储备倍率×${skillMultiplier}` : "原版策略";
+    if (samples) showRateChart(samples);
     battleMetrics.initialRendered();
     setLoading(false);
     setInputStatus("战斗已开始，正在逐帧播放。");
@@ -988,6 +955,7 @@ async function startBattle({ persistInput = true } = {}) {
         currentBattle.final_states = event.data.final_states;
         currentBattle.winner_ids = event.data.winner_ids;
         markReplayPlanComplete(currentPlan, event.data);
+        liveRate?.seek(currentPlan, playbackCursor);
       } else if (event.type === "error") {
         failStreaming(event.error);
       }
@@ -996,6 +964,7 @@ async function startBattle({ persistInput = true } = {}) {
     void autoplayFromCurrentCursor();
   } catch (error) {
     if (generation !== battleGenerationToken) return;
+    liveRate?.dispose();
     streamController?.dispose();
     source?.dispose();
     setInputStatus(formatError(error), true);
@@ -1010,6 +979,7 @@ async function startBattle({ persistInput = true } = {}) {
  * @returns {Promise<void>}
  */
 function failStreaming(error) {
+  liveRate?.dispose();
   streamError = error;
   pausePlayback();
   streamController?.dispose();
@@ -1017,8 +987,11 @@ function failStreaming(error) {
 }
 
 window.addEventListener("pagehide", () => {
+  liveRate?.dispose();
   battleGenerationToken += 1;
   stopPlaybackLoop();
+  stopScoreWorker?.();
+  stopScoreWorker = null;
   streamController?.dispose();
 });
 
@@ -1063,16 +1036,28 @@ startBtn.addEventListener("click", () => {
   void startBattle();
 });
 
-// 再来一局：关闭结束面板，重播当前回放
-playAgainBtn.addEventListener("click", () => {
-  closePanel(endPanel);
-  void replayCurrent();
+// 结算表随播放游标重建，操作统一由战报容器接收。
+battleRows.addEventListener("click", (event) => {
+  const button = event.target instanceof Element ? event.target.closest("[data-result-action]") : null;
+  if (button?.dataset.resultAction === "replay") void replayCurrent();
+  if (button?.dataset.resultAction === "edit") openInputEditor(true);
 });
 
-// 刷新按钮：重播当前回放
 refreshBtn.addEventListener("click", () => {
-  void replayCurrent();
+  if (currentBattle) stepPlaybackTo(0);
+  else openInputEditor();
 });
+
+function updateRateSettings() {
+  rateSamples.disabled = !rateToggle.checked;
+  if (!rateToggle.checked) {
+    stopRateChart();
+  } else if (rateSource && rateSamples.reportValidity()) {
+    showRateChart(readRateSamples());
+  }
+}
+rateToggle.addEventListener("change", updateRateSettings);
+rateSamples.addEventListener("change", updateRateSettings);
 
 shareBtn.addEventListener("click", () => {
   void copyCurrentShareUrl();
@@ -1105,12 +1090,6 @@ playerList.addEventListener("click", (event) => {
   if (Number.isFinite(playerId)) {
     openPlayerDetail(playerId);
   }
-});
-
-// 编辑名字按钮：关闭结束面板并打开输入编辑
-editNamesBtn.addEventListener("click", () => {
-  closePanel(endPanel);
-  openInputEditor(true);
 });
 
 // 播放按钮：normal 速度播放
@@ -1164,7 +1143,8 @@ stepForwardFrameBtn.addEventListener("click", () => {
 
 // 键盘快捷键
 document.addEventListener("keydown", (event) => {
-  if (event.defaultPrevented || isEditableKeyTarget(event.target)) {
+  if (event.defaultPrevented || isEditableKeyTarget(event.target) ||
+      event.target.closest?.("#settingsSidebar,#toggleSettingsBtn,.boss-choice-list,.rate-window-header,.mobile-settings-open")) {
     return;
   }
   if (!event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -1208,12 +1188,8 @@ document.addEventListener("keydown", (event) => {
 closeInputBtn.addEventListener("click", () => {
   if (currentBattle) {
     closePanel(inputPanel);
+    if (settingsViewport.matches) setSettingsOpen(false);
   }
-});
-
-// 关闭结束面板
-closeEndBtn.addEventListener("click", () => {
-  closePanel(endPanel);
 });
 
 closeDetailBtn.addEventListener("click", () => {
@@ -1259,6 +1235,8 @@ nicknameInput.addEventListener("keydown", (event) => {
 async function main() {
   const staticInput = readStaticReplayInputFromUrl();
   if (staticInput?.ok) {
+    // 分享链接已经包含挑战 Boss，防止浏览器恢复勾选状态时重复追加。
+    bossChallenge.checked = false;
     inputName.value = staticInput.input;
   }
 
@@ -1274,7 +1252,13 @@ async function main() {
 
   try {
     const api = await ensureApi(versionInfo, coreVersionInfo, modulePathInfo);
-    setupBossPicker(bossSelect, bossChallenge, name => loadBattleIcon(api, name + "@!"));
+    bossPicker = setupBossPicker(bossSelect, bossChallenge, name => api.name_to_png_base64(name + "@!"));
+    if (api.BattleSession?.state_rate_max_samples) {
+      rateSamples.max = String(api.BattleSession.state_rate_max_samples());
+    } else {
+      rateToggle.disabled = true;
+      rateToggle.title = "当前 WASM 包未提供实时胜率";
+    }
     if (staticInput?.ok) {
       await startBattle({ persistInput: false });
       return;

@@ -103,8 +103,8 @@ impl CombatRuntime {
         let id = self.entities.next_spawn_idx(&template);
         self.effects.push(QueuedEffect::SpawnWithMessage {
             caster: actor,
-            template,
-            message: "[0]: [1]已被完全模拟".to_owned(),
+            template: Box::new(template),
+            message: "[0]: [1]已被完全模拟".into(),
         });
         self.drain_effects_into(updates);
         let e = self.entities.get_mut(id).unwrap();

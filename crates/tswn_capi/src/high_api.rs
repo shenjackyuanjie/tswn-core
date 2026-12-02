@@ -256,6 +256,42 @@ pub unsafe extern "C" fn tswn_win_rate_summary_json_with_eval_rq(
     })
 }
 
+/// 使用默认胜率口径返回同场混战的队伍名次表。
+///
+/// # Safety
+///
+/// 输入为有效 UTF-8 C 字符串，输出指针须可写；成功后使用 `tswn_str_free` 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tswn_rank_distribution_json(
+    raw_text_utf8: *const c_char,
+    n: usize,
+    thread: u32,
+    out_json: *mut tswn_str_t,
+) -> tswn_status_t {
+    unsafe { tswn_rank_distribution_json_with_eval_rq(raw_text_utf8, n, thread, crate::tswn_win_rate_eval_rq(), out_json) }
+}
+
+/// 使用指定评估口径返回各队名次的次数与百分比。
+///
+/// # Safety
+///
+/// 输入指针须指向 NUL 结尾的 UTF-8 字符串，输出指针须对齐、可写且不与输入重叠。
+/// 成功输出归调用方所有，须以 `tswn_str_free` 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tswn_rank_distribution_json_with_eval_rq(
+    raw_text_utf8: *const c_char,
+    n: usize,
+    thread: u32,
+    eval_rq: f64,
+    out_json: *mut tswn_str_t,
+) -> tswn_status_t {
+    ffi_boundary(|| {
+        let raw = unsafe { read_utf8(raw_text_utf8, "raw_text_utf8")? };
+        let result = core_cli_api::rank_distribution(&raw, n, Some(eval_rq), thread).map_err(cli_api_error)?;
+        write_json_result(out_json, &result)
+    })
+}
+
 /// 将两个多行队伍文本组合为对局，使用默认胜率口径返回摘要 JSON。
 ///
 /// # Safety

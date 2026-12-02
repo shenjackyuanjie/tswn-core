@@ -53,7 +53,15 @@ fn return_always_uses_action_and_spawns_one_or_two_only_on_half_the_draws() {
         let mut r = runner.clone();
         let rt = r.runtime_mut();
         rt.rng = crate::rc4::RC4::new(seed.to_string().as_bytes(), 1);
-        rt.entities.get_mut(boss).unwrap().runtime.squall.as_mut().unwrap().turn = 2;
+        rt.entities
+            .get_mut(boss)
+            .unwrap()
+            .runtime
+            .boss
+            .as_deref_mut()
+            .and_then(|b| b.squall.as_mut())
+            .unwrap()
+            .turn = 2;
         let mut u = RunUpdates::new();
         rt.drain_squall_action_into(boss, &mut u);
         let count = rt.entities.iter().filter(|(_, e)| e.template.name == "猎豹").count();
@@ -77,7 +85,15 @@ fn every_enemy_main_action_gives_sample_and_summons_do_not() {
         rt.finish_squall_action(Some(*enemy), &mut u);
     }
     assert_eq!(rt.entities.get(boss).unwrap().runtime.squall.as_ref().unwrap().samples, 6);
-    rt.entities.get_mut(boss).unwrap().runtime.squall.as_mut().unwrap().samples = 0;
+    rt.entities
+        .get_mut(boss)
+        .unwrap()
+        .runtime
+        .boss
+        .as_deref_mut()
+        .and_then(|b| b.squall.as_mut())
+        .unwrap()
+        .samples = 0;
     rt.tiger_spawn_leopard(enemies[0], &mut u);
     let child = rt.entities.iter().find(|(_, e)| e.template.name == "猎豹").unwrap().0;
     rt.finish_squall_action(Some(child), &mut u);
@@ -88,7 +104,15 @@ fn model_consumes_two_samples_and_keeps_separate_hits() {
     let (mut runner, boss, _) = battle();
     let rt = runner.runtime_mut();
     let mut u = RunUpdates::new();
-    rt.entities.get_mut(boss).unwrap().runtime.squall.as_mut().unwrap().samples = 6;
+    rt.entities
+        .get_mut(boss)
+        .unwrap()
+        .runtime
+        .boss
+        .as_deref_mut()
+        .and_then(|b| b.squall.as_mut())
+        .unwrap()
+        .samples = 6;
     rt.squall_weighted(boss, &mut u);
     assert_eq!(rt.entities.get(boss).unwrap().runtime.squall.as_ref().unwrap().samples, 4);
     assert!(u.updates.iter().any(|u| u.message.contains("建立模型")));
@@ -99,7 +123,15 @@ fn pager_accelerates_both_teams_and_forces_permanent_red_next_action() {
     let (mut runner, boss, _) = battle();
     let rt = runner.runtime_mut();
     let mut u = RunUpdates::new();
-    rt.entities.get_mut(boss).unwrap().runtime.squall.as_mut().unwrap().turn = 3;
+    rt.entities
+        .get_mut(boss)
+        .unwrap()
+        .runtime
+        .boss
+        .as_deref_mut()
+        .and_then(|b| b.squall.as_mut())
+        .unwrap()
+        .turn = 3;
     let speeds: Vec<_> = rt.entities.iter().map(|(id, e)| (id, e.runtime.speed)).collect();
     rt.squall_pager(boss, &mut u);
     for (id, speed) in speeds {
@@ -155,7 +187,15 @@ fn barrage_uses_all_samples_and_is_unavoidable() {
     let (mut runner, boss, enemies) = battle();
     let rt = runner.runtime_mut();
     let mut u = RunUpdates::new();
-    rt.entities.get_mut(boss).unwrap().runtime.squall.as_mut().unwrap().samples = 6;
+    rt.entities
+        .get_mut(boss)
+        .unwrap()
+        .runtime
+        .boss
+        .as_deref_mut()
+        .and_then(|b| b.squall.as_mut())
+        .unwrap()
+        .samples = 6;
     for id in enemies {
         let e = rt.entities.get_mut(id).unwrap();
         e.runtime.hp = 100000;

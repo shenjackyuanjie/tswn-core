@@ -3,9 +3,18 @@ export type BattleStatus = "running" | "finished" | "truncated";
 export type BattleStopReason = "winner" | "max_rounds" | "no_progress" | "paused";
 export type BattleMinionKind = "clone" | "summon" | "shadow" | "zombie";
 export type BattleUpdateType = "win" | "none" | "next_line";
-export type BattleTone = "dialogue" | "normal" | "damage" | "recover" | "knockout" | "status_exit";
+export type BattleTone = "normal" | "damage" | "recover" | "knockout" | "status_exit" | "dialogue";
 export type BattleReplayTextPartKind = "text" | "highlight" | "player" | "data";
 export type BattleReplayOptions = BattleOptions;
+
+/** 各队名次的计数与百分比。行按输入队伍排列，第 0 列是第一名。 */
+export interface RankDistribution {
+    teams: string[][];
+    counts: number[][];
+    percentages: number[][];
+    total: number;
+    unresolved: number;
+}
 
 export interface BattleReplay {
     /** 受控单位逼停回放时是等待指令的实体 id；非暂停时不出现。 */

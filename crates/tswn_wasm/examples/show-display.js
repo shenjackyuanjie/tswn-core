@@ -8,6 +8,21 @@ export class BattleDisplay {
         this.nicknameForKey = nicknameForKey;
         this.iconClasses = new Map();
         this.iconBase64 = new Map();
+        const leaders = new Map();
+        this.teamLeaders = new Map();
+        for (const player of players) {
+            const team = player.input_team_index;
+            if (team == null || player.owner_id != null) continue;
+            const first = leaders.get(team);
+            if (!first) {
+                leaders.set(team, player);
+            } else {
+                // 实体 ID 按输入顺序分配，运行时的队伍和行动顺序可能被打乱。
+                const leader = player.id < first.id ? player : first;
+                leaders.set(team, leader);
+                this.teamLeaders.set(team, leader);
+            }
+        }
     }
 
     nickname(actor) {
@@ -17,7 +32,10 @@ export class BattleDisplay {
     }
 
     state(actor) {
-        const iconKey = actor.icon_key ?? actor.id_name ?? `#${actor.id}`;
+        const root = this.roots.get(actor.root_owner_id ?? actor.owner_id ?? actor.id);
+        const leader = this.teamLeaders.get(actor.input_team_index ?? root?.input_team_index);
+        const iconActor = leader ?? actor;
+        const iconKey = iconActor.icon_key ?? iconActor.id_name ?? `#${iconActor.id}`;
         if (!this.iconClasses.has(iconKey)) {
             const icon = this.loadIcon(iconKey);
             this.iconClasses.set(iconKey, this.iconClasses.size + 1);
@@ -34,6 +52,7 @@ export class BattleDisplay {
             _raw_display_name: rawName,
             display_name: name,
             display_label: displayLabel,
+            icon_key: iconKey,
             icon_class_id: this.iconClasses.get(iconKey),
         };
     }

@@ -141,8 +141,8 @@ impl CombatRuntime {
         let idx = self.entities.next_spawn_idx(&template);
         self.effects.push(QueuedEffect::SpawnWithMessage {
             caster: actor,
-            template,
-            message: "召唤出[1]".to_owned(),
+            template: Box::new(template),
+            message: "召唤出[1]".into(),
         });
         self.drain_effects_into(updates);
         let charm = self.registry.skill_id_by_export_name(BuiltinActiveSkill::Charm.export_name()).unwrap();
@@ -189,7 +189,7 @@ impl CombatRuntime {
             e.template.id_key_name = BIG_KEY.to_owned();
             e.template.max_hp *= 2;
             e.runtime.hp *= 2;
-            e.runtime.rosmontic.as_mut().unwrap().actions = 0;
+            e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()).unwrap().actions = 0;
             updates.add(RunUpdate::new("[1]变成了[大]", actor.0 as usize, target.0 as usize, 1));
             // 三句成长台词等概率抽取，沿用共用台词渲染。
             let quotes = ["还是大了", "我觉得大了", "其实我不太欣赏的来小"];

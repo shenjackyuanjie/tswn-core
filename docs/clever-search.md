@@ -74,7 +74,11 @@ cargo build --release -p tswn_core --bin clever-search --features 'no_debug,mima
 - 发布源固定为本项目 KODU16/tswn-core-clever 的 main；仅在用户明确要求时同步 shenjackyuanjie/tswn-core，合并后保留 Clever 搜索与评分扩展。后续修改应从这里验证、提交并发布至 Clever main。
 - KODU16/kodu16.github.io 的 Pages 工作流每 5 分钟检查 Clever main，对比线上 build.json，只在版本变化时重建，WASM 和前端取同一提交。GitHub 定时任务可能延迟；手动运行主页部署工作流可立即同步。
 
-## 原版双队逐步胜率
+## 2026-12-03 上游实时统计同步
+
+已同步上游 main 7b881eb2，实时统计改由独立 Worker 在后台采样整场对局，支持双队胜率和多队名次期望；回放、曲线和设置栏采用上游新版实现。Clever 混合 v3、技能储备倍率和评分验证继续保留，实时统计与 Clever 互斥。同步范围与兼容处理见 [同步记录](upstream-sync-2026-12-03.md)。下节保留的是旧版双队逐步采样实现记录。
+
+## 历史：原版双队逐步胜率
 
 右侧对局设置栏底部的“逐步胜率测算”默认关闭，仅适用于两支队伍，与 Clever 互斥。页面默认原版，显式选择 Clever 或 strategy=search 分享链接才启用搜索。战斗中首次开启测算会重新开始当前输入，以补齐所有步骤；关闭只隐藏面板，局数未变时再开启复用当前缓存；局数变化后重新开启会创建新测算。
 

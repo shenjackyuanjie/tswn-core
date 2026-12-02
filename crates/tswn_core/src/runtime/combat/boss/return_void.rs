@@ -258,8 +258,8 @@ impl CombatRuntime {
         let child = self.entities.next_spawn_idx(&t);
         self.effects.push(QueuedEffect::SpawnWithMessage {
             caster: id,
-            template: t,
-            message: "召唤出[1]".to_owned(),
+            template: Box::new(t),
+            message: "召唤出[1]".into(),
         });
         self.drain_effects_into(u);
         let e = self.entities.get_mut(child).unwrap();

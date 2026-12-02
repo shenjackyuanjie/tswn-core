@@ -689,6 +689,13 @@ impl RuntimeRunner {
 }
 
 impl PreparedRuntimeRunner {
+    pub fn use_builtin_duel_views(&mut self, batch: super::batch::BuiltinWinRateBatch) {
+        let runtime = &mut self.prototype.runtime;
+        if !runtime.has_boss_entities && self.battle_roster.has_small_team_identity_keys() {
+            runtime.world.use_builtin_duel_views(batch);
+        }
+    }
+
     /// 按默认 eval_rq 从混合 roster 预构建可复用阵容。
     pub fn from_custom_mixed_roster(
         raw_groups: &[Vec<String>],
@@ -748,7 +755,11 @@ impl PreparedRuntimeRunner {
     ///
     /// 返回值已带空 seed 的初始状态；需要特定 seed 时，在推进前调用
     /// [`Self::reset_with_seed`]。不要让多个 worker 共享同一个可变 runner。
-    pub fn new_reusable_runner(&self) -> RuntimeRunner { self.prototype.clone() }
+    pub fn new_reusable_runner(&self) -> RuntimeRunner {
+        let mut runner = self.prototype.clone();
+        runner.runtime.entities.isolate_worker_skill_layouts();
+        runner
+    }
 
     /// 从同一准备模板恢复下一局，保留可复用容器容量并应用本场 seed。
     ///
@@ -965,6 +976,7 @@ impl PreparedRuntimeRunner {
         runner.runtime.scratch.clear();
         // 复用对局恢复原始 Boss 槽，不能携带上场新增实体的科研状态。
         runner.runtime.squall_bosses.clone_from(&self.prototype.runtime.squall_bosses);
+        runner.runtime.has_boss_entities = self.prototype.runtime.has_boss_entities;
         runner.runtime.slots.reset_battle_state_from(&self.prototype.runtime.slots);
         // 外部脚本与受控队伍属于单场设置，下一场必须从零开始，避免暂停或残留指令跨局泄漏。
         runner.runtime.control.reset();

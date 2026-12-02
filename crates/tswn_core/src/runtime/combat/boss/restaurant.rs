@@ -110,7 +110,7 @@ impl CombatRuntime {
         e.runtime.shield = 0;
         e.states.clear_score_profile_for_reuse();
         e.states.immune_to_effects = true;
-        let s = e.runtime.rosmontic.as_mut().unwrap();
+        let s = e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()).unwrap();
         let restaurant = s.restaurant.take();
         **s = Default::default();
         s.restaurant = restaurant;
@@ -411,7 +411,10 @@ impl CombatRuntime {
         t.speed = 0;
         let dish = self.entities.next_spawn_idx(&t);
         // 入场只更新菜品状态，烹饪日志统一由下面的一句给出。
-        self.effects.push(QueuedEffect::SpawnSilent { caster: id, template: t });
+        self.effects.push(QueuedEffect::SpawnSilent {
+            caster: id,
+            template: Box::new(t),
+        });
         self.drain_effects_into(u);
         let e = self.entities.get_mut(dish).unwrap();
         e.template.id_key_name = DISH.to_owned();

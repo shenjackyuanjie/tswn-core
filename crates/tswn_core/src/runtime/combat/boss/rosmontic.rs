@@ -33,7 +33,7 @@ impl CombatRuntime {
         }
         if self.is_rosmontic_boss(actor, "rin") {
             let entity = self.entities.get_mut(actor).unwrap();
-            let state = entity.runtime.rosmontic.as_mut().unwrap();
+            let state = entity.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()).unwrap();
             state.actions += 1;
             let turn = state.actions;
             let text = match turn {
@@ -68,8 +68,9 @@ impl CombatRuntime {
             .get_mut(actor)
             .unwrap()
             .runtime
-            .rosmontic
-            .as_mut()
+            .boss
+            .as_deref_mut()
+            .and_then(|b| b.rosmontic.as_mut())
             .unwrap()
             .charge_target
             .take();
@@ -114,7 +115,7 @@ impl CombatRuntime {
             return;
         }
         entity.runtime.magic_point -= cost;
-        let state = entity.runtime.rosmontic.as_mut().unwrap();
+        let state = entity.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()).unwrap();
         state.charge_target = Some(target);
         state.break_on_damage = entity.runtime.hp > 199;
         entity.runtime.move_state.speed_points += entity.runtime.magic * 3;
@@ -130,7 +131,7 @@ impl CombatRuntime {
             return;
         }
         let entity = self.entities.get_mut(target).unwrap();
-        let state = entity.runtime.rosmontic.as_mut().unwrap();
+        let state = entity.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()).unwrap();
         if state.break_on_damage && state.charge_target.take().is_some() {
             self.rosmontic_message(target, "[0]的剑技被打断了", updates);
         }
@@ -141,7 +142,7 @@ impl CombatRuntime {
             return false;
         }
         let entity = self.entities.get_mut(target).unwrap();
-        let state = entity.runtime.rosmontic.as_mut().unwrap();
+        let state = entity.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()).unwrap();
         if entity.runtime.hp > 0 || state.resolve_used {
             return false;
         }

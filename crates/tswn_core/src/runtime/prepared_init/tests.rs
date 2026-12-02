@@ -55,3 +55,37 @@ fn split_namerena_raw_normalizes_crlf_and_cr_before_parsing() {
     }
     panic!("换行符回归对局在上限内未产生胜者");
 }
+
+#[test]
+fn small_team_seed_views_match_scalar_with_inactive_players() {
+    let groups = [vec!["a".to_owned(), "b".to_owned()], vec!["c".to_owned(), "d".to_owned()]];
+    for alive in [[false, true, true, false], [true, true, false, false]] {
+        let mut roster = RuntimeRunner::prepare_groups_with_eval_rq(&groups, crate::namerena::eval_name::WIN_RATE_EVAL_RQ)
+            .unwrap()
+            .battle_roster;
+        roster.player_alive.copy_from_slice(&alive);
+        roster.prepare_small_team_seed_views();
+        assert!(roster.small_team_seed_views.is_some());
+        let mut states: [_; 4] = std::array::from_fn(|_| roster.new_seed_state());
+        let mut scalar = roster.new_seed_state();
+        for start in (0..128).step_by(4) {
+            let keys: [_; 4] = std::array::from_fn(|lane| {
+                let mut key = String::new();
+                let seed = format!("seed:{}@!", PROFILE_START as usize + start + lane);
+                roster.refill_seed_key(&[seed], &mut key);
+                key
+            });
+            let rngs = roster.prepare_seed_rngs(keys.each_ref().map(|key| key.as_bytes()));
+            roster.refill_small_team_seed_batch(&mut states, rngs.clone());
+            for (candidate, rng) in states.iter().zip(rngs) {
+                roster.refill_seed_state_with_rng(&mut scalar, rng);
+                assert_eq!(candidate.team_roster, scalar.team_roster);
+                assert_eq!(candidate.team_alive, scalar.team_alive);
+                assert_eq!(candidate.flat_alive, scalar.flat_alive);
+                assert_eq!(candidate.teams, scalar.teams);
+                assert_eq!(candidate.round_order, scalar.round_order);
+                assert_eq!(candidate.speed_points, scalar.speed_points);
+            }
+        }
+    }
+}

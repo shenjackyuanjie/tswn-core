@@ -162,7 +162,7 @@ impl CombatRuntime {
         let Some(e) = self.entities.get_mut(actor) else {
             return;
         };
-        let Some(s) = e.runtime.rosmontic.as_mut() else {
+        let Some(s) = e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()) else {
             return;
         };
         if s.dream > 0 {
@@ -188,7 +188,11 @@ impl CombatRuntime {
         self.end_magnetic_action(actor, updates);
         self.end_remaining_action(actor);
         self.end_pcb_action(actor, updates);
-        let Some(s) = self.entities.get_mut(actor).and_then(|e| e.runtime.rosmontic.as_mut()) else {
+        let Some(s) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()))
+        else {
             return;
         };
         if s.barrier_turns > 0 {
@@ -224,7 +228,11 @@ impl CombatRuntime {
     /// 驱散只清除可解除的结界和气场，不重置已经消耗的招式或五行进度。
     pub(crate) fn dispel_rosmontic_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
         self.dispel_magnetic_into(target, updates);
-        let Some(s) = self.entities.get_mut(target).and_then(|e| e.runtime.rosmontic.as_mut()) else {
+        let Some(s) = self
+            .entities
+            .get_mut(target)
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()))
+        else {
             return;
         };
         let barrier = s.barrier_turns > 0;
@@ -280,7 +288,7 @@ impl CombatRuntime {
         for key in keys {
             e.states.clear_legacy_key(key);
         }
-        if let Some(s) = e.runtime.rosmontic.as_mut() {
+        if let Some(s) = e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()) {
             s.burn_owner = None;
             s.burn_turns = 0;
             s.blind_turns = 0;

@@ -28,6 +28,22 @@ pub enum Child {
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(quilt)]
 impl CombatRuntime {
+    pub fn target_pool<'a>(
+        has_boss_entities: bool,
+        entities: &EntityArena,
+        world: &'a WorldArena,
+    ) -> std::borrow::Cow<'a, [EntityIdx]> {
+        if !has_boss_entities {
+            std::borrow::Cow::Borrowed(world.flat_alive())
+        } else {
+            Self::quilt_target_pool(entities, world)
+        }
+    }
+
+    pub fn is_quilt_entity(entity: &EntityRecord) -> bool {
+        entity.runtime.flags.contains(PlayerKindFlags::BOSS) && entity.template.name == ID
+    }
+
     /// 本体是否为被子。
     pub fn is_quilt(&self, idx: EntityIdx) -> bool {
         self.entities
@@ -187,8 +203,8 @@ impl CombatRuntime {
         }
         self.effects.push(QueuedEffect::SpawnWithMessage {
             caster: actor,
-            template,
-            message,
+            template: Box::new(template),
+            message: message.into(),
         });
         self.drain_effects_into(updates);
         if let Some(spawned) = self.entities.get_mut(idx) {

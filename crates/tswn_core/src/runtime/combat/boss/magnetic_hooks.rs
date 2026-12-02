@@ -13,7 +13,7 @@ impl CombatRuntime {
         if let Some(s) = self
             .entities
             .get_mut(target)
-            .and_then(|e| e.runtime.rosmontic.as_mut())
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()))
             .and_then(|s| s.magnetic.as_mut())
         {
             s.last_caster = Some(caster);
@@ -27,7 +27,7 @@ impl CombatRuntime {
         if let Some(s) = self
             .entities
             .get_mut(target)
-            .and_then(|e| e.runtime.rosmontic.as_mut())
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()))
             .and_then(|s| s.magnetic.as_mut())
         {
             s.last_caster = Some(caster);
@@ -179,7 +179,7 @@ impl CombatRuntime {
         let Some(s) = self
             .entities
             .get_mut(target)
-            .and_then(|e| e.runtime.rosmontic.as_mut())
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()))
             .and_then(|s| s.magnetic.as_mut())
         else {
             return;
@@ -197,7 +197,7 @@ impl CombatRuntime {
         let Some(s) = self
             .entities
             .get_mut(actor)
-            .and_then(|e| e.runtime.rosmontic.as_mut())
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()))
             .and_then(|s| s.magnetic.as_mut())
         else {
             return;
@@ -244,7 +244,7 @@ impl CombatRuntime {
         let Some(s) = self
             .entities
             .get_mut(target)
-            .and_then(|e| e.runtime.rosmontic.as_mut())
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()))
             .and_then(|s| s.magnetic.as_mut())
         else {
             return;

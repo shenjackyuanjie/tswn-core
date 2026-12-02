@@ -63,6 +63,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Runtime error 后会话进入 sticky failure（poisoned）：`is_failed() = true`，`is_done() = false`，`result()` 与 `stop_reason()` 为 None / null，`status()` 仍为 running，不是 truncated。`is_done()` 只表示已产生正常 terminal BattleResult；后续 `next_frame()` 返回同一错误 code 和 message。调用方应停止推进并释放 session；`is_failed()` 是查询方法，不增加 DTO 字段或 BattleStatus 枚举值。
 
+Rust 和 WASM 的 `BattleSession.current_win_rate_batch(start, count)` 提供可选的双队自动对战续局采样。可在开局或帧末重复查询，计数按输入顺序分为第一队胜、第二队胜、未决。每批使用相邻的 1～32 个样本编号，编号范围为 0～9,999。前端按播放游标另存结果，普通帧 DTO 沿用相同结构。接口与示例见 [WASM 说明](../../crates/tswn_wasm/README.md#battlesession正式对局-api)。
+
+多队名次采样需要在推进前调用 `BattleSession.enable_rank_tracking()`。之后调用 `current_rank_batch(start, count)`，按输入队伍返回各名次的累计次数及未决数。WASM 返回首项为未决数、后续为逐队逐名次展开计数的 `Uint32Array`。名次沿用最后淘汰顺序和并列规则，未决局不记录名次。
+
 ## 规范 DTO
 
 字段统一 snake_case；Python 返回精确 TypedDict 对应的 dict，WASM 返回 plain JS object / array / null，C 返回 UTF-8 JSON。定义见 [Rust DTO](../../crates/tswn_core/src/cli_api/battle/dto.rs)、[Python TypedDict](../../crates/tswn_py/tswn_py/_types_battle.pyi)、[TypeScript DTO](../../crates/tswn_wasm/src/battle_types.d.ts)。
@@ -109,7 +113,7 @@ actions = [0, 21, 0]                 → 玩家 0 用潜行；之后再次暂停
 
 - `BattleMinionKind`：`clone | summon | shadow | zombie`，用于 `BattlePlayerState.minion_kind`（另允许 null）。
 - `BattleUpdateType`：`win | none | next_line`，用于 `BattleUpdate.update_type`。
-- `BattleTone`：`normal | damage | recover | knockout | status_exit`，用于 `BattleUpdate.tone` 和 `BattleReplayClip.tone`。
+- `BattleTone`：`normal | damage | recover | knockout | status_exit | dialogue`，用于 `BattleUpdate.tone` 和 `BattleReplayClip.tone`。
 - `BattleReplayTextPartKind`：`text | highlight | player | data`，用于 `BattleReplayTextPart.kind`。
 
 `player_type`、`color`、message 和 `status_labels` 仍使用字符串类型；运行时 DTO shape 不变。
@@ -197,6 +201,14 @@ core 定义六个稳定错误码：`INVALID_INPUT`、`INVALID_ARGUMENT`、`UNSUP
 `pair_rate` / `pair_rate_factored` 与 `tswn-cli bench pair` 都先将每个普通名字单独构建成 `+ol` 再组队，以保留各成员单独构建时的属性和技能。已经带 `+diy` / `+ol` 的输入原样保留，返回结果里的队友名沿用调用方传入的原文。Openbox `pair` 按完整队伍构建，同公会成员享受组队加成。
 
 验证入口：[verify_battle_docs.py](../../scripts/verify_battle_docs.py) 提取本页 Rust/Python/WASM 示例执行，依赖已构建的本地 Python 扩展与 Node WASM 产物；[verify_battle_cross_binding.py](../../scripts/verify_battle_cross_binding.py) 使用真实 Rust CLI、Python 扩展、C 动态库和 Node WASM，逐字段精确比较四组输入在完整/限轮两种设置下的 initial、frames、result。
+
+### 多方混战名次概率
+
+Rust 和 Python 调用 `rank_distribution(raw, n, eval_rq, thread)`，WASM 调用 `rank_distribution(raw, n, eval_rq?)`，C 调用 `tswn_rank_distribution_json`。命令行可直接运行 `tswn-cli bench rank-distribution -r "甲\n\n乙\n\n丙" -n 1000`。所有参赛队伍共用这 1000 场，组队规则和采样种子与固定阵容胜率一致。
+
+`teams` 按输入顺序列出各队成员。`counts[i][r]` 是输入下标为 `i` 的队伍取得第 `r + 1` 名的场数，`percentages[i][r]` 为该格场数占全部 `total` 场的百分比。达到回合上限仍无胜者的场次记入 `unresolved`，各队在这些场次均无名次。零场采样返回相同形状的全零表。
+
+机制判定的胜者列第一。其他队伍按全队最后一次离场的顺序排名，越晚离场名次越高，即使同一招淘汰多队也按实际结算顺序区分。召唤物计入所属队的存活，复活后再次出局以最后一次为准。特殊机制提前判胜时，其他仍存活的队伍并列，后续名次跳号，如第一、并列第二、并列第二、第四。
 
 ## 稳定性边界
 

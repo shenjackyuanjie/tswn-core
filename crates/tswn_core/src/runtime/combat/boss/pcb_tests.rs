@@ -346,7 +346,15 @@ fn squall_dialogue_is_hidden_but_skill_and_damage_remain() {
     let rt = r.runtime_mut();
     let mut u = RunUpdates::new();
     durable(rt, t);
-    rt.entities.get_mut(b).unwrap().runtime.squall.as_mut().unwrap().samples = 6;
+    rt.entities
+        .get_mut(b)
+        .unwrap()
+        .runtime
+        .boss
+        .as_deref_mut()
+        .and_then(|b| b.squall.as_mut())
+        .unwrap()
+        .samples = 6;
     rt.squall_weighted(b, &mut u);
     assert!(u.updates.iter().any(|x| x.message.contains("建立模型")));
     assert!(u.updates.iter().any(|x| x.message.contains("伤害")));

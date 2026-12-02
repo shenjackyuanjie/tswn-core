@@ -62,8 +62,9 @@ fn battle_reset_restores_skill_level() {
         .get_mut(boss)
         .unwrap()
         .runtime
-        .cirno
-        .as_mut()
+        .boss
+        .as_deref_mut()
+        .and_then(|b| b.cirno.as_mut())
         .unwrap()
         .zero_level = 0;
     runner

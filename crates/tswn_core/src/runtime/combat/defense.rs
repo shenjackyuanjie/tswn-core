@@ -438,10 +438,34 @@ impl CombatRuntime {
         updates: &mut RunUpdates,
         defend_value: &mut RuntimeDefendValue,
     ) {
-        // 被子衍生物在睡5觉/钻被/猴儿冰冻期间固定 0 伤，不再借用超大护盾。
-        if self.quilt_minion_sleeping(target) {
-            defend_value.set_damage(0);
-            return;
+        if !self.has_boss_entities {
+            let defender = self.entities.get(target).expect("runtime 防御钩子目标已消失");
+            // 独立的普通护盾不会注册新钩子，直接结算即可。
+            if !defender.states.hook_mask().intersects(ProcMask::POST_DEFEND)
+                && !defender.template.skills.may_have_enabled_hook(ProcMask::POST_DEFEND)
+            {
+                if defender.runtime.shield > 0 {
+                    self.apply_runtime_shield_post_defend(target, defend_value);
+                }
+                return;
+            }
+        }
+        self.drain_post_defend_with_hooks_into(target, updates, defend_value);
+    }
+
+    #[inline(never)]
+    fn drain_post_defend_with_hooks_into(
+        &mut self,
+        target: EntityIdx,
+        updates: &mut RunUpdates,
+        defend_value: &mut RuntimeDefendValue,
+    ) {
+        if self.has_boss_entities {
+            // 被子衍生物在睡5觉/钻被/猴儿冰冻期间固定 0 伤，不再借用超大护盾。
+            if self.quilt_minion_sleeping(target) {
+                defend_value.set_damage(0);
+                return;
+            }
         }
         if self.magnetic_defend(target, defend_value, updates) {
             return;
@@ -460,7 +484,11 @@ impl CombatRuntime {
             BossDefend(PlainBossDefend),
         }
 
-        let boss_defend = self.plain_boss_defend(target);
+        let boss_defend = if self.has_boss_entities {
+            self.plain_boss_defend(target)
+        } else {
+            None
+        };
         let mut executed_skill_lanes = smallvec::SmallVec::<[usize; 8]>::new();
         let mut executed_state_keys = smallvec::SmallVec::<[u32; 8]>::new();
         let mut executed_runtime_shield = false;
@@ -484,11 +512,82 @@ impl CombatRuntime {
             }
             let skill_generation = skills.hook_generation();
             let state_generation = defender.states.generation();
-            let skill_plan = self
-                .scheduler
-                .skill_hook_plan_for_loadout(skills, &self.registry, target, ProcMask::POST_DEFEND);
-            let state_plan = self.scheduler.state_hook_plan(&self.entities, target, ProcMask::POST_DEFEND);
+            let skill_plan = if skills.may_have_enabled_hook(ProcMask::POST_DEFEND) {
+                self.scheduler
+                    .skill_hook_plan_for_loadout(skills, &self.registry, target, ProcMask::POST_DEFEND)
+            } else {
+                SkillHookPlan {
+                    owner: target,
+                    hook: ProcMask::POST_DEFEND,
+                    loadout_len: skills.len(),
+                    entries: smallvec::SmallVec::new(),
+                }
+            };
+            let state_plan = if defender.states.hook_mask().intersects(ProcMask::POST_DEFEND) {
+                self.scheduler.state_hook_plan(&self.entities, target, ProcMask::POST_DEFEND)
+            } else {
+                StateHookPlan {
+                    hook: ProcMask::POST_DEFEND,
+                    store_generation: state_generation,
+                    entries: smallvec::SmallVec::new(),
+                }
+            };
             debug_assert_eq!(state_plan.store_generation, state_generation);
+            let total_entries = skill_plan.entries.len()
+                + state_plan.entries.len()
+                + usize::from(shield_active)
+                + usize::from(boss_defend.is_some());
+            if total_entries == 0 {
+                break;
+            }
+            // 快路径：绝大多数受击只有单个 POST_DEFEND 钩子（仅防御/仅护盾/仅状态），跳过 528 B 数组与排序。
+            if total_entries == 1 {
+                let mut ran = false;
+                if let Some(&entry) = skill_plan.entries.first() {
+                    if !executed_skill_lanes.contains(&entry.fixed_lane) {
+                        executed_skill_lanes.push(entry.fixed_lane);
+                        self.drain_skill_hook_entry_with_defend_value_and_on_damage_into(
+                            entry,
+                            updates,
+                            defend_value,
+                            PlainAttackOnDamage::None,
+                        );
+                        ran = true;
+                    }
+                } else if let Some(&entry) = state_plan.entries.first() {
+                    if !executed_state_keys.contains(&entry.legacy_order_key) {
+                        executed_state_keys.push(entry.legacy_order_key);
+                        self.drain_state_hook_entry_with_defend_value_into(state_plan.hook, entry, updates, defend_value);
+                        ran = true;
+                    }
+                } else if shield_active {
+                    if !executed_runtime_shield {
+                        executed_runtime_shield = true;
+                        self.apply_runtime_shield_post_defend(target, defend_value);
+                        ran = true;
+                    }
+                } else if let Some((_, boss)) = boss_defend {
+                    if !executed_boss_defend {
+                        executed_boss_defend = true;
+                        self.apply_plain_boss_defend(target, boss, defend_value, updates);
+                        ran = true;
+                    }
+                }
+                if !ran {
+                    break;
+                }
+                let entity = self
+                    .entities
+                    .get(target)
+                    .unwrap_or_else(|| panic!("runtime 防御钩子目标已消失：{}", target.0));
+                let rebuild = entity.template.skills.hook_generation() != skill_generation
+                    || entity.states.generation() != state_generation
+                    || (entity.runtime.shield > 0) != shield_active;
+                if !rebuild {
+                    break;
+                }
+                continue;
+            }
             let mut entries =
                 smallvec::SmallVec::<[(SkillPriority, u8, usize, RegistrationOrder, DefendHookPlanEntry); 8]>::new();
             entries.extend(skill_plan.entries.iter().copied().map(|entry| {
@@ -587,7 +686,15 @@ impl CombatRuntime {
                         damage = 1;
                     } else {
                         damage -= 100;
-                        self.entities.get_mut(target).unwrap().runtime.rosmontic.as_mut().unwrap().barrier_turns = 0;
+                        self.entities
+                            .get_mut(target)
+                            .unwrap()
+                            .runtime
+                            .boss
+                            .as_deref_mut()
+                            .and_then(|b| b.rosmontic.as_mut())
+                            .unwrap()
+                            .barrier_turns = 0;
                         self.rosmontic_message(target, "[0]的[结界]被打破了", updates);
                     }
                 }
@@ -623,7 +730,7 @@ impl CombatRuntime {
         }
     }
 
-    /// 0.5.5 中青雉/斑鸠把专属防御技能直接写入 `k1`，不在通用技能表里。
+    /// 专属防御技能不占用通用技能表槽位，在伤害换算后按优先级执行。
     fn plain_boss_defend(&self, target: EntityIdx) -> Option<(SkillPriority, PlainBossDefend)> {
         let entity = self.entities.get(target)?;
         if !entity.runtime.flags.contains(PlayerKindFlags::BOSS) {
@@ -639,7 +746,7 @@ impl CombatRuntime {
         }
     }
 
-    /// 应用 Boss 专属防御：青雉把冰伤害转为吸收回复并上报防御文案、物理伤害归零；斑鸠把奇数伤害转为吸收回复。
+    /// 应用 Boss 专属防御：根据伤害分类或数值决定免伤、吸收或保留原伤害。
     fn apply_plain_boss_defend(
         &mut self,
         target: EntityIdx,
@@ -726,6 +833,10 @@ impl CombatRuntime {
         if self.magnetic_revive(target, updates) {
             return;
         }
+        // 保留上游实验体在真正死亡之前的异常再生。
+        if self.has_boss_entities && self.drain_testsubject_reraise_into(target, updates) {
+            return;
+        }
         // 确定次数护符先于随机死亡钩子消耗。
         if self.rv_reraise(target, updates) {
             return;
@@ -751,20 +862,23 @@ impl CombatRuntime {
         if self.drain_plain_mario_reraise_into(target, updates) {
             return;
         }
-        // 实验体的异常再生同样先于通用死亡链：旧实现用 post_damage_priority = i32::MIN
-        // 抢在死亡记录前，这里的执行点已经在 alive = false 与 mark_dead 之前。
-        if self.drain_testsubject_reraise_into(target, updates) {
-            return;
+        let skills = &self.entities.get(target).expect("runtime die hook target missing").template.skills;
+        if skills.may_have_enabled_hook(ProcMask::DIE) {
+            let plan = self.scheduler.skill_hook_plan_for_loadout(skills, &self.registry, target, ProcMask::DIE);
+            self.drain_skill_hook_plan_into(&plan, updates);
         }
-        let die_skill_plan = self.scheduler.skill_hook_plan(&self.entities, &self.registry, target, ProcMask::DIE);
-        self.drain_skill_hook_plan_into(&die_skill_plan, updates);
         if self.entities.get(target).is_some_and(|entity| entity.runtime.hp > 0)
             || self.drain_plain_rinick_reraise_into(target, updates)
         {
             return;
         }
-        let die_state_plan = self.scheduler.state_hook_plan(&self.entities, target, ProcMask::DIE);
-        self.drain_state_hook_plan_into(&die_state_plan, updates);
+        if self.entities.get(target).unwrap().states.hook_mask().intersects(ProcMask::DIE) {
+            let plan = self.scheduler.state_hook_plan(&self.entities, target, ProcMask::DIE);
+            self.drain_state_hook_plan_into(&plan, updates);
+        }
+        if self.has_boss_entities {
+            self.pcb_child_died(target);
+        }
     }
 
     /// 执行击杀者的 KILL hook。
@@ -1264,7 +1378,7 @@ impl CombatRuntime {
             .entities
             .iter()
             .filter_map(|(idx, entity)| entity.runtime.alive.then_some(idx))
-            .collect::<Vec<_>>();
+            .collect::<smallvec::SmallVec<[EntityIdx; 16]>>();
         self.cleanup_linked_minions_for_owner_except_if(owner, excluded, true, updates, |entity| {
             entity.runtime.owner == owner
                 || (entity.runtime.flags.contains(PlayerKindFlags::SUMMON) && !alive_owners.contains(&entity.runtime.owner))
@@ -1306,7 +1420,7 @@ impl CombatRuntime {
                     && keep(entity))
                 .then_some(idx)
             })
-            .collect::<Vec<_>>();
+            .collect::<smallvec::SmallVec<[EntityIdx; 8]>>();
 
         for minion in linked_minions {
             let Some(minion_entity) = self.entities.get_mut(minion) else {

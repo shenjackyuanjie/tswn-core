@@ -275,7 +275,6 @@ impl CombatRuntime {
 
         let (
             root_owner,
-            root_name,
             owner_clan_name,
             owner_display_name,
             owner_team,
@@ -293,13 +292,6 @@ impl CombatRuntime {
                 .get(actor)
                 .unwrap_or_else(|| panic!("unknown runtime clone actor: {}", actor.0));
             let root_owner = owner.runtime.root_owner;
-            let root_name = self
-                .entities
-                .get(root_owner)
-                .unwrap_or_else(|| panic!("unknown runtime clone root owner: {}", root_owner.0))
-                .template
-                .name
-                .clone();
             let clone_build_data = owner
                 .template
                 .clone_build
@@ -325,24 +317,11 @@ impl CombatRuntime {
             } else {
                 clone_build_data.child()
             };
-            let shadow_blueprint = shadow_blueprint_slot.and_then(|slot| match owner.slots.get(slot) {
-                Some(SlotValue::PlayerTemplate(template)) => Some(template.as_ref().clone()),
-                Some(_) => panic!("runtime core shadow blueprint slot has invalid value"),
-                None => None,
-            });
-            let summon_blueprint = summon_blueprint_slot.and_then(|slot| match owner.slots.get(slot) {
-                Some(SlotValue::PlayerTemplate(template)) => Some(template.as_ref().clone()),
-                Some(_) => panic!("runtime core summon blueprint slot has invalid value"),
-                None => None,
-            });
-            let zombie_blueprint = zombie_blueprint_slot.and_then(|slot| match owner.slots.get(slot) {
-                Some(SlotValue::PlayerTemplate(template)) => Some(template.as_ref().clone()),
-                Some(_) => panic!("runtime core zombie blueprint slot has invalid value"),
-                None => None,
-            });
+            let shadow_blueprint = shadow_blueprint_slot.and_then(|slot| owner.slots.share_player_template(slot));
+            let summon_blueprint = summon_blueprint_slot.and_then(|slot| owner.slots.share_player_template(slot));
+            let zombie_blueprint = zombie_blueprint_slot.and_then(|slot| owner.slots.share_player_template(slot));
             (
                 root_owner,
-                root_name,
                 rinick_clone.then(|| owner.template.clan_name.clone()),
                 owner.template.display_name.clone(),
                 owner.runtime.team,
@@ -403,14 +382,16 @@ impl CombatRuntime {
 
         let clone_stats = clone_build.derive_stats();
         let next_entity = self.entities.len();
+        let root_name = &self.entities.get(root_owner).unwrap().template.name;
         let clone_name = format!("{root_name}?{next_minion_index}");
-        let mut clone_template = PlayerTemplate::with_kind(
+        let mut clone_template = PlayerTemplate::with_kind_and_loadout(
             next_entity + 1,
             clone_name,
             clone_kind,
             owner_team,
             clone_stats.max_hp.max(1),
             clone_stats.attack.max(0),
+            clone_skills,
         )
         .with_display_name(owner_display_name)
         .with_magic(clone_stats.magic.max(0))
@@ -425,8 +406,7 @@ impl CombatRuntime {
             clone_stats.atk_sum,
             f64::from_bits(clone_stats.attract_bits),
         )
-        .with_speed_points(clone_move_points)
-        .with_skill_loadout(clone_skills);
+        .with_speed_points(clone_move_points);
         clone_template.clone_build = Some(clone_build);
         clone_template.covid_mask = covid_mask;
         if let Some(clan_name) = owner_clan_name {
@@ -436,18 +416,8 @@ impl CombatRuntime {
         }
         let clone_idx = EntityIdx(next_entity.try_into().expect("runtime clone entity index overflow"));
 
-        updates.add(crate::runtime::update::RunUpdate::new(
-            "[0]使用[分身]",
-            actor.0 as usize,
-            actor.0 as usize,
-            60,
-        ));
-        self.effects.push(QueuedEffect::SpawnWithMessage {
-            caster: actor,
-            template: clone_template,
-            message: "出现一个新的[1]".to_owned(),
-        });
-        self.drain_effects_into(updates);
+        updates.add_with(|| crate::runtime::update::RunUpdate::new("[0]使用[分身]", actor.0 as usize, actor.0 as usize, 60));
+        self.drain_spawn_with_message_into(actor, clone_template, "出现一个新的[1]", updates);
         let clone_entity = self
             .entities
             .get_mut(clone_idx)
@@ -456,19 +426,19 @@ impl CombatRuntime {
         if let (Some(slot), Some(template)) = (shadow_blueprint_slot, shadow_blueprint) {
             clone_entity
                 .slots
-                .set(slot, SlotValue::PlayerTemplate(Box::new(template)))
+                .set_shared_player_template(slot, template)
                 .expect("runtime core shadow blueprint slot must exist");
         }
         if let (Some(slot), Some(template)) = (summon_blueprint_slot, summon_blueprint) {
             clone_entity
                 .slots
-                .set(slot, SlotValue::PlayerTemplate(Box::new(template)))
+                .set_shared_player_template(slot, template)
                 .expect("runtime core summon blueprint slot must exist");
         }
         if let (Some(slot), Some(template)) = (zombie_blueprint_slot, zombie_blueprint) {
             clone_entity
                 .slots
-                .set(slot, SlotValue::PlayerTemplate(Box::new(template)))
+                .set_shared_player_template(slot, template)
                 .expect("runtime core zombie blueprint slot must exist");
         }
         // 成功生成敌方分身后，餐厅的烹饪次数增加十次。
@@ -487,7 +457,7 @@ impl CombatRuntime {
             .map(|entity| entity.runtime.hp)
             .unwrap_or_else(|| panic!("unknown runtime exchange actor: {}", actor.0));
         let actor_team = self.plain_effective_team(actor);
-        let target_pool = Self::quilt_target_pool(&self.entities, &self.world);
+        let target_pool = Self::target_pool(self.has_boss_entities, &self.entities, &self.world);
         let all_alive = target_pool.as_ref();
         if all_alive.is_empty() {
             return PreparedTargetList::new();

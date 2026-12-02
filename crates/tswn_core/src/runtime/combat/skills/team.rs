@@ -59,7 +59,7 @@ impl CombatRuntime {
         #[cfg(not(feature = "no_debug"))]
         let before = (self.rng.i, self.rng.j);
         let actor_team = self.plain_effective_team(actor);
-        let target_pool = Self::quilt_target_pool(&self.entities, &self.world);
+        let target_pool = Self::target_pool(self.has_boss_entities, &self.entities, &self.world);
         let all_alive = target_pool.as_ref();
         let mut candidates = smallvec::SmallVec::<[EntityIdx; 8]>::new();
         let mut enemy_skip_indices = crate::rc4::PickSkipRange::default();
@@ -181,16 +181,12 @@ impl CombatRuntime {
         if self.is_rosmontic_boss(target, "robot") {
             return;
         }
-        let (owner_magic, charge_active, caster_effective_team_idx) = {
+        let owner_magic = {
             let owner = self
                 .entities
                 .get(actor)
                 .unwrap_or_else(|| panic!("unknown runtime charm actor: {}", actor.0));
-            (
-                owner.runtime.magic,
-                owner.runtime.charge.active,
-                self.plain_effective_team(actor),
-            )
+            owner.runtime.magic
         };
         let (target_flags, target_name, target_dodge, target_active) = {
             let target_entity = self
@@ -232,6 +228,20 @@ impl CombatRuntime {
             return;
         }
 
+        self.apply_plain_charm_hit_into(actor, target, updates);
+        #[cfg(not(feature = "no_debug"))]
+        if crate::debug::probe_charm().is_some() {
+            eprintln!(
+                "[charm_probe:runtime:act_after] actor={} target={} dodged=false rc4=({},{})",
+                actor.0, target.0, self.rng.i, self.rng.j,
+            );
+        }
+    }
+
+    /// 结算已命中的魅惑；调用方负责免疫、回避和随机判定。
+    pub fn apply_plain_charm_hit_into(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
+        let charge_active = self.entities.get(actor).unwrap().runtime.charge.active;
+        let caster_effective_team_idx = self.plain_effective_team(actor);
         let existing = self
             .entities
             .get(target)
@@ -309,13 +319,6 @@ impl CombatRuntime {
             target.0 as usize,
             120,
         ));
-        #[cfg(not(feature = "no_debug"))]
-        if crate::debug::probe_charm().is_some() {
-            eprintln!(
-                "[charm_probe:runtime:act_after] actor={} target={} dodged=false rc4=({},{})",
-                actor.0, target.0, self.rng.i, self.rng.j,
-            );
-        }
     }
 
     /// 治疗选目标：同队存活且未满血的成员，聪明时要求差距超过 80。
@@ -512,7 +515,7 @@ impl CombatRuntime {
             let mut had_slow = false;
             let mut should_refresh_stats = false;
             // 普通治愈同样解除新角色施加的负面状态，部署增益继续保留。
-            if let Some(s) = target_entity.runtime.rosmontic.as_mut() {
+            if let Some(s) = target_entity.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()) {
                 should_refresh_stats = s.blind_turns > 0 || s.locked_turns > 0 || s.anger_turns > 0;
                 s.blind_turns = 0;
 
@@ -610,7 +613,7 @@ impl CombatRuntime {
             return smallvec::smallvec![target];
         }
         let actor_team = self.plain_effective_team(actor);
-        let target_pool = Self::quilt_target_pool(&self.entities, &self.world);
+        let target_pool = Self::target_pool(self.has_boss_entities, &self.entities, &self.world);
         let all_alive = target_pool.as_ref();
         if all_alive.is_empty() {
             return PreparedTargetList::new();

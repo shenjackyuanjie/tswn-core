@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BattleDisplay } from "../examples/show-display.js";
 import { createReplayPlan, appendFrameToReplayPlan } from "../examples/show-replay.js";
+import { rateTeams } from "../examples/show-rate-summary.js";
 
 function freeze(value) {
     if (value && typeof value === "object") {
@@ -54,4 +55,23 @@ test("icons are generated lazily once per key and dynamic entities keep their id
     other.state(summon);
     assert.deepEqual(display.iconEntries().map(entry => entry.icon_png_base64), ["root-png", "summon-png"]);
     assert.equal(other.iconEntries()[0].icon_png_base64, "other-summon");
+});
+
+test("多人队伍的成员和召唤物共用输入首位角色的头像", () => {
+    const leader = { ...root, input_team_index: 0, team_index: 1 };
+    const teammate = { ...leader, id: 4, icon_key: "teammate", display_name: "队友", id_name: "队友" };
+    const enemy = { ...root, id: 5, input_team_index: 1, team_index: 0, icon_key: "enemy" };
+    const players = [teammate, enemy, leader];
+    const display = new BattleDisplay(players, key => `${key}-png`);
+    const decorated = display.frame(frame([leader, teammate, enemy, { ...summon, owner_id: 4 }]));
+    const classes = decorated.states.map(state => state.icon_class_id);
+    assert.equal(classes[0], classes[1]);
+    assert.equal(classes[0], classes[3]);
+    assert.notEqual(classes[0], classes[2]);
+    assert.deepEqual(decorated.rows[0].clips[0].sidebar_states.map(state => state.icon_class_id), classes);
+    assert.equal(teammate.icon_key, "teammate");
+    const teams = rateTeams(players, display);
+    assert.deepEqual(teams.map(team => team.map(member => member.icon)), [
+        ["data:image/png;base64,root-png", "data:image/png;base64,root-png"], ["data:image/png;base64,enemy-png"],
+    ]);
 });

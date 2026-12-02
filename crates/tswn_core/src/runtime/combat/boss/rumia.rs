@@ -109,7 +109,15 @@ impl CombatRuntime {
             }
             _ => {
                 self.rosmontic_message(actor, "[0]使用[暗符「月的阴暗面」]", updates);
-                self.entities.get_mut(actor).unwrap().runtime.rosmontic.as_mut().unwrap().rumia_moons += 1;
+                self.entities
+                    .get_mut(actor)
+                    .unwrap()
+                    .runtime
+                    .boss
+                    .as_deref_mut()
+                    .and_then(|b| b.rosmontic.as_mut())
+                    .unwrap()
+                    .rumia_moons += 1;
                 self.drain_plain_attack_with_atp_and_on_damage_into(
                     actor,
                     target,

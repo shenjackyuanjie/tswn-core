@@ -83,7 +83,7 @@ use model::{
 };
 pub use score::ScoreTestSession;
 use wasm_bindgen::prelude::*;
-pub use win_rate::WinRateSession;
+pub use win_rate::{RankDistributionSession, WinRateSession};
 
 /// 返回随 WASM 固定发布的模型版本和权重校验信息，便于核验网页缓存。
 #[wasm_bindgen]
@@ -141,7 +141,7 @@ pub fn name_to_png_bytes(name: String) -> Vec<u8> {
 }
 
 #[wasm_bindgen]
-/// 返回按行排列的 16×16 RGBA 像素，共 1024 字节，可用于 ImageData。
+/// 返回按行排列的 RGBA 像素，可用于 ImageData。普通图标为 16×16，咦的徽章为 32×32。
 pub fn name_to_icon_rgba(name: String) -> Vec<u8> {
     install_panic_hook();
     tswn_core::namerena::icon_render::render_icon_vec_from_name(&name)
@@ -212,6 +212,14 @@ pub fn win_rate_summary(
         .map(Into::into)
         .map_err(error::cli_api_error)
         .and_then(|result| ts_out(&result))
+}
+
+/// 用同一批对局统计各输入队伍的名次，百分比以总场数为分母。
+#[wasm_bindgen(unchecked_return_type = "RankDistribution")]
+pub fn rank_distribution(raw_input: String, total_rounds: usize, eval_rq: Option<f64>) -> WasmResult<JsValue> {
+    install_panic_hook();
+    let table = tswn_core::cli_api::rank_distribution(&raw_input, total_rounds, eval_rq, 1).map_err(error::cli_api_error)?;
+    battle::dto_to_js(&table)
 }
 
 #[wasm_bindgen]

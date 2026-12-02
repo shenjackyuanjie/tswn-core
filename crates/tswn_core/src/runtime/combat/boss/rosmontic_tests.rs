@@ -57,7 +57,15 @@ fn rumia_destroy_triggers_once_and_survives_state_refresh() {
     let rt = runner.runtime_mut();
     let mut updates = RunUpdates::new();
     rt.entities.get_mut(boss).unwrap().runtime.hp = 100;
-    rt.entities.get_mut(boss).unwrap().runtime.rosmontic.as_mut().unwrap().rumia_def_bonus = 50;
+    rt.entities
+        .get_mut(boss)
+        .unwrap()
+        .runtime
+        .boss
+        .as_deref_mut()
+        .and_then(|b| b.rosmontic.as_mut())
+        .unwrap()
+        .rumia_def_bonus = 50;
     rt.entities.get_mut(boss).unwrap().runtime.defense += 50;
     rt.entities.get_mut(boss).unwrap().runtime.resistance += 50;
     rt.upgrade_rumia_into(boss, &mut updates);

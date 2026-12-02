@@ -33,4 +33,4 @@ pub use batch_rate::run_bench_batch_rate;
 pub use output::ScoreOutputOptions;
 pub use pair::{PairOptions, run_bench_pair};
 pub use score::{NamerPfOutputOptions, run_namer_pf};
-pub use win_rate::{run_bench_group_win_rate, run_bench_win_rate, run_benchmark};
+pub use win_rate::{run_bench_group_win_rate, run_bench_win_rate, run_benchmark, run_rank_distribution};

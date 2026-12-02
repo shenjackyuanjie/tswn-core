@@ -69,7 +69,7 @@ fn preserves_hidden_payloads_registration_order_and_compressed_states() {
             target: Some(1),
             step: 2,
         },
-        StatePayload::CovidInfection {
+        StatePayload::CovidInfection(Box::new(crate::runtime::CovidInfectionState {
             entries: vec![CovidInfectionEntry {
                 registration_order: None,
                 boss: EntityIdx(1),
@@ -79,13 +79,13 @@ fn preserves_hidden_payloads_registration_order_and_compressed_states() {
             .into(),
             mutation_set: vec![7].into(),
             recovered: false,
-        },
-        StatePayload::SaitamaBoss {
+        })),
+        StatePayload::SaitamaBoss(Box::new(crate::runtime::SaitamaBossState {
             turns: 8,
             damages: 99,
             hitters: vec![EntityIdx(1)].into(),
             minions: vec![EntityIdx(0)].into(),
-        },
+        })),
         StatePayload::LazyInfection { boss: EntityIdx(1) },
         StatePayload::Iron { protect: 15, step: 2 },
     ];
@@ -126,9 +126,8 @@ fn builtin_bosses_export_name_derived_mechanics() {
         let mut runner = RuntimeRunner::new_from_namerena_raw(format!("{name}@!\n\nleft\nright")).unwrap();
         for _ in 0..20 {
             let state = runner.model_state().unwrap();
-            // 小队输入会补齐成员，按请求身份定位投影而非假定索引为零。
-            let boss_id = runner.runtime.entities.iter().find(|(_, e)| e.template.name == name).unwrap().0;
-            let boss = &state.entities.iter().find(|e| e.id == boss_id).unwrap().template.identity;
+            let id = runner.runtime().entities.iter().find(|(_, e)| e.template.name == name).unwrap().0;
+            let boss = &state.entities.iter().find(|e| e.id == id).unwrap().template.identity;
             assert_eq!(
                 boss.boss_kind,
                 crate::namerena::BOSS_NAMES.iter().position(|candidate| *candidate == name)

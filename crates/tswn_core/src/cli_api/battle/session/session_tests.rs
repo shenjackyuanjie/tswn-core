@@ -1,4 +1,36 @@
 use super::*;
+
+#[test]
+fn rin_dialogue_keeps_action_score_and_has_no_replay_target() {
+    let mut session = BattleSession::new("rin@!\n\nyuri@!\nseed:dialogue", BattleOptions::default()).unwrap();
+    let mut lines = 0;
+    while let Some(frame) = session.next_frame().unwrap() {
+        for event in frame.updates.iter().filter(|event| event.message_template.starts_with("[0]: ")) {
+            assert_eq!((event.tone, event.score, event.target_id), ("dialogue", 1, None));
+            lines += 1;
+        }
+    }
+    assert!(lines > 0);
+}
+
+#[test]
+fn squall_actions_keep_hidden_dialogue() {
+    // Clever 按既有要求隐藏 Squall 台词，其他 Boss 的独立对话行另有测试。
+    let mut session = BattleSession::new("Squall@!\n\nyuri@!\nseed:audit6", BattleOptions::default()).unwrap();
+    let mut action = false;
+    while let Some(frame) = session.next_frame().unwrap() {
+        for row in frame.rows {
+            for clip in row.clips {
+                let text: String = clip.parts.iter().map(|p| p.text.as_str()).collect();
+                if text.contains("Squall") {
+                    action = true;
+                }
+                assert_ne!(clip.tone, "dialogue");
+            }
+        }
+    }
+    assert!(action);
+}
 use crate::runtime::EntityIdx;
 
 #[test]
@@ -53,6 +85,115 @@ fn remove_round_actors(session: &mut BattleSession) {
     for id in session.driver.runner.all_player_ids() {
         session.driver.runner.runtime_mut().world.remove_round_actor(EntityIdx(id as u32));
     }
+}
+
+#[test]
+fn state_rates_partition_samples_without_changing_the_replay() {
+    let mut sampled = session(2000);
+    let mut reference = session(2000);
+    for _ in 0..2 {
+        let whole = sampled.current_win_rate_batch(0, 12).unwrap();
+        let a = sampled.current_win_rate_batch(0, 5).unwrap();
+        let b = sampled.current_win_rate_batch(5, 7).unwrap();
+        assert_eq!(whole, std::array::from_fn(|i| a[i] + b[i]));
+        assert_eq!(whole.iter().sum::<u32>(), 12);
+        assert_eq!(sampled.next_frame().unwrap(), reference.next_frame().unwrap());
+    }
+    while !reference.is_done() {
+        assert_eq!(sampled.next_frame().unwrap(), reference.next_frame().unwrap());
+    }
+    assert_eq!(sampled.result(), reference.result());
+    let winner = sampled.result().unwrap().winner_ids[0];
+    let group = sampled
+        .initial_states()
+        .iter()
+        .find(|s| s.id == winner)
+        .unwrap()
+        .input_team_index
+        .unwrap();
+    assert_eq!(sampled.current_win_rate_batch(9999, 1).unwrap()[group], 1);
+}
+
+#[test]
+fn state_rates_validate_budget_and_count_unresolved_trials() {
+    let mut limited = session(1);
+    for (start, count) in [(0, 0), (0, 33), (10_000, 1), (u32::MAX, 1), (1, u32::MAX)] {
+        assert!(limited.current_win_rate_batch(start, count).is_err());
+    }
+    assert_eq!(limited.current_win_rate_batch(9968, 32).unwrap(), [0, 0, 32]);
+    limited.next_frame().unwrap();
+    assert!(limited.is_truncated());
+    assert_eq!(limited.current_win_rate_batch(0, 4).unwrap(), [0, 0, 4]);
+    let multi = BattleSession::new("a\n\nb\n\nc", BattleOptions::default()).unwrap();
+    assert!(multi.current_win_rate_batch(0, 1).is_err());
+    let manual = BattleSession::new(
+        "a\n\nb",
+        BattleOptions {
+            controlled_team: Some(0),
+            ..BattleOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(manual.current_win_rate_batch(0, 1).is_err());
+}
+
+#[test]
+fn multi_state_ranks_follow_replay_and_partition_samples() {
+    let raw = "alpha\n\nbeta\n\ngamma\nseed:rank-replay";
+    let mut sampled = BattleSession::new(raw, BattleOptions::default()).unwrap();
+    let mut reference = BattleSession::new(raw, BattleOptions::default()).unwrap();
+    assert!(sampled.current_rank_batch(0, 1).is_err());
+    sampled.enable_rank_tracking().unwrap();
+    for _ in 0..3 {
+        let mut a = sampled.current_rank_batch(0, 5).unwrap();
+        a.merge(sampled.current_rank_batch(5, 7).unwrap());
+        assert_eq!(a, sampled.current_rank_batch(0, 12).unwrap());
+        assert_eq!(a.total, 12);
+        assert_eq!(a.counts.iter().map(|row| row[0]).sum::<usize>() + a.unresolved, 12);
+        assert!(a.counts.iter().all(|row| row.iter().sum::<usize>() + a.unresolved == 12));
+        assert_eq!(sampled.next_frame().unwrap(), reference.next_frame().unwrap());
+        if sampled.is_done() {
+            break;
+        }
+    }
+    assert!(reference.enable_rank_tracking().is_err());
+    while !sampled.is_done() {
+        assert_eq!(sampled.next_frame().unwrap(), reference.next_frame().unwrap());
+    }
+    let terminal = sampled.current_rank_batch(0, 1).unwrap();
+    assert_eq!(terminal.total, 1);
+    assert_eq!(terminal.counts.iter().map(|row| row[0]).sum::<usize>() + terminal.unresolved, 1);
+}
+
+#[test]
+fn multi_state_ranks_keep_truncated_trials_unresolved() {
+    let mut session = BattleSession::new(
+        "alpha\n\nbeta\n\ngamma",
+        BattleOptions {
+            max_rounds: 1,
+            ..BattleOptions::default()
+        },
+    )
+    .unwrap();
+    session.enable_rank_tracking().unwrap();
+    let ranks = session.current_rank_batch(0, 8).unwrap();
+    assert_eq!((ranks.total, ranks.unresolved), (8, 8));
+    assert!(ranks.counts.iter().flatten().all(|&count| count == 0));
+    assert!(session.current_rank_batch(9999, 2).is_err());
+}
+
+#[test]
+fn multi_state_ranks_keep_eliminations_from_before_sampling() {
+    let mut session = BattleSession::new("alpha\n\nbeta\n\ngamma", BattleOptions::default()).unwrap();
+    session.enable_rank_tracking().unwrap();
+    let runner = &mut session.driver.runner;
+    let actor = runner.input_groups()[0][0];
+    let team = runner.runtime().entities.get(actor).unwrap().runtime.team;
+    runner.runtime_mut().entities.get_mut(actor).unwrap().runtime.hp = 0;
+    runner.runtime_mut().world.remove_alive(actor, team);
+    let ranks = session.current_rank_batch(0, 1).unwrap();
+    assert_eq!((ranks.total, ranks.unresolved), (1, 0));
+    assert_eq!(ranks.counts[0][2], 1);
 }
 
 // 暂停面板必须包含本次行动前已触发的护盾，不能显示回滚检查点的旧状态。

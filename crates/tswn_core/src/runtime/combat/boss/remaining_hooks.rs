@@ -187,7 +187,11 @@ impl CombatRuntime {
         if self.is_rosmontic_boss(a, "yukari") && self.ros_state(a).barrier_turns == 1 {
             self.ros_attract(a, 1.0 / 1.12);
         }
-        let Some(s) = self.entities.get_mut(a).and_then(|e| e.runtime.rosmontic.as_mut()) else {
+        let Some(s) = self
+            .entities
+            .get_mut(a)
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()))
+        else {
             return;
         };
         let mut refresh = false;

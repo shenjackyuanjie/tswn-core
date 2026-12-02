@@ -7,7 +7,9 @@
 为网页前端提供 JS 友好的 wasm 封装，不暴露裸指针或 C ABI 字符串；会话对象需要显式 `free()` 释放。
 可直接支撑类似 `fast-namerena/index.html` 的静态页面。
 
-在仓库根目录运行 `uv run scripts/serve_wasm.py`，打开完整回放页即可体验 [`!test!` 交互评分](examples/README.md#test-交互评分)。
+在仓库根目录运行 `uv run scripts/serve_wasm.py`，打开完整回放页即可体验 [`!test!` 交互评分](examples/README.md#test-交互评分)与[实时胜率](examples/README.md#实时胜率)。
+
+桌面右侧的「对局设置」可挑选挑战 Boss 或开启胜率图，右上角箭头可收起设置栏。手机上可点「对局设置」打开面板。双队对战显示完整胜率曲线。多方混战的获胜概率和排名期望均可用条形图、折线图或雷达图查看，点头像可切换折线的队伍。浮窗支持拖动、缩放和收起。
 
 ## 导出
 
@@ -21,13 +23,15 @@
 | `win_rate_eval_rq()`                                      | 胜率语义默认 eval_rq                                                |
 | `name_to_png_base64(name)`                                | 名称 → PNG data URL（含 `data:image/png;base64,` 前缀）                                                   |
 | `name_to_png_bytes(name)`                                 | 名称 → PNG 字节                                                     |
-| `name_to_icon_rgba(name)`                                 | 名称 → 16×16 RGBA                                                   |
+| `name_to_icon_rgba(name)`                                 | 名称 → RGBA，通常为 16×16，咦的徽章为 32×32                         |
 | `fight(raw_input, options?)`                              | 一次性跑完整局，返回 `FightReplay`                                  |
 | `fight_summary(raw_input, options?)`                      | 轻量摘要，返回 `FightSummary`（赢家、玩家列表、最终状态）           |
 | `win_rate_sync(raw_input, total_rounds, options?)`        | 同步跑完胜率统计，返回 `WinRateResult`                              |
 | `group_win_rate(target, against, total_rounds, options?)` | 批量计算 target 对多个 opponent 的胜率，返回 `GroupWinRateResult[]` |
 | `win_rate_summary(...)` / `team_win_rate_summary(...)`    | CLI 对齐的详细胜率摘要，返回 `CliWinRateResult`                     |
 | `group_win_rate_summary(...)`                             | CLI 对齐的批量详细胜率摘要，返回 `CliGroupWinRateResult[]`          |
+| `rank_distribution(raw, n, eval_rq?)`                     | 同场混战所有输入队伍的名次计数与百分比，返回 `RankDistribution` |
+| `new RankDistributionSession(raw, eval_rq?)`              | `step(count)` 追加采样并返回累计名次表，使用后调用 `free()` |
 | `score(...)` / `namer_pf(...)`                            | CLI 对齐的评分 / 命配 helper                                        |
 | `batch_rate(...)` / `pair_rate(...)`                      | CLI 对齐的批量对抗 / 配对评分 helper                                |
 | `to_diy(...)` / `to_diy_batch(...)`                       | CLI 对齐的导出 helper                                               |
@@ -36,11 +40,16 @@
 
 ### BattleSession（正式对局 API）
 
+双队自动对战可以在开局或任一帧末调用 `session.current_win_rate_batch(start, count)`。返回的 `Uint32Array` 依次给出输入第一队胜场、第二队胜场和未决场数。每批接受 1～32 场，样本从 0 编号，`start + count` 上限由 `BattleSession.state_rate_max_samples()` 返回（10,000）。续局沿用当前边界的完整战斗状态和剩余回合预算，相同边界、相同样本编号可重现。终局调用按已知结果归类。
+
+多队对战须在推进前调用 `session.enable_rank_tracking()`，再按相同样本范围调用 `session.current_rank_batch(start, count)`。返回的 `Uint32Array` 首项为未决场数，其后按输入队伍顺序逐行排列名次计数，每行依次是第一名到第 N 名的次数。浏览器交互见[实时胜率](examples/README.md#实时胜率)。
+
 稳定 TypeScript literal 类型：
 
 - `BattleMinionKind`：`clone | summon | shadow | zombie`，用于 `BattlePlayerState.minion_kind`（另允许 null）。
 - `BattleUpdateType`：`win | none | next_line`，用于 `BattleUpdate.update_type`。
-- `BattleTone`：`normal | damage | recover | knockout | status_exit`，用于 `BattleUpdate.tone` 和 `BattleReplayClip.tone`。
+- `BattleTone`：`normal | damage | recover | knockout | status_exit | dialogue`，用于 `BattleUpdate.tone` 和 `BattleReplayClip.tone`。
+- Boss 台词在 Core 中已分行。播放器按 `BattleReplayFrame.rows` 的顺序显示片段，遇到 `dialogue` 即可应用台词样式。
 - `BattleReplayTextPartKind`：`text | highlight | player | data`，用于 `BattleReplayTextPart.kind`。
 
 `player_type`、`color`、message 和 `status_labels` 仍使用字符串类型；上述 literal 别名不改变对应字段的运行时表示。
@@ -147,7 +156,7 @@ try {
 | `ReplayRow`          | 回放行：`indent`, `clips[]`；一般首行不缩进，后续行缩进                                                                                                 |
 | `ReplayClip`         | 回放片段：`delay`, `parts[]`, `color`（`[]` 高亮文字 6 位色号）, `tone`, `caster_ids[]`, `target_ids[]`, `sidebar_states[]`, `sidebar_previous_states[]`, `winner`；文本/玩家/血条/死亡特效语义均在 `parts[]` |
 | `ReplayTextPart`     | 文本片段：`kind`, `text`, `player_id?`, `show_hp`, `hp_before`, `hp_after`, `death_effect`, `emoji?`；`kind` 为 `text` / `highlight` / `player` / `data` |
-| `MessageTone`        | 消息色调：`"normal"` / `"damage"` / `"recover"` / `"knockout"` / `"status_exit"`                                                                        |
+| `MessageTone`        | 消息色调：`"normal"` / `"damage"` / `"recover"` / `"knockout"` / `"status_exit"` / `"dialogue"`                                                                        |
 | `FightReplay`        | 完整回放：`players`, `frames[]`, `winner_ids`, `final_states`                                                                                          |
 | `FightSummary`       | 轻量摘要：`finished`, `players`, `winner_ids`, `final_states`                                                                                          |
 | `WinRateProgress`    | 增量进度：`done`, `rounds_done`, `total_rounds`, `wins`, `percent`                                                                                     |

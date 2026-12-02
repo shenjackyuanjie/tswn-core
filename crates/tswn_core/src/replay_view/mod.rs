@@ -28,7 +28,7 @@ const HP_CHANGE_DELAY_MS: i32 = 600;
 /// 其余片段的默认延迟（毫秒）。
 const DEFAULT_CLIP_DELAY_MS: i32 = 500;
 
-/// 片段语气：普通、伤害、恢复、击倒与状态退出。
+/// 战报片段的语气，包括台词、普通动作、伤害、恢复、击倒与状态退出。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplayTone {
     /// 独立台词，仅影响文字背景。

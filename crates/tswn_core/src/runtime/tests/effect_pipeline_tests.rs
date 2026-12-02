@@ -27,7 +27,7 @@ fn flush_effects_routes_root_owner_damage_to_owner_entity() {
     ));
     runtime.effects.push(QueuedEffect::Spawn {
         caster: EntityIdx(0),
-        template: PlayerTemplate::with_kind(3, "summon", summon_kind, 0, 5, 1),
+        template: Box::new(PlayerTemplate::with_kind(3, "summon", summon_kind, 0, 5, 1)),
     });
     runtime.flush_effects().expect("spawn should emit update");
     runtime.effects.push(QueuedEffect::Damage {
@@ -84,7 +84,7 @@ fn flush_effects_runs_die_hook_on_resolved_root_owner() {
     runtime.set_state_handler(die_state, state_marks_update);
     runtime.effects.push(QueuedEffect::Spawn {
         caster: EntityIdx(0),
-        template: PlayerTemplate::with_kind(3, "summon", summon_kind, 0, 5, 1),
+        template: Box::new(PlayerTemplate::with_kind(3, "summon", summon_kind, 0, 5, 1)),
     });
     runtime.flush_effects().expect("spawn should emit update");
     runtime.effects.push(QueuedEffect::Damage {
@@ -130,7 +130,7 @@ fn flush_effects_shares_summon_damage_to_owner_entity() {
     ));
     runtime.effects.push(QueuedEffect::Spawn {
         caster: EntityIdx(0),
-        template: PlayerTemplate::with_kind(3, "summon", summon_kind, 0, 5, 1),
+        template: Box::new(PlayerTemplate::with_kind(3, "summon", summon_kind, 0, 5, 1)),
     });
     runtime.flush_effects().expect("spawn should emit update");
     runtime.effects.push(QueuedEffect::Damage {
@@ -189,7 +189,7 @@ fn flush_effects_runs_die_hook_on_damage_share_owner() {
     runtime.set_state_handler(die_state, state_marks_update);
     runtime.effects.push(QueuedEffect::Spawn {
         caster: EntityIdx(0),
-        template: PlayerTemplate::with_kind(3, "summon", summon_kind, 0, 5, 1),
+        template: Box::new(PlayerTemplate::with_kind(3, "summon", summon_kind, 0, 5, 1)),
     });
     runtime.flush_effects().expect("spawn should emit update");
     runtime.effects.push(QueuedEffect::Damage {
@@ -254,11 +254,11 @@ fn flush_effects_shares_owner_damage_to_alive_summons() {
     ));
     runtime.effects.push(QueuedEffect::Spawn {
         caster: EntityIdx(0),
-        template: PlayerTemplate::new(3, "summon-a", 0, 5, 1),
+        template: Box::new(PlayerTemplate::new(3, "summon-a", 0, 5, 1)),
     });
     runtime.effects.push(QueuedEffect::Spawn {
         caster: EntityIdx(0),
-        template: PlayerTemplate::new(4, "summon-b", 0, 5, 1),
+        template: Box::new(PlayerTemplate::new(4, "summon-b", 0, 5, 1)),
     });
     runtime.flush_effects().expect("spawns should emit updates");
     runtime.entities.get_mut(EntityIdx(3)).unwrap().runtime.alive = false;
@@ -433,7 +433,7 @@ fn flush_effects_spawns_entity_and_adds_it_to_round_order() {
     let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::minimal_1v1(10, 10, 3));
     runtime.effects.push(QueuedEffect::Spawn {
         caster: EntityIdx(0),
-        template: PlayerTemplate::new(3, "summoned", 0, 5, 2),
+        template: Box::new(PlayerTemplate::new(3, "summoned", 0, 5, 2)),
     });
 
     let frame = runtime.flush_effects().expect("spawn should emit update");
@@ -457,7 +457,7 @@ fn owner_spawn_ignores_blueprint_team_and_does_not_create_enemy() {
     ));
     runtime.effects.push(QueuedEffect::Spawn {
         caster: EntityIdx(0),
-        template: PlayerTemplate::new(2, "enemy", 1, 8, 4),
+        template: Box::new(PlayerTemplate::new(2, "enemy", 1, 8, 4)),
     });
     runtime.flush_effects().expect("spawn should emit update");
 
@@ -844,7 +844,7 @@ fn flush_effects_panics_on_unknown_effect_entities() {
     });
     assert_effect_panics(QueuedEffect::Spawn {
         caster: EntityIdx(99),
-        template: PlayerTemplate::new(3, "ghost", 1, 1, 0),
+        template: Box::new(PlayerTemplate::new(3, "ghost", 1, 1, 0)),
     });
     assert_effect_panics(QueuedEffect::AddState {
         target: EntityIdx(99),
@@ -1000,4 +1000,41 @@ fn custom_context_requires_capability_for_entity_slot_mutation() {
         runtime.entities.get(EntityIdx(1)).unwrap().slots.get(slot),
         Some(&SlotValue::Bool(true))
     );
+}
+
+#[test]
+fn spawn_with_message_uses_next_entity_id_after_pending_effects() {
+    for pending in [false, true] {
+        let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::minimal_1v1(10, 10, 3));
+        let caster = EntityIdx(0);
+        let mut updates = RunUpdates::new();
+        let first_spawn = runtime.entities.len();
+
+        if pending {
+            runtime.effects.push(QueuedEffect::SpawnSilent {
+                caster,
+                template: Box::new(PlayerTemplate::new(0, "queued", 1, 5, 1)),
+            });
+        }
+
+        runtime.drain_spawn_with_message_into(caster, PlayerTemplate::new(0, "summoned", 1, 5, 1), "召唤出[1]", &mut updates);
+
+        let spawned = EntityIdx((first_spawn + usize::from(pending)) as u32);
+        if pending {
+            assert_eq!(
+                runtime.entities.get(EntityIdx(first_spawn as u32)).unwrap().template.name,
+                "queued"
+            );
+        }
+        let entity = runtime.entities.get(spawned).unwrap();
+        assert_eq!(entity.template.name, "summoned");
+        assert_eq!(entity.runtime.team, 0);
+        assert!(runtime.world.team_alive(0).unwrap().contains(&spawned));
+        assert!(runtime.effects.is_empty());
+        assert_eq!(updates.updates.len(), 1);
+        let update = &updates.updates[0];
+        assert_eq!(update.message, "召唤出[1]");
+        assert_eq!(update.caster, caster.0 as usize);
+        assert_eq!(update.target, spawned.0 as usize);
+    }
 }

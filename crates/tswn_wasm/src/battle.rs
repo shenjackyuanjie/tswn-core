@@ -35,9 +35,6 @@ pub struct BattleSession {
 #[wasm_bindgen]
 impl BattleSession {
     /// 返回当前状态续局的双方胜场（运行队伍升序）和未决场数。
-    pub fn current_win_rate_batch(&self, start: u32, count: u32) -> WasmResult<Vec<u32>> {
-        self.inner.current_win_rate_batch(start, count).map_err(cli_api_error)
-    }
 
     /// 启用 Clever 搜索；未调用时保持原版策略，预算由 core 校验。
     pub fn set_search(&mut self, samples: u32, horizon: u32, shortlist: u32, seed: u32) -> WasmResult<()> {
@@ -73,6 +70,24 @@ impl BattleSession {
     #[wasm_bindgen(unchecked_return_type = "BattlePlayerState[]")]
     /// 返回当前边界的规范玩家快照数组。
     pub fn current_states(&self) -> WasmResult<JsValue> { dto_to_js(self.inner.current_states()) }
+    /// 单个开局或帧末边界的采样上限。
+    pub fn state_rate_max_samples() -> u32 { CoreBattleSession::STATE_RATE_MAX_SAMPLES }
+    /// 克隆当前边界分批续局，返回输入第一队胜、第二队胜、未决的次数。
+    pub fn current_win_rate_batch(&self, start: u32, count: u32) -> WasmResult<Vec<u32>> {
+        Ok(self.inner.current_win_rate_batch(start, count).map_err(cli_api_error)?.to_vec())
+    }
+
+    /// 在推进前启用队伍淘汰顺序记录。
+    pub fn enable_rank_tracking(&mut self) -> WasmResult<()> { self.inner.enable_rank_tracking().map_err(cli_api_error) }
+
+    /// 返回未决数与按输入队伍、名次展开的计数。
+    pub fn current_rank_batch(&self, start: u32, count: u32) -> WasmResult<Vec<u32>> {
+        let ranks = self.inner.current_rank_batch(start, count).map_err(cli_api_error)?;
+        let mut result = Vec::with_capacity(1 + ranks.counts.len() * ranks.counts.len());
+        result.push(ranks.unresolved as u32);
+        result.extend(ranks.counts.into_iter().flatten().map(|count| count as u32));
+        Ok(result)
+    }
     #[wasm_bindgen(unchecked_return_type = "BattleReplayFrame | null")]
     /// 同步推进至下一可见帧；正常结束或截断后返回 JS null，可重复调用。
     /// Runtime 失败会保留 sticky error 并重复抛错，应停止推进并释放会话。

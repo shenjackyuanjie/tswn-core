@@ -129,6 +129,63 @@ pub enum RuntimeCorpseKind {
     Slime,
 }
 
+/// 各类自定义/东方 Boss 及衍生物的扩展运行态；装箱后普通实体免付 184 B 缓存体积。
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BossRuntimeExt {
+    /// Clever 扩展的 MD5 Boss 状态同样按需分配。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub md5: Option<Box<Md5Runtime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub squall: Option<Box<SquallRuntime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub squall_helper: Option<(EntityIdx, u8, u32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub squall_taunt: Option<(EntityIdx, u64)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smdd: Option<Box<SmddRuntime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fish: Option<Box<FishRuntime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cirno: Option<Box<CirnoRuntime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rosmontic: Option<Box<RosmonticRuntime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tiger: Option<Box<TigerRuntime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yi: Option<Box<YiRuntime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baixie: Option<Box<BaixieRuntime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xjy: Option<Box<XjyRuntime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quilt_minion: Option<Box<QuiltMinionState>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub testsubject: Option<Box<TestSubjectRuntime>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quilt_arrests: Vec<(EntityIdx, i32, u8)>,
+}
+
+impl BossRuntimeExt {
+    /// 是否全部字段均为空（用于按需构造，普通实体返回 true）。
+    pub fn is_empty(&self) -> bool {
+        self.md5.is_none()
+            && self.squall.is_none()
+            && self.squall_helper.is_none()
+            && self.squall_taunt.is_none()
+            && self.smdd.is_none()
+            && self.fish.is_none()
+            && self.cirno.is_none()
+            && self.rosmontic.is_none()
+            && self.tiger.is_none()
+            && self.yi.is_none()
+            && self.baixie.is_none()
+            && self.xjy.is_none()
+            && self.quilt_minion.is_none()
+            && self.testsubject.is_none()
+            && self.quilt_arrests.is_empty()
+    }
+}
+
 /// 实体的当前战斗数值与机制运行时字段，由模板经状态处理得到。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PlayerRuntime {
@@ -178,51 +235,23 @@ pub struct PlayerRuntime {
     pub conan_thinking: Option<i32>,
     /// 史莱姆 Boss 的分裂代数；0 为原始 Boss，1 为第一代子体，2 起不再分裂。
     pub slime_split_generation: Option<u32>,
-    /// 科研 Boss、助手角色和临时嘲讽覆盖随克隆与存档完整保存。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub squall: Option<Box<SquallRuntime>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub squall_helper: Option<(EntityIdx, u8, u32)>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub squall_taunt: Option<(EntityIdx, u64)>,
-    /// smdd 的做局层数与技能冷却。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub smdd: Option<Box<SmddRuntime>>,
-    /// 沙冰鱼的运行态。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fish: Option<Box<FishRuntime>>,
-    /// 琪露诺的绝对零度概率等级。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cirno: Option<Box<CirnoRuntime>>,
-    /// Rosmontic 的回合计数、蓄力目标与一次性复活。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rosmontic: Option<Box<RosmonticRuntime>>,
-    /// TigerStar 的运行态。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tiger: Option<Box<TigerRuntime>>,
-    /// 咦 Boss 与拜谢衍生物的运行态。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub yi: Option<Box<YiRuntime>>,
-    /// MD5大作战的运行态。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub md5: Option<Box<Md5Runtime>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub baixie: Option<Box<BaixieRuntime>>,
-    /// 新纪元的行动计数、铁壁与拜谢状态。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub xjy: Option<Box<XjyRuntime>>,
-    /// 被子衍生物的行动计数与睡眠、钻被、得意等临时标记。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub quilt_minion: Option<Box<QuiltMinionState>>,
-    /// 实验体 Boss 的阶段计数与本回合待执行招式。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub testsubject: Option<Box<TestSubjectRuntime>>,
-    /// 独立的逮捕效果保存来源、每跳伤害和剩余跳数。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub quilt_arrests: Vec<(EntityIdx, i32, u8)>,
+    /// 各类自定义/东方 Boss 及专属衍生物的扩展运行态；普通实体保持 None，只占 8 B。
+    #[serde(flatten, default, skip_serializing_if = "Option::is_none")]
+    pub boss: Option<Box<BossRuntimeExt>>,
     pub corpse: RuntimeCorpseKind,
 }
 
+// 兼容 Clever Boss 的字段访问；普通角色只读共享空状态，写入时才分配。
+impl std::ops::Deref for PlayerRuntime {
+    type Target = BossRuntimeExt;
+    fn deref(&self) -> &Self::Target {
+        static EMPTY: std::sync::LazyLock<BossRuntimeExt> = std::sync::LazyLock::new(BossRuntimeExt::default);
+        self.boss.as_deref().unwrap_or(&EMPTY)
+    }
+}
+impl std::ops::DerefMut for PlayerRuntime {
+    fn deref_mut(&mut self) -> &mut Self::Target { self.boss.get_or_insert_with(Default::default) }
+}
 impl PlayerRuntime {
     /// 从模板构造初始运行态；Boss 与属性修改器身份会初始化专属字段。
     pub fn from_template(
@@ -285,22 +314,25 @@ impl PlayerRuntime {
             rinick_reraise_lives: template.rinick.as_ref().is_some_and(|data| data.revive_attrs.is_some()).then_some(2),
             conan_thinking,
             slime_split_generation,
-            squall: (flags.contains(PlayerKindFlags::BOSS) && template.name == "Squall")
-                .then(|| Box::new(SquallRuntime::default())),
-            squall_helper: None,
-            squall_taunt: None,
-            smdd: (flags.contains(PlayerKindFlags::BOSS) && template.name == "smdd").then(|| Box::new(SmddRuntime::default())),
-            xjy: (flags.contains(PlayerKindFlags::BOSS) && template.name == "新纪元").then(|| Box::new(XjyRuntime::default())),
-            yi: (flags.contains(PlayerKindFlags::BOSS) && template.name == "咦").then(|| Box::new(YiRuntime::default())),
-            md5: (flags.contains(PlayerKindFlags::BOSS) && template.name == "md5").then(|| Box::new(Md5Runtime::default())),
-            tiger: (flags.contains(PlayerKindFlags::BOSS) && template.name == "TigerStar")
-                .then(|| Box::new(TigerRuntime::default())),
-            rosmontic: (flags.contains(PlayerKindFlags::BOSS)
-                && matches!(
+            boss: if flags.contains(PlayerKindFlags::BOSS) {
+                let mut ext = BossRuntimeExt::default();
+                match template.name.as_str() {
+                    "md5" => ext.md5 = Some(Box::new(Md5Runtime::default())),
+                    "Squall" => ext.squall = Some(Box::new(SquallRuntime::default())),
+                    "smdd" => ext.smdd = Some(Box::new(SmddRuntime::default())),
+                    "新纪元" => ext.xjy = Some(Box::new(XjyRuntime::default())),
+                    "咦" => ext.yi = Some(Box::new(YiRuntime::default())),
+                    "TigerStar" => ext.tiger = Some(Box::new(TigerRuntime::default())),
+                    "Shabby_fish" => ext.fish = Some(Box::new(FishRuntime::default())),
+                    name if name == crate::runtime::combat::boss::cirno::ID => {
+                        ext.cirno = Some(Box::new(CirnoRuntime::default()));
+                    }
+                    "testsubject" => ext.testsubject = Some(Box::new(TestSubjectRuntime::default())),
+                    _ => {}
+                }
+                if matches!(
                     template.name.as_str(),
-                    "会员制餐厅"
-                        | "ReturnVoid"
-                        | "rin"
+                    "rin"
                         | "megia"
                         | "rumia"
                         | "reimu"
@@ -334,17 +366,17 @@ impl PlayerRuntime {
                         | "hell"
                         | "ironbird"
                         | "robot"
-                ))
-            .then(|| Box::new(RosmonticRuntime::for_boss(&template.name).with_squad_balance(&template.id_key_name))),
-            cirno: (flags.contains(PlayerKindFlags::BOSS) && template.name == crate::runtime::combat::boss::cirno::ID)
-                .then(|| Box::new(CirnoRuntime::default())),
-            fish: (flags.contains(PlayerKindFlags::BOSS) && template.name == "Shabby_fish")
-                .then(|| Box::new(FishRuntime::default())),
-            baixie: None,
-            quilt_minion: None,
-            testsubject: (flags.contains(PlayerKindFlags::BOSS) && template.name == "testsubject")
-                .then(|| Box::new(TestSubjectRuntime::default())),
-            quilt_arrests: Vec::new(),
+                        | "会员制餐厅"
+                        | "ReturnVoid"
+                ) {
+                    ext.rosmontic = Some(Box::new(
+                        RosmonticRuntime::for_boss(&template.name).with_squad_balance(&template.id_key_name),
+                    ));
+                }
+                (!ext.is_empty()).then(|| Box::new(ext))
+            } else {
+                None
+            },
             corpse: RuntimeCorpseKind::None,
         }
     }
@@ -391,21 +423,7 @@ impl PlayerRuntime {
         self.rinick_reraise_lives = None;
         self.conan_thinking = None;
         self.slime_split_generation = None;
-        self.squall = None;
-        self.squall_helper = None;
-        self.squall_taunt = None;
-        self.smdd = None;
-        self.xjy = None;
-        self.yi = None;
-        self.md5 = None;
-        self.tiger = None;
-        self.fish = None;
-        self.cirno = None;
-        self.rosmontic = None;
-        self.baixie = None;
-        self.quilt_minion = None;
-        self.testsubject = None;
-        self.quilt_arrests.clear();
+        self.boss = None;
         self.corpse = RuntimeCorpseKind::None;
     }
 
@@ -451,21 +469,9 @@ impl PlayerRuntime {
         self.rinick_reraise_lives = prepared.rinick_reraise_lives;
         self.conan_thinking = prepared.conan_thinking;
         self.slime_split_generation = prepared.slime_split_generation;
-        self.squall.clone_from(&prepared.squall);
-        self.squall_helper = prepared.squall_helper;
-        self.squall_taunt = prepared.squall_taunt;
-        self.smdd.clone_from(&prepared.smdd);
-        self.xjy.clone_from(&prepared.xjy);
-        self.yi.clone_from(&prepared.yi);
-        self.md5.clone_from(&prepared.md5);
-        self.tiger.clone_from(&prepared.tiger);
-        self.fish.clone_from(&prepared.fish);
-        self.cirno.clone_from(&prepared.cirno);
-        self.rosmontic.clone_from(&prepared.rosmontic);
-        self.baixie.clone_from(&prepared.baixie);
-        self.quilt_minion.clone_from(&prepared.quilt_minion);
-        self.testsubject.clone_from(&prepared.testsubject);
-        self.quilt_arrests.clone_from(&prepared.quilt_arrests);
+        if self.boss.is_some() || prepared.boss.is_some() {
+            self.boss.clone_from(&prepared.boss);
+        }
         self.corpse = prepared.corpse;
     }
 
@@ -473,7 +479,19 @@ impl PlayerRuntime {
     pub fn at_boost(&self) -> f64 { f64::from_bits(self.at_boost_bits) }
 
     /// 当前吸引力。
-    pub fn attract(&self) -> f64 { f64::from_bits(self.squall_taunt.map_or(self.attract_bits, |(_, bits)| bits)) }
+    #[inline]
+    pub fn attract(&self) -> f64 {
+        let bits = self
+            .boss
+            .as_deref()
+            .and_then(|b| b.squall_taunt)
+            .map_or(self.attract_bits, |(_, bits)| bits);
+        f64::from_bits(bits)
+    }
+
+    /// 懒初始化并返回 Boss 扩展运行态的可变引用。
+    #[inline]
+    pub fn boss_mut(&mut self) -> &mut BossRuntimeExt { self.boss.get_or_insert_with(|| Box::new(BossRuntimeExt::default())) }
 
     /// 是否为使魔。
     pub fn is_minion(&self) -> bool { self.flags.contains(PlayerKindFlags::MINION) }
@@ -508,13 +526,7 @@ impl PlayerRuntime {
             atk,
         ) as f64;
         let b = median_i32_3(randomer.r63() as i32 + 64, randomer.r63() as i32 + 64, atk + 64) as f64;
-        // 数值难度独立于部署、蓄力等增益，普攻与专属攻击都使用同一乘区。
-        let squad_scale = self
-            .rosmontic
-            .as_ref()
-            .filter(|s| s.squad_power_bits != 0)
-            .map_or(1.0, |s| f64::from_bits(s.squad_power_bits));
-        let at = a * b * self.at_boost() * squad_scale;
+        let at = a * b * self.at_boost();
         // 能力卡在攻击力之后独立乘算，不额外消耗随机流。
         #[cfg(feature = "cards")]
         let at = at * crate::runtime::forced_action::attack_multiplier(self.root_owner.0);
@@ -525,16 +537,15 @@ impl PlayerRuntime {
     pub fn magic_defense(&self) -> i32 { self.resistance + 64 }
 
     /// 魔法命中：魔法加敏捷。
-    pub fn magic_accuracy(&self) -> i32 { self.magic.saturating_add(self.agility) }
+    pub fn magic_accuracy(&self) -> i32 { self.magic + self.agility }
 
     /// 魔法闪避：抗性加敏捷。
-    pub fn magic_dodge(&self) -> i32 { self.resistance.saturating_add(self.agility) }
+    pub fn magic_dodge(&self) -> i32 { self.resistance + self.agility }
 
     /// 闪避判定：按命中差计算概率并消费一个随机字节。
     pub fn dodge(accuracy: i32, dodge_value: i32, randomer: &mut RC4) -> bool {
         let chance = {
-            // 长战斗的高额属性不会在命中差的中间计算中回绕。
-            let temp = 24_i64 + i64::from(dodge_value) - i64::from(accuracy);
+            let temp = 24 + dodge_value - accuracy;
             if temp < 7 {
                 7
             } else if temp > 64 {
@@ -544,7 +555,7 @@ impl PlayerRuntime {
             }
         };
 
-        i64::from(randomer.next_u8()) <= chance
+        randomer.next_u8() as i32 <= chance
     }
 }
 
@@ -645,9 +656,13 @@ impl EntityRecord {
     #[inline]
     /// 含状态修正与垂死增益的有效速度。
     pub fn effective_speed(&self) -> i32 {
-        // 调度器也读取专属速度变化，不能只让状态面板显示加速。
-        if self.runtime.rosmontic.as_ref().is_some_and(|s| {
+        // 来源：KODU16。调度器也读取专属速度变化，不能只让状态面板显示加速。
+        if self.runtime.boss.as_deref().and_then(|b| b.rosmontic.as_ref()).is_some_and(|s| {
             s.rv_loss > 0
+                || s.rc_boost_turns > 0
+                || s.magnetic
+                    .as_ref()
+                    .is_some_and(|m| m.upgraded || m.haste_turns > 0 || m.super_turns > 0 || m.million_power)
                 || s.stat_add[2] != 0
                 || s.stat_scale_bits[2] != 0
                 || s.divine_turns > 0
@@ -745,7 +760,7 @@ impl EntityRecord {
         // 黑雾形态与月影增防属于持续修正，重建状态时仍需恢复。
         if self.runtime.flags.contains(PlayerKindFlags::BOSS)
             && self.template.name == "rumia"
-            && let Some(state) = &self.runtime.rosmontic
+            && let Some(state) = self.runtime.boss.as_deref().and_then(|b| b.rosmontic.as_ref())
         {
             let multiplier = if state.rumia_destroy { 5 } else { 1 };
             self.runtime.attack *= multiplier;
@@ -755,8 +770,9 @@ impl EntityRecord {
             self.runtime.resistance = self.runtime.resistance * multiplier + state.rumia_def_bonus;
         }
         // 专属变化在普通状态重建后恢复，燃烧本身不会赋予行动能力。
+        let boss_state = self.runtime.rosmontic.clone();
         let r = &mut self.runtime;
-        if let Some(s) = &r.rosmontic {
+        if let Some(s) = &boss_state {
             for (i, value) in [
                 &mut r.attack,
                 &mut r.defense,
@@ -841,7 +857,7 @@ impl EntityRecord {
                 attract *= 4.0;
             }
             r.attract_bits = attract.to_bits();
-            // 神现只翻倍六围，智力与 MP 不变，解除后从模板恢复。
+            // 来源：KODU16。神现只翻倍六围，智力与 MP 不变，解除后从模板恢复。
             if s.divine_turns > 0 {
                 r.attack *= 2;
                 r.defense *= 2;
@@ -850,11 +866,11 @@ impl EntityRecord {
                 r.magic *= 2;
                 r.resistance *= 2;
             }
+            let bonus = if s.aura_bonus { 1.0 } else { 0.0 };
             if s.aura && self.template.name == "hong" {
-                r.defense = (f64::from(r.defense) * (1.8 + if s.aura_bonus { 1.0 } else { 0.0 })) as i32;
+                r.defense = (f64::from(r.defense) * (1.8 + bonus)) as i32;
             }
             if s.aura && self.template.name == "remilia" {
-                let bonus = if s.aura_bonus { 1.0 } else { 0.0 };
                 let power = 1.7 + bonus + 0.8 * f64::from(s.scarlet);
                 r.attack = (f64::from(r.attack) * power) as i32;
                 r.magic = (f64::from(r.magic) * power) as i32;
@@ -1120,7 +1136,6 @@ impl EntityArena {
                 let owner = EntityIdx(idx as u32);
                 let runtime = PlayerRuntime::from_template(&template, registry, owner, owner);
                 let mut states = StateStore::default();
-                states.immune_to_effects = template.name == "会员制餐厅" && runtime.flags.contains(PlayerKindFlags::BOSS);
                 if runtime.is_minion() {
                     states.register_compressed_legacy_state(CompressedLegacyState::Minion);
                 }
@@ -1242,12 +1257,9 @@ impl EntityArena {
                 .clone();
             template.set_runtime_clan_name(root_clan_name);
         }
-        if template.skills.skills().iter().all(|skill_id| registry.skill(*skill_id).is_some()) {
-            template.skills.prepare_hook_cache(registry);
-        }
+        template.skills.prepare_registered_hook_cache(registry);
         let runtime = PlayerRuntime::from_template(&template, registry, owner, root_owner);
         let mut states = StateStore::default();
-        states.immune_to_effects = template.name == "会员制餐厅" && runtime.flags.contains(PlayerKindFlags::BOSS);
         if runtime.is_minion() {
             states.register_compressed_legacy_state(CompressedLegacyState::Minion);
         }
@@ -1258,6 +1270,13 @@ impl EntityArena {
             slots: EntitySlotStorage::from_registry(registry),
         }));
         idx
+    }
+
+    /// 让该 worker 独占首发技能布局，分身仍可在同一 worker 内共享。
+    pub fn isolate_worker_skill_layouts(&mut self) {
+        for entity in self.entities.iter_mut().flatten() {
+            entity.template.skills.isolate_worker_layout();
+        }
     }
 
     /// 遍历现有实体及其下标，跳过空槽。

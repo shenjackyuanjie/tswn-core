@@ -103,6 +103,7 @@ V1 prefix 永久兼容，旧 caller -> 新 library 继续可用：未提供的�
 为避免在 C ABI 上暴露大量变长结构体，`tswn_capi` 对 `tswn-cli` / `tswn_py` 的高层 helper 统一补了一层字符串/JSON 导出：
 
 - 详细胜率：`tswn_win_rate_summary_json(...)` / `tswn_team_win_rate_summary_json(...)` / `tswn_group_win_rate_summary_json(...)`
+- 混战各队名次表可用 `tswn_rank_distribution_json(...)` 读取。输入顺序对应行，每列给出该名次的场数与百分比。
 - 评分与命配：`tswn_score_json(...)` / `tswn_namer_pf_json(...)`
 - 批量对抗与配对：`tswn_batch_rate_json(...)` / `tswn_pair_rate_json(...)`
 - 导出与解析：`tswn_to_diy(...)` / `tswn_to_diy_batch_json(...)` / `tswn_icon_info_json(...)` / `tswn_parse_group_lines_json(...)`

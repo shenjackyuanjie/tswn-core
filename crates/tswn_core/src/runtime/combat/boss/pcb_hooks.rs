@@ -30,7 +30,7 @@ impl CombatRuntime {
                 let lost = choices[self.rng.next_u8() as usize % choices.len()];
                 let e = self.entities.get_mut(actor).unwrap();
                 e.template.max_hp = (f64::from(e.template.max_hp) * factor) as i32;
-                let s = e.runtime.rosmontic.as_mut().unwrap();
+                let s = e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()).unwrap();
                 s.phantom_members &= !(1 << lost);
                 s.levels[0] = 0;
                 let remaining: Vec<_> = (0..3).filter(|i| s.phantom_members & (1 << i) != 0).collect();
@@ -78,7 +78,11 @@ impl CombatRuntime {
 
     /// 神现只按受益者自己的实际行动倒计时；施放当回合也算一回合。
     pub(super) fn end_pcb_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        let Some(s) = self.entities.get_mut(actor).and_then(|e| e.runtime.rosmontic.as_mut()) else {
+        let Some(s) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()))
+        else {
             return;
         };
         if s.divine_turns > 0 {
@@ -151,7 +155,7 @@ impl CombatRuntime {
             return false;
         }
         let e = self.entities.get_mut(target).unwrap();
-        let s = e.runtime.rosmontic.as_mut().unwrap();
+        let s = e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()).unwrap();
         if e.runtime.hp > 0 || s.butterfly_revived {
             return false;
         }
@@ -171,7 +175,7 @@ impl CombatRuntime {
         if e.runtime.hp > 0 {
             return;
         }
-        let Some(s) = e.runtime.rosmontic.as_mut() else {
+        let Some(s) = e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()) else {
             return;
         };
         if s.child_death_notified || !(20..=22).contains(&s.child_kind) {

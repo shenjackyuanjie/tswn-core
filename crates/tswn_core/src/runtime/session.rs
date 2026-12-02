@@ -503,6 +503,56 @@ fn status_labels(entity: &EntityRecord) -> Vec<String> {
     if entity.states.is_frozen() {
         push_status_label(&mut labels, "冰冻");
     }
+    if let Some(s) = entity.runtime.boss.as_deref().and_then(|b| b.rosmontic.as_ref()) {
+        // 回放读取永久观察层数和短期增益，避免前进后退重新推算。
+        if s.rc_observations > 0 {
+            push_status_label(&mut labels, format!("观察次数 ×{}", s.rc_observations));
+        }
+        if s.rc_boost_turns > 0 {
+            push_status_label(&mut labels, format!("观察增益 {}", s.rc_boost_turns.min(2)));
+        }
+        if s.phase > 0 {
+            push_status_label(&mut labels, format!("阶段 {}", s.phase));
+        }
+        if s.conceal > 0 {
+            push_status_label(&mut labels, format!("隐蔽 {}", s.conceal));
+        }
+        if s.blind_turns > 0 {
+            push_status_label(&mut labels, format!("目盲 {}", s.blind_turns));
+        }
+        if s.locked_turns > 0 {
+            push_status_label(&mut labels, format!("弱点把握 {}", s.locked_turns));
+        }
+        if s.anger_turns > 0 {
+            push_status_label(&mut labels, format!("愤怒 {}", s.anger_turns));
+        }
+        if s.taunt_turns > 0 {
+            push_status_label(&mut labels, format!("嘲讽 {}", s.taunt_turns));
+        }
+        if s.shieldless {
+            push_status_label(&mut labels, "弃盾");
+        }
+        if s.plate {
+            push_status_label(&mut labels, "特殊防弹板");
+        }
+        if s.gap {
+            push_status_label(&mut labels, "隙间");
+        }
+        if s.barrier_turns > 0 {
+            push_status_label(
+                &mut labels,
+                format!(
+                    "{} {}",
+                    if entity.template.name == "yukari" {
+                        "四重结界"
+                    } else {
+                        "二重结界"
+                    },
+                    s.barrier_turns
+                ),
+            );
+        }
+    }
     labels
 }
 

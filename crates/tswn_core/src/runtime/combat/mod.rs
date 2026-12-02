@@ -96,7 +96,7 @@ pub struct PreparedBuiltinSkillAction {
 pub struct PreparedBossSkillAction {
     pub selected: crate::namerena::BossActionSkill,
     pub targets: PreparedTargetList,
-    /// 本次行动的智慧检定结果，供结算时才选敌的实验体使用。
+    /// 本次行动的智慧检定结果，供结算时才选敌的 Boss 使用。
     pub smart: bool,
 }
 
@@ -195,6 +195,8 @@ pub struct CombatRuntime {
     pub squall_bosses: Vec<EntityIdx>,
     /// 只在存在餐厅时开启语义日志收集，普通对局维持无帧快路径。
     pub restaurant_bosses: Vec<EntityIdx>,
+    /// 上游普通对局快路径守卫，专属机制只在存在 Boss 时执行。
+    pub has_boss_entities: bool,
     pub scratch: BattleScratch,
     pub template_slots: TemplateSlotStorage,
     pub slots: BattleSlotStorage,

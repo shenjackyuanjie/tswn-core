@@ -253,6 +253,7 @@ impl PreparedBattleInit {
             .extend(runtime.entities.iter().filter_map(|(idx, e)| e.runtime.squall.is_some().then_some(idx)));
         // 餐厅依赖最终 Boss 身份，不能从导入占位模板判断。
         runtime.restaurant_init();
+        runtime.has_boss_entities = CombatRuntime::compute_has_boss_entities(&runtime.entities);
         runtime.rng.clone_from(&self.rng);
         runtime.scheduler.reset_action_mode_from_entities(&runtime.entities);
         let seed = PreparedBattleSeed {
@@ -316,7 +317,8 @@ impl PreparedBattleInit {
                 slot_boosts: player.clone_slot_boosts,
             });
         }
-        let mut template = Self::template_from_namerena_player(player, player.id, team, skills.clone());
+        let flags = registry.player_kind(kind).map_or(PlayerKindFlags::NONE, |entry| entry.flags);
+        let mut template = Self::template_from_namerena_player(player, player.id, team, skills.clone(), flags);
         template.kind = kind;
         template.native_boss_skills = player.class == crate::namerena::PlayerClass::Boss
             && player
@@ -408,7 +410,7 @@ impl PreparedBattleInit {
                 .player_kind_id_by_export_name(DEFAULT_CORE_ZOMBIE_KIND_EXPORT)
                 .expect("runtime registry importing zombie must register core zombie kind"),
         };
-        let mut template = Self::template_from_namerena_player(&blueprint.player, 0, team, skills);
+        let mut template = Self::template_from_namerena_player(&blueprint.player, 0, team, skills, PlayerKindFlags::NONE);
         template.kind = kind;
         template.reserved_player_ids_before_spawn = blueprint
             .reserved_player_ids_before_spawn
@@ -442,10 +444,11 @@ impl PreparedBattleInit {
         id: PlrId,
         team: usize,
         skills: SkillLoadout,
+        flags: PlayerKindFlags,
     ) -> PlayerTemplate {
         let status = &player.status;
         // 备份保留输入身份，但使用对应角色的战斗机制名。
-        let runtime_name = if player.name.ends_with('_') {
+        let runtime_name = if flags.contains(PlayerKindFlags::BOSS) && player.name.ends_with('_') {
             player.combat_name()
         } else {
             &player.name

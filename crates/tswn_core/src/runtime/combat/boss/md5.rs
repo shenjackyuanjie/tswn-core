@@ -48,7 +48,11 @@ impl CombatRuntime {
         if !self.entities.get(actor).is_some_and(|e| e.runtime.active()) {
             return;
         }
-        let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.md5.as_mut()) else {
+        let Some(state) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.md5.as_mut()))
+        else {
             return;
         };
         state.turn = state.turn.saturating_add(1);
@@ -343,7 +347,11 @@ impl CombatRuntime {
             updates.add(RunUpdate::new("[1]免疫了[诅咒]", actor.0 as usize, target.0 as usize, 0));
             return;
         }
-        if let Some(state) = self.entities.get_mut(target).and_then(|e| e.runtime.md5.as_mut()) {
+        if let Some(state) = self
+            .entities
+            .get_mut(target)
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.md5.as_mut()))
+        {
             for value in [
                 &mut state.atk,
                 &mut state.def,
@@ -459,7 +467,11 @@ impl CombatRuntime {
 
     /// 垂死抗争：五维 ×1.4，整场一次。
     pub fn md5_trigger_dying(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.md5.as_mut()) else {
+        let Some(state) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.md5.as_mut()))
+        else {
             return;
         };
         if state.dying_used {

@@ -25,11 +25,21 @@ pub struct WorldArena {
     winner_declared: bool,
     // 实体扫描保存的胜者可能与存活视图不同，此时也需要重算。
     winner_views_dirty: bool,
+    // 仅封闭的内置双队胜率 worker 开启。准备、死亡、复活、召唤都维持同队在 flat_alive 中连续。
+    builtin_duel_views: bool,
+    // 仅名次采样启用。序号随每次清空递增，复活后再次清空覆盖该队的旧序号。
+    eliminations: Option<Box<TeamEliminations>>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct TeamEliminations {
+    sequence: usize,
+    last: Vec<usize>,
 }
 
 impl PartialEq for WorldArena {
     /// 按战斗语义判定相等：比较行动顺序、各队 roster/存活、扁平顺序、存活队计数、游标与胜者状态；
-    /// 忽略派生缓存 `alive_team_by_entity`、`roster_count` 与瞬态 `winner_views_dirty`。
+    /// 忽略派生缓存、瞬态 `winner_views_dirty` 和采样用的淘汰记录。
     fn eq(&self, other: &Self) -> bool {
         self.round_order == other.round_order
             && self.team_roster == other.team_roster
@@ -87,6 +97,8 @@ impl WorldArena {
             winner_team: None,
             winner_declared: false,
             winner_views_dirty: alive_group_count == 1,
+            eliminations: None,
+            builtin_duel_views: false,
         };
         world.rebuild_alive_team_cache(entities.len());
         world
@@ -177,6 +189,10 @@ impl WorldArena {
         self.round_pos = -1;
         self.winner_team = None;
         self.winner_declared = false;
+        if let Some(history) = &mut self.eliminations {
+            history.sequence = 0;
+            history.last.clear();
+        }
         // 场前刚按视图统计过存活队，只有恰好一队时需要下次同步补上胜者。
         self.winner_views_dirty = self.alive_group_count == 1;
     }
@@ -231,9 +247,63 @@ impl WorldArena {
         None
     }
 
+    /// 在一份不变的行动序列内推进多个 tick。空槽和已死亡实体不占预算。
+    #[cfg(feature = "no_debug")]
+    pub(super) fn advance_round_ticks<T>(
+        &mut self,
+        mut ticks: usize,
+        mut visit: impl FnMut(EntityIdx) -> Option<std::ops::ControlFlow<T>>,
+    ) -> Option<T> {
+        use std::ops::ControlFlow;
+
+        let len = self.round_order.len() as i32;
+        if len <= 0 || ticks == 0 {
+            return None;
+        }
+        let next = self.round_pos + 1;
+        let mut pos = if (0..len).contains(&next) {
+            next
+        } else if next == len {
+            0
+        } else {
+            next.rem_euclid(len)
+        };
+        let mut skipped = 0;
+        loop {
+            self.round_pos = pos;
+            match visit(self.round_order[pos as usize]) {
+                Some(ControlFlow::Break(result)) => return Some(result),
+                Some(ControlFlow::Continue(())) => {
+                    ticks -= 1;
+                    if ticks == 0 {
+                        return None;
+                    }
+                    skipped = 0;
+                }
+                None => {
+                    skipped += 1;
+                    if skipped == len {
+                        return None;
+                    }
+                }
+            }
+            pos += 1;
+            if pos == len {
+                pos = 0;
+            }
+        }
+    }
+
     /// 返回给定实体在扁平存活列表中遇到的第一个敌对队伍存活实体。
     pub fn first_alive_enemy(&self, actor: EntityIdx, entities: &EntityArena) -> Option<EntityIdx> {
-        let actor_team = entities.get(actor)?.runtime.team;
+        self.first_alive_enemy_from_team(entities.get(actor)?.runtime.team, entities)
+    }
+
+    /// 行动者已读出队伍时，直接按同一扁平次序查找敌人。
+    pub fn first_alive_enemy_from_team(&self, actor_team: usize, entities: &EntityArena) -> Option<EntityIdx> {
+        if self.builtin_duel_views && actor_team < 2 {
+            return self.team_alive[actor_team ^ 1].first().copied();
+        }
         self.flat_alive
             .iter()
             .copied()
@@ -325,6 +395,18 @@ impl WorldArena {
     /// 返回指定队的存活实体切片；队索引越界返回 `None`。
     pub fn team_alive(&self, team: usize) -> Option<&[EntityIdx]> { self.team_alive.get(team).map(Vec::as_slice) }
 
+    /// 从当前时刻记录全队离场的次序。复用战场时，新一局自动从零开始。
+    pub fn track_team_eliminations(&mut self) { self.eliminations.get_or_insert_with(Default::default); }
+
+    /// 该运行时队伍最后一次被清空的序号，从 1 起算；未发生或未开启记录时为 0。
+    pub fn last_team_elimination(&self, team: usize) -> usize {
+        self.eliminations
+            .as_ref()
+            .and_then(|history| history.last.get(team))
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// 仅供目标预选使用的双队视图；不提交到真实战场，也不推进战斗。
     pub fn targeting_duel(&self, actor_team: usize, target_team: usize) -> Self {
         let mut view = self.clone();
@@ -341,6 +423,25 @@ impl WorldArena {
 
     /// 返回跨队扁平存活顺序切片。
     pub fn flat_alive(&self) -> &[EntityIdx] { &self.flat_alive }
+
+    pub fn use_builtin_duel_views(&mut self, _batch: super::batch::BuiltinWinRateBatch) { self.builtin_duel_views = true; }
+
+    pub const fn uses_builtin_duel_views(&self) -> bool { self.builtin_duel_views }
+
+    /// 直接从双队存活列表取得抽样的排除区间。整队消灭后再复活时，两队的前后顺序可能翻转。
+    #[inline]
+    pub fn builtin_duel_ally_span(&self, team: usize) -> Option<crate::rc4::PickSkipRange> {
+        if !self.builtin_duel_views {
+            return None;
+        }
+        let allies = self.team_alive(team).unwrap_or_default();
+        let start = if self.flat_alive.first() == allies.first() {
+            0
+        } else {
+            self.flat_alive.len() - allies.len()
+        };
+        Some((start..start + allies.len()).collect())
+    }
 
     /// 返回按 legacy 语义维护的存活队伍计数；队伍被清空后复活不会补回该计数。
     pub fn alive_group_count(&self) -> usize { self.alive_group_count }
@@ -430,6 +531,13 @@ impl WorldArena {
             if was_team_alive && team_alive.is_empty() {
                 self.winner_views_dirty = true;
                 self.alive_group_count = self.alive_group_count.saturating_sub(1);
+                if let Some(history) = &mut self.eliminations {
+                    if history.last.len() <= team {
+                        history.last.resize(team + 1, 0);
+                    }
+                    history.sequence += 1;
+                    history.last[team] = history.sequence;
+                }
             }
         }
         if let Some(cached) = self.alive_team_by_entity.get_mut(actor.0 as usize) {
@@ -529,6 +637,41 @@ mod tests {
         assert_eq!(world.sync_winner_from_alive_views(), Some(1));
         world.revive_alive(EntityIdx(0), 0);
         assert_eq!(world.sync_winner_from_alive_views(), None);
+    }
+
+    #[cfg(feature = "no_debug")]
+    #[test]
+    fn round_ticks_skip_empty_slots_and_keep_cyclic_position() {
+        use std::ops::ControlFlow;
+
+        let entities = EntityArena::from_templates(vec![
+            PlayerTemplate::new(1, "left", 0, 10, 3),
+            PlayerTemplate::new(2, "right", 1, 10, 3),
+        ]);
+        let mut world = WorldArena::from_entities(&entities);
+        world.append_round_actor(EntityIdx(9));
+        world.round_pos = -3;
+        let mut visited = Vec::new();
+        let selected = world.advance_round_ticks(2, |actor| {
+            visited.push(actor);
+            match actor {
+                EntityIdx(0) => Some(ControlFlow::Break(actor)),
+                EntityIdx(1) => Some(ControlFlow::Continue(())),
+                _ => None,
+            }
+        });
+        assert_eq!(selected, Some(EntityIdx(0)));
+        assert_eq!(visited, [EntityIdx(1), EntityIdx(9), EntityIdx(0)]);
+        assert_eq!(world.round_position(), 0);
+
+        visited.clear();
+        let selected: Option<()> = world.advance_round_ticks(2, |actor| {
+            visited.push(actor);
+            None
+        });
+        assert_eq!(selected, None);
+        assert_eq!(visited, [EntityIdx(1), EntityIdx(9), EntityIdx(0)]);
+        assert_eq!(world.round_position(), 0);
     }
 
     #[test]

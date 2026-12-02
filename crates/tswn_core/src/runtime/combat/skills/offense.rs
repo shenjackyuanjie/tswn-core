@@ -174,30 +174,11 @@ impl CombatRuntime {
             return PreparedTargetList::new();
         }
         let actor_team = self.plain_effective_team(actor);
-        let target_pool = Self::quilt_target_pool(&self.entities, &self.world);
+        let (target_pool, ally_skip_indices) = Self::attack_sampling_inputs(&self.entities, &self.world, actor_team);
         let all_alive = target_pool.as_ref();
         if all_alive.is_empty() {
             return PreparedTargetList::new();
         }
-        // 被子有存活召唤物时不可被选中：单独挑目标，避免破坏原版连续跳过区间。
-        if all_alive.iter().any(|idx| self.quilt_untargetable(*idx)) {
-            let candidates: Vec<EntityIdx> = all_alive
-                .iter()
-                .copied()
-                .filter(|idx| self.plain_effective_team(*idx) != actor_team && !self.quilt_untargetable(*idx))
-                .collect();
-            return candidates.into_iter().take(select_count).collect();
-        }
-        let ally_skip_indices = all_alive
-            .iter()
-            .enumerate()
-            .filter_map(|(index, candidate)| {
-                self.entities
-                    .get(*candidate)
-                    .is_some_and(|entity| entity.runtime.team == actor_team)
-                    .then_some(index)
-            })
-            .collect::<crate::rc4::PickSkipRange>();
         #[cfg(feature = "no_debug")]
         if select_count <= 6 {
             if let Some(index) = ally_skip_indices.single_remaining_index(all_alive.len()) {
@@ -753,7 +734,7 @@ impl CombatRuntime {
             return smallvec::smallvec![target];
         }
         let actor_team = self.plain_effective_team(actor);
-        let target_pool = Self::quilt_target_pool(&self.entities, &self.world);
+        let target_pool = Self::target_pool(self.has_boss_entities, &self.entities, &self.world);
         let all_alive = target_pool.as_ref();
         if all_alive.is_empty() {
             return PreparedTargetList::new();
@@ -825,7 +806,7 @@ impl CombatRuntime {
         }
         let rounds = if self.rng.c50() { 3.0 } else { 2.0 };
         targets.truncate(3);
-        let mut hit_scores = vec![0.0f64; targets.len()];
+        let mut hit_scores = [0.0f64; 3];
         let mut position = 0usize;
         let mut round = 0.0f64;
         while round < rounds {
@@ -847,12 +828,14 @@ impl CombatRuntime {
                     .get_at(false, &mut self.rng)
                     * (0.75 - hit_scores[position] * 0.15000000596046448);
                 hit_scores[position] += 1.0;
-                updates.add(crate::runtime::update::RunUpdate::new(
-                    if round == 0.0 { "[0]发起攻击" } else { "[0][连击]" },
-                    actor.0 as usize,
-                    target.0 as usize,
-                    if round == 0.0 { 0 } else { 1 },
-                ));
+                updates.add_with(|| {
+                    crate::runtime::update::RunUpdate::new(
+                        if round == 0.0 { "[0]发起攻击" } else { "[0][连击]" },
+                        actor.0 as usize,
+                        target.0 as usize,
+                        if round == 0.0 { 0 } else { 1 },
+                    )
+                });
                 let damage = self.drain_plain_attack_with_atp_into(actor, target, false, atp, updates);
                 // 原版 group.die 判胜时直接退出连击，不追加换行、也不抽取下一目标。
                 if damage <= 0 || self.plain_battle_has_ended() {

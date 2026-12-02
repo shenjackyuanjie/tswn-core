@@ -1,6 +1,6 @@
 # tswn_core
 
-名字竞技场的 Rust 核心引擎。当前版本为 [0.7.2](CHANGELOG.md#072---2026-11-21)。
+名字竞技场的 Rust 核心引擎。当前版本为 [0.8.0](CHANGELOG.md#080---2026-11-26)。
 
 熟悉 namerena 的读者可以从 [项目与 core 原理指南](../../docs/core-guide/README.md) 开始，
 按角色构建、Runtime、战斗流程、hook 与交互层理解实现。Rust API 可通过
@@ -9,11 +9,19 @@
 
 ## 功能
 
+在战斗输入中，`yukari@!`、`AL1S@!`、`rc@!`、`ReturnVoid@!` 分别召唤八云紫、天童爱丽丝、RC 和涵虚。`fox@!` 和 `ribbit@!` 各自展开为四名队员，指定单个成员也会补齐队伍。同组重复输入会合并。`fox_@!` 和 `ribbit_@!` 使用下游保留的原始难度。可以用下面的输入让两队交战。
+
+```text
+fox@!
+
+ribbit@!
+```
+
 - **战斗模拟**：解析 namerena 输入格式，完整模拟回合制对战
 - **胜率统计**：支持单线程/多线程批量胜率计算，含 JS profile seed 调度
 - **CLI 工具**：`tswn-cli` 提供 bench、win-rate、fight 等子命令
 - **DIY 转换**：`tswn-cli to-diy -r NAME` 默认输出 `+ol`，加 `--old` 输出 `+diy`，也支持 `-f/--file` 和 `-o/--out-file`
-- **图标渲染**：玩家名称 → 16×16 像素头像（PNG / Base64 / RGBA）
+- **图标渲染**：玩家名称 → 像素头像（PNG / Base64 / RGBA），通常为 16×16，咦的徽章为 32×32。
 - **结构化回放视图**：`replay_view` 提供跨 WASM / Python / C 等包装层复用的分行、分帧、延迟、文本片段、血条和死亡特效规则
 - **DS4 流程**：通过 `tswn_ds4` crate 执行 DS4 评分、配对与实战筛选，流程版本和外部模型要求见 [tswn_ds4](../tswn_ds4/README.md)
 
@@ -70,7 +78,10 @@ echo '<your raw input>' | ./target/release/tswn-cli fight
 `peach+toad`。固定同一阵容和 `-n` 时，`--single-thread` 和 `--thread 8` 使用
 同一批 seed，输出胜场数、计入统计的局数和胜率。对比不同构建的总耗时，使用同一份输入、
 场数和固定线程数。需要拆分初始化和战斗耗时时，再用 `--perf` 单独采集。
-批量路径的逐 seed 验证与测速口径见 [核心更新日志](CHANGELOG.md#固定阵容胜率)。
+
+针对普通 1v1、2v2 的固定八线程胜率计算，可在仓库根目录用 `python scripts/pgo_build.py --kind win-rate` 构建 CLI。脚本用 16 组独立阵容训练，再编译实际使用的可执行文件。[构建与运行命令](../../docs/perf/guides/performance.md#pgo-构建)
+
+`no_debug` 构建会在同一次遍历中推进多个空 tick，选敌时同步收集需要跳过的位置。分身和幻术遇到空效果队列时直接入场。行动和死亡阶段按需构造钩子计划，待结算效果仍在对应钩子处提交。固定 8 线程的测速与逐 seed 对照见[核心更新日志](CHANGELOG.md#技能钩子与死亡结算优化)。
 
 ### 单挑 Rinick
 

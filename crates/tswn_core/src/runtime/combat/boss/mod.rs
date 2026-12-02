@@ -11,6 +11,7 @@ pub mod conan;
 pub mod fish;
 #[cfg(test)]
 pub mod fish_tests;
+// 芙兰朵露等机制在下方统一注册，避免重复模块。
 pub mod mario;
 mod robot;
 #[cfg(test)]

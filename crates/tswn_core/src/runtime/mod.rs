@@ -98,9 +98,10 @@ pub use effect::{
 };
 pub use entity::{
     AssassinateRuntime, CloneBuildData, CloneDerivedStats, CloneStatAdjustments, CompressedLegacyState, CounterRuntime,
-    CovidInfectionEntry, EntityArena, EntityIdx, EntityRecord, HideRuntime, MoveState, PlayerPolicyOverrides, PlayerRuntime,
-    PlayerTemplate, ProtectLinkRuntime, RinickTemplateData, RuntimeCorpseKind, ScoreCloneSkillBoostPlan, SkillLoadout,
-    StateEntry, StatePayload, StatePayloadKind, StateStore, TestSubjectRuntime, TestSubjectSkill,
+    CovidInfectionEntry, CovidInfectionState, EntityArena, EntityIdx, EntityRecord, HideRuntime, MoveState,
+    PlayerPolicyOverrides, PlayerRuntime, PlayerTemplate, ProtectLinkRuntime, RinickTemplateData, RuntimeCorpseKind,
+    SaitamaBossState, ScoreCloneSkillBoostPlan, SkillLoadout, StateEntry, StatePayload, StatePayloadKind, StateStore,
+    TestSubjectRuntime, TestSubjectSkill,
 };
 pub use extension::{
     BattleSlotId, BattleSlotSpec, DamageSharePolicy, EffectHandlerId, EffectHandlerSpec, EntitySlotId, EntitySlotSpec,
@@ -122,10 +123,10 @@ pub use world::WorldArena;
 pub use batch::score_session as upstream_score_test;
 pub use batch::test_session::{ScoreTestProgress, ScoreTestSession, TestSkillFrequency};
 pub use batch::{
-    RuntimeBatchError, RuntimeBatchSummary, SCORE_TEST_TOTAL, ScoreSkillFrequency, ScoreTestError, prepared_runtime_win_rate,
-    prepared_runtime_win_rate_range, prepared_runtime_win_rate_range_timed, prepared_runtime_win_rate_timed,
-    runtime_groups_win_rate, runtime_groups_win_rate_timed, runtime_score, runtime_score_range, runtime_score_range_timed,
-    runtime_score_timed,
+    RankCounts, RuntimeBatchError, RuntimeBatchSummary, SCORE_TEST_TOTAL, ScoreSkillFrequency, ScoreTestError,
+    prepared_rank_counts, prepared_runtime_win_rate, prepared_runtime_win_rate_range, prepared_runtime_win_rate_range_timed,
+    prepared_runtime_win_rate_timed, runtime_groups_win_rate, runtime_groups_win_rate_timed, runtime_score, runtime_score_range,
+    runtime_score_range_timed, runtime_score_timed,
 };
 pub use combat::PlainSkillPreActionOutcome;
 pub use combat::boss::slime;

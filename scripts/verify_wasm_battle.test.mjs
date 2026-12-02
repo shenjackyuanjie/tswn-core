@@ -99,7 +99,7 @@ test("canonical TypeScript stable enums use exact literal aliases", () => {
     const aliases = {
       BattleMinionKind: ["clone", "summon", "shadow", "zombie"],
       BattleUpdateType: ["win", "none", "next_line"],
-      BattleTone: ["normal", "damage", "recover", "knockout", "status_exit"],
+      BattleTone: ["normal", "damage", "recover", "knockout", "status_exit", "dialogue"],
       BattleReplayTextPartKind: ["text", "highlight", "player", "data"],
     };
     for (const [alias, literals] of Object.entries(aliases)) {

@@ -8,12 +8,6 @@ use smallvec::SmallVec;
 
 /// 内置静态 handler 的能力声明：不需要读取队友或敌人。
 const NO_EXTENSION_CAPABILITIES: &[ExtensionCapability] = &[];
-/// 内置静态 handler 的能力声明：需要读取队友（如保护）。
-const READ_ALLIES_CAPABILITY: &[ExtensionCapability] = &[ExtensionCapability::ReadAllies];
-/// 内置静态 handler 的能力声明：需要同时读取队友与敌人（如各类 Boss 感染状态）。
-const READ_ALLIES_AND_ENEMIES_CAPABILITIES: &[ExtensionCapability] =
-    &[ExtensionCapability::ReadAllies, ExtensionCapability::ReadEnemies];
-
 impl CombatRuntime {
     /// 从准备模板构造 CombatRuntime，派生实体、世界、调度器与各类 handler 表。
     pub fn from_template(template: PreparedCombatTemplate) -> Self {
@@ -33,8 +27,9 @@ impl CombatRuntime {
         let show_renderers = ShowRenderers::from_registry(&registry);
         let squall_bosses = entities
             .iter()
-            .filter_map(|(idx, entity)| entity.runtime.squall.is_some().then_some(idx))
+            .filter_map(|(idx, entity)| entity.runtime.boss.as_ref().is_some_and(|b| b.squall.is_some()).then_some(idx))
             .collect();
+        let has_boss_entities = Self::compute_has_boss_entities(&entities);
         let mut runtime = Self {
             entities,
             world,
@@ -47,6 +42,7 @@ impl CombatRuntime {
             show_renderers,
             squall_bosses,
             restaurant_bosses: Vec::new(),
+            has_boss_entities,
             scratch: BattleScratch::default(),
             template_slots,
             slots,
@@ -59,6 +55,20 @@ impl CombatRuntime {
         };
         runtime.restaurant_init();
         runtime
+    }
+
+    /// 扫描当前实体列表是否存在任意 Boss 或 Boss 专属子体，用于普通对局热路径快速跳过。
+    pub fn compute_has_boss_entities(entities: &EntityArena) -> bool {
+        entities.iter().any(|(_, entity)| {
+            entity.runtime.flags.contains(PlayerKindFlags::BOSS)
+                || entity.runtime.boss.is_some()
+                || entity.template.name == crate::runtime::combat::boss::yi::BAIXIE
+                || entity.template.name == crate::runtime::combat::boss::fish::ID
+                || entity.template.name == crate::runtime::combat::boss::tiger::ID
+                || entity.template.name == crate::runtime::combat::boss::yi::ID
+                || entity.template.name == "新纪元"
+                || entity.template.name == crate::runtime::combat::boss::testsubject::ID
+        })
     }
 
     #[cfg(not(feature = "no_debug"))]
@@ -175,54 +185,12 @@ impl CombatRuntime {
 
     /// 该技能是否由内置静态分发处理，无需注册 handler。
     pub fn skill_uses_builtin_static_dispatch(&self, skill_id: SkillId) -> bool {
-        self.builtin_static_skill_handler(skill_id).is_some()
-    }
-
-    /// 按技能导出名返回内置静态 skill handler 及其能力要求；未命中内置表时返回 `None`。
-    fn builtin_static_skill_handler(&self, skill_id: SkillId) -> Option<(SkillHandlerFn, &'static [ExtensionCapability])> {
-        let export_name = self.registry.skill(skill_id)?.export_name.as_str();
-        match export_name {
-            DEFAULT_CORE_SHIELD_SKILL_EXPORT => Some((run_shield_pre_action_skill, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_PROTECT_SKILL_EXPORT => Some((run_protect_post_action_skill, READ_ALLIES_CAPABILITY)),
-            DEFAULT_CORE_DEFEND_SKILL_EXPORT => Some((run_defend_post_defend_skill, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_REFLECT_SKILL_EXPORT => Some((run_reflect_pre_defend_skill, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_UPGRADE_SKILL_EXPORT
-            | DEFAULT_CORE_HIDE_SKILL_EXPORT
-            | DEFAULT_CORE_COUNTER_SKILL_EXPORT
-            | DEFAULT_CORE_ZOMBIE_SKILL_EXPORT => Some((run_plain_passive_noop_skill, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_MERGE_SKILL_EXPORT => Some((run_merge_kill_skill, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_RERAISE_SKILL_EXPORT => Some((run_reraise_die_skill, NO_EXTENSION_CAPABILITIES)),
-            export_name if export_name == BuiltinActiveSkill::Charge.export_name() => {
-                Some((run_charge_post_action_skill, NO_EXTENSION_CAPABILITIES))
-            }
-            _ => None,
-        }
+        self.registry.builtin_static_skill_handler(skill_id).is_some()
     }
 
     /// 该状态是否由内置静态分发处理，无需注册 handler。
     pub fn state_uses_builtin_static_dispatch(&self, state_id: StateId) -> bool {
-        self.builtin_static_state_handler(state_id).is_some()
-    }
-
-    /// 按状态导出名返回内置静态 state handler 及其能力要求；未命中内置表时返回 `None`。
-    fn builtin_static_state_handler(&self, state_id: StateId) -> Option<(StateHandlerFn, &'static [ExtensionCapability])> {
-        let export_name = self.registry.state(state_id)?.export_name.as_str();
-        match export_name {
-            DEFAULT_CORE_CHARM_STATE_EXPORT => Some((run_charm_post_action_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_CURSE_STATE_EXPORT => Some((run_curse_post_defend_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_POISON_STATE_EXPORT => Some((run_poison_post_action_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_HASTE_STATE_EXPORT => Some((run_haste_post_action_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_SLOW_STATE_EXPORT => Some((run_slow_post_action_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_IRON_STATE_EXPORT => Some((run_iron_post_defend_state, NO_EXTENSION_CAPABILITIES)),
-            DEFAULT_CORE_COVID_INFECTION_STATE_EXPORT => Some((run_covid_infection_state, READ_ALLIES_AND_ENEMIES_CAPABILITIES)),
-            DEFAULT_CORE_LAZY_INFECTION_STATE_EXPORT => Some((run_lazy_infection_state, READ_ALLIES_AND_ENEMIES_CAPABILITIES)),
-            DEFAULT_CORE_SAITAMA_BOSS_STATE_EXPORT => Some((run_saitama_boss_state, READ_ALLIES_AND_ENEMIES_CAPABILITIES)),
-            DEFAULT_CORE_TESTSUBJECT_SKULL_FRACTURE_STATE_EXPORT => {
-                Some((run_testsubject_skull_fracture_state, NO_EXTENSION_CAPABILITIES))
-            }
-            DEFAULT_CORE_TESTSUBJECT_NO_ENTITY_STATE_EXPORT => Some((run_testsubject_no_entity_state, NO_EXTENSION_CAPABILITIES)),
-            _ => None,
-        }
+        self.registry.builtin_static_state_handler(state_id).is_some()
     }
 
     /// 按注册顺序调用回放渲染器，收集产出的事件。
@@ -378,7 +346,8 @@ impl CombatRuntime {
                 entry.owner,
                 &self.registry.skill(entry.skill_id).expect("skill exists").export_name,
             );
-            let (handler, capabilities) = if let Some(static_handler) = self.builtin_static_skill_handler(entry.skill_id) {
+            let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_skill_handler(entry.skill_id)
+            {
                 static_handler
             } else {
                 let Some(handler) = self.skill_handlers.get(entry.skill_id) else {
@@ -456,13 +425,13 @@ impl CombatRuntime {
         let export_name = self
             .registry
             .skill(entry.skill_id)
-            .map(|skill| skill.export_name.clone())
+            .map(|skill| skill.export_name.as_str())
             .unwrap_or_default();
         // 百万匹力量不能被原生反射拦截，其他被动仍走原来的执行链。
         if export_name == DEFAULT_CORE_REFLECT_SKILL_EXPORT && self.magnetic_million(defend_value.caster()) {
             return;
         }
-        let phase = match export_name.as_str() {
+        let phase = match export_name {
             DEFAULT_CORE_REFLECT_SKILL_EXPORT => Some(crate::runtime::DamageDecisionPhase::Reflect),
             DEFAULT_CORE_DEFEND_SKILL_EXPORT => Some(crate::runtime::DamageDecisionPhase::Defend),
             _ => None,
@@ -470,7 +439,7 @@ impl CombatRuntime {
         let reflect_caster_active = export_name != DEFAULT_CORE_REFLECT_SKILL_EXPORT
             || self.entities.get(defend_value.caster()).is_some_and(|entity| entity.runtime.active());
         let force_passive =
-            if self.control.passive_decision_mode() && passive_decision_skill(&export_name) && reflect_caster_active {
+            if self.control.passive_decision_mode() && passive_decision_skill(export_name) && reflect_caster_active {
                 let Some(decision) = self.control.next_passive_decision() else {
                     let level = self
                         .entities
@@ -479,10 +448,10 @@ impl CombatRuntime {
                         .unwrap_or(0);
                     let request = PassiveRequest {
                         initiator: Some(defend_value.caster().0 as PlrId),
-                        mp_costs: self.passive_mp_costs(entry.owner, &export_name, false),
+                        mp_costs: self.passive_mp_costs(entry.owner, export_name, false),
                         actor: entry.owner.0 as PlrId,
                         target: Some(defend_value.target().0 as PlrId),
-                        skill: export_name,
+                        skill: export_name.to_owned(),
                         level,
                         candidates: Vec::new(),
                         unavoidable: false,
@@ -510,7 +479,7 @@ impl CombatRuntime {
             entry.owner,
             &self.registry.skill(entry.skill_id).expect("skill exists").export_name,
         );
-        let (handler, capabilities) = if let Some(static_handler) = self.builtin_static_skill_handler(entry.skill_id) {
+        let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_skill_handler(entry.skill_id) {
             static_handler
         } else {
             let Some(handler) = self.skill_handlers.get(entry.skill_id) else {
@@ -585,7 +554,7 @@ impl CombatRuntime {
         let Some(state_id) = entry.state_id else {
             return false;
         };
-        let (handler, capabilities) = if let Some(static_handler) = self.builtin_static_state_handler(state_id) {
+        let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_state_handler(state_id) {
             static_handler
         } else {
             let Some(handler) = self.state_handlers.get(state_id) else {
@@ -689,7 +658,7 @@ impl CombatRuntime {
                 continue;
             };
             let fold_infection = fold_boss_infections && self.is_builtin_infection_pre_action(&entry);
-            let (handler, capabilities) = if let Some(static_handler) = self.builtin_static_state_handler(state_id) {
+            let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_state_handler(state_id) {
                 static_handler
             } else {
                 let Some(handler) = self.state_handlers.get(state_id) else {
@@ -756,7 +725,7 @@ impl CombatRuntime {
                     &mut self.rng,
                     entry,
                     plan.hook,
-                    READ_ALLIES_AND_ENEMIES_CAPABILITIES,
+                    &[ExtensionCapability::ReadAllies, ExtensionCapability::ReadEnemies],
                 )
                 .with_action_smart(action_smart.expect("mixed boss infections require the action smart roll"));
                 execute(&mut context, &entry);
@@ -809,7 +778,7 @@ impl CombatRuntime {
         let Some(state_id) = entry.state_id else {
             return;
         };
-        let (handler, capabilities) = if let Some(static_handler) = self.builtin_static_state_handler(state_id) {
+        let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_state_handler(state_id) {
             static_handler
         } else {
             let Some(handler) = self.state_handlers.get(state_id) else {

@@ -32,7 +32,15 @@ impl CombatRuntime {
         value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
         value ^= value >> 31;
         let index = s.last_sample_quote.map_or((value % 5) as u8, |last| (last + 1 + (value % 4) as u8) % 5);
-        self.entities.get_mut(actor).unwrap().runtime.squall.as_mut().unwrap().last_sample_quote = Some(index);
+        self.entities
+            .get_mut(actor)
+            .unwrap()
+            .runtime
+            .boss
+            .as_deref_mut()
+            .and_then(|b| b.squall.as_mut())
+            .unwrap()
+            .last_sample_quote = Some(index);
         SAMPLE_QUOTES[index as usize]
     }
 
@@ -105,7 +113,7 @@ impl CombatRuntime {
             if !e.runtime.active() {
                 continue;
             }
-            if let Some(s) = &mut e.runtime.squall {
+            if let Some(s) = e.runtime.boss.as_deref_mut().and_then(|b| b.squall.as_mut()) {
                 if let Some((_, damage)) = s.damage.iter_mut().find(|(idx, _)| *idx == caster) {
                     *damage += i64::from(amount);
                 } else {
@@ -117,12 +125,24 @@ impl CombatRuntime {
 
     /// 每次真正行动才推进出勤与呼号器倒计时，冰冻期间不会偷偷跳过阶段。
     pub fn begin_squall_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        let Some(s) = self.entities.get_mut(actor).and_then(|e| e.runtime.squall.as_mut()) else {
+        let Some(s) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.squall.as_mut()))
+        else {
             return;
         };
         s.turn = s.turn.saturating_add(1);
         let enemies = self.squall_enemies(actor, true);
-        let s = self.entities.get_mut(actor).unwrap().runtime.squall.as_mut().unwrap();
+        let s = self
+            .entities
+            .get_mut(actor)
+            .unwrap()
+            .runtime
+            .boss
+            .as_deref_mut()
+            .and_then(|b| b.squall.as_mut())
+            .unwrap();
         if let Some((target, _)) = s.damage.iter().filter(|(idx, _)| enemies.contains(idx)).max_by_key(|(_, amount)| *amount) {
             s.marked = Some(*target);
         }
@@ -132,7 +152,10 @@ impl CombatRuntime {
 
     /// 出勤双防可被驱散；红温和样本不是普通增益，净化不重置它们。
     pub fn dispel_squall_effects(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        if let Some(s) = self.entities.get_mut(actor).and_then(|e| e.runtime.squall.as_mut())
+        if let Some(s) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut().and_then(|b| b.squall.as_mut()))
             && s.attendance
         {
             s.attendance = false;
@@ -155,7 +178,7 @@ impl CombatRuntime {
         {
             return;
         }
-        let Some(s) = &mut e.runtime.squall else {
+        let Some(s) = e.runtime.boss.as_deref_mut().and_then(|b| b.squall.as_mut()) else {
             return;
         };
         if s.red {
@@ -181,7 +204,15 @@ impl CombatRuntime {
                 continue;
             };
             if actor == boss {
-                let s = self.entities.get_mut(boss).unwrap().runtime.squall.as_mut().unwrap();
+                let s = self
+                    .entities
+                    .get_mut(boss)
+                    .unwrap()
+                    .runtime
+                    .boss
+                    .as_deref_mut()
+                    .and_then(|b| b.squall.as_mut())
+                    .unwrap();
                 if s.turn >= 2 && s.attendance {
                     s.attendance = false;
                     self.entities.get_mut(boss).unwrap().refresh_runtime_stats_from_template();
@@ -194,7 +225,15 @@ impl CombatRuntime {
             {
                 continue;
             }
-            let s = self.entities.get_mut(boss).unwrap().runtime.squall.as_mut().unwrap();
+            let s = self
+                .entities
+                .get_mut(boss)
+                .unwrap()
+                .runtime
+                .boss
+                .as_deref_mut()
+                .and_then(|b| b.squall.as_mut())
+                .unwrap();
             if s.samples < 6 {
                 s.samples += 1;
                 let quote = self.next_squall_sample_quote(boss);
@@ -249,7 +288,15 @@ impl CombatRuntime {
         let s = self.entities.get(actor).unwrap().runtime.squall.as_ref().unwrap();
         match s.turn {
             1 => {
-                self.entities.get_mut(actor).unwrap().runtime.squall.as_mut().unwrap().attendance = true;
+                self.entities
+                    .get_mut(actor)
+                    .unwrap()
+                    .runtime
+                    .boss
+                    .as_deref_mut()
+                    .and_then(|b| b.squall.as_mut())
+                    .unwrap()
+                    .attendance = true;
                 self.entities.get_mut(actor).unwrap().runtime.shield += 100;
                 self.entities.get_mut(actor).unwrap().refresh_runtime_stats_from_template();
                 self.squall_say(actor, "[0]使用[出勤]", "出勤去了。", updates);
@@ -301,7 +348,15 @@ impl CombatRuntime {
         if enemies.is_empty() {
             return;
         }
-        let s = self.entities.get_mut(actor).unwrap().runtime.squall.as_mut().unwrap();
+        let s = self
+            .entities
+            .get_mut(actor)
+            .unwrap()
+            .runtime
+            .boss
+            .as_deref_mut()
+            .and_then(|b| b.squall.as_mut())
+            .unwrap();
         s.samples -= 2;
         let target = s.marked.filter(|idx| enemies.contains(idx)).unwrap_or(enemies[0]);
         let other = enemies.iter().copied().find(|idx| *idx != target).unwrap_or(target);
@@ -329,7 +384,15 @@ impl CombatRuntime {
     }
 
     pub fn squall_team(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        self.entities.get_mut(actor).unwrap().runtime.squall.as_mut().unwrap().summoned = true;
+        self.entities
+            .get_mut(actor)
+            .unwrap()
+            .runtime
+            .boss
+            .as_deref_mut()
+            .and_then(|b| b.squall.as_mut())
+            .unwrap()
+            .summoned = true;
         self.squall_say(actor, "[0]使用[三人科研]", "三个人的关系，并没有三个相加那么简单。", updates);
         let owner = self.entities.get(actor).unwrap();
         let hp = 168;
@@ -359,8 +422,8 @@ impl CombatRuntime {
             let idx = self.entities.next_spawn_idx(&template);
             self.effects.push(QueuedEffect::SpawnWithMessage {
                 caster: actor,
-                template,
-                message: "召唤出[1]".to_owned(),
+                template: Box::new(template),
+                message: "召唤出[1]".into(),
             });
             self.drain_effects_into(updates);
             let helper = self.entities.get_mut(idx).expect("research helper missing");
@@ -416,7 +479,15 @@ impl CombatRuntime {
         for id in ids {
             self.ros_stat(id, 2, 1.0, 50);
         }
-        let s = self.entities.get_mut(actor).unwrap().runtime.squall.as_mut().unwrap();
+        let s = self
+            .entities
+            .get_mut(actor)
+            .unwrap()
+            .runtime
+            .boss
+            .as_deref_mut()
+            .and_then(|b| b.squall.as_mut())
+            .unwrap();
         if !s.red {
             s.force_red_at = Some(s.turn + 1);
         }
@@ -476,7 +547,18 @@ impl CombatRuntime {
             "我就端这么个东西上来，你爱用不用。",
             updates,
         );
-        let count = std::mem::take(&mut self.entities.get_mut(actor).unwrap().runtime.squall.as_mut().unwrap().samples);
+        let count = std::mem::take(
+            &mut self
+                .entities
+                .get_mut(actor)
+                .unwrap()
+                .runtime
+                .boss
+                .as_deref_mut()
+                .and_then(|b| b.squall.as_mut())
+                .unwrap()
+                .samples,
+        );
         for _ in 0..count {
             if !self.squall_can_continue(actor) {
                 break;

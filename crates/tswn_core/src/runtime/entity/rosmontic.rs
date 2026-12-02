@@ -64,6 +64,7 @@ pub struct RosmonticRuntime {
     pub cat: bool,
     pub phantom_members: u8,
     pub guard: u8,
+
     pub butterfly_prepared: bool,
     pub butterfly_revived: bool,
     pub butterfly_turns: i16,
@@ -132,6 +133,7 @@ impl RosmonticRuntime {
             "phantom" => &[0, 40, 58, 110, 0, 100],
             "youmu" => &[30, 36, 51, 82, 0, 100],
             "yuyuko" => &[29, 55, 56, 81, 100, 300, 0],
+
             "ran" => &[50, 70, 80, 80],
             "yukari" => &[25, 40, 63, 223, 223, 100, 0],
             "AL1S" => &[0, 1000, 1000, 210, 100, 100, 300],
