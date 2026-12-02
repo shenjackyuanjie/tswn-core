@@ -65,6 +65,8 @@ Runtime error 后会话进入 sticky failure（poisoned）：`is_failed() = true
 
 Rust 和 WASM 的 `BattleSession.current_win_rate_batch(start, count)` 提供可选的双队自动对战续局采样。可在开局或帧末重复查询，计数按输入顺序分为第一队胜、第二队胜、未决。每批使用相邻的 1～32 个样本编号，编号范围为 0～9,999。前端按播放游标另存结果，普通帧 DTO 沿用相同结构。接口与示例见 [WASM 说明](../../crates/tswn_wasm/README.md#battlesession正式对局-api)。
 
+多队名次采样需要在推进前调用 `BattleSession.enable_rank_tracking()`。之后调用 `current_rank_batch(start, count)`，按输入队伍返回各名次的累计次数及未决数。WASM 返回首项为未决数、后续为逐队逐名次展开计数的 `Uint32Array`。名次沿用最后淘汰顺序和并列规则，未决局不记录名次。
+
 ## 规范 DTO
 
 字段统一 snake_case；Python 返回精确 TypedDict 对应的 dict，WASM 返回 plain JS object / array / null，C 返回 UTF-8 JSON。定义见 [Rust DTO](../../crates/tswn_core/src/cli_api/battle/dto.rs)、[Python TypedDict](../../crates/tswn_py/tswn_py/_types_battle.pyi)、[TypeScript DTO](../../crates/tswn_wasm/src/battle_types.d.ts)。

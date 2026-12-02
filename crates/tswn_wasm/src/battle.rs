@@ -56,6 +56,18 @@ impl BattleSession {
     pub fn current_win_rate_batch(&self, start: u32, count: u32) -> WasmResult<Vec<u32>> {
         Ok(self.inner.current_win_rate_batch(start, count).map_err(cli_api_error)?.to_vec())
     }
+
+    /// 在推进前启用队伍淘汰顺序记录。
+    pub fn enable_rank_tracking(&mut self) -> WasmResult<()> { self.inner.enable_rank_tracking().map_err(cli_api_error) }
+
+    /// 返回未决数与按输入队伍、名次展开的计数。
+    pub fn current_rank_batch(&self, start: u32, count: u32) -> WasmResult<Vec<u32>> {
+        let ranks = self.inner.current_rank_batch(start, count).map_err(cli_api_error)?;
+        let mut result = Vec::with_capacity(1 + ranks.counts.len() * ranks.counts.len());
+        result.push(ranks.unresolved as u32);
+        result.extend(ranks.counts.into_iter().flatten().map(|count| count as u32));
+        Ok(result)
+    }
     #[wasm_bindgen(unchecked_return_type = "BattleReplayFrame | null")]
     /// 同步推进至下一可见帧；正常结束或截断后返回 JS null，可重复调用。
     /// Runtime 失败会保留 sticky error 并重复抛错，应停止推进并释放会话。
