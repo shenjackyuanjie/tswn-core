@@ -435,7 +435,7 @@ impl CustomBed2Import {
     }
 
     /// 取 `+` 分段中最后一个 `bed2[hp]` 体力标记。
-    fn parse_bed2_plus_segments(raw: &str) -> Option<i32> { raw.split('+').filter_map(Self::parse_bed2_plus_marker).last() }
+    fn parse_bed2_plus_segments(raw: &str) -> Option<i32> { raw.split('+').filter_map(Self::parse_bed2_plus_marker).next_back() }
 
     /// 解析单个 `bed2[hp]` 段；hp 必须为正整数。
     fn parse_bed2_plus_marker(segment: &str) -> Option<i32> {
@@ -763,7 +763,7 @@ impl CustomBed2Import {
         Self::split_by_plus_outside_json(raw)
             .into_iter()
             .filter_map(|segment| crate::namerena::PlayerOverlay::parse_inline(segment.trim()))
-            .last()
+            .next_back()
     }
 
     /// 按 JSON 外的 `+` 拆分原始行：字符串、花括号与方括号内的加号不作为分隔符。

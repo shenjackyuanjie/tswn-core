@@ -140,11 +140,12 @@ impl CombatRuntime {
             return Some(build(None, None, None));
         }
         // 餐厅续局也记录真实技能日志，保证有帧与无帧路径决策相同。
-        let mut updates = if CAPTURE_UPDATES || !self.restaurant_bosses.is_empty() || self.has_robot_boss() {
-            RunUpdates::new()
-        } else {
-            RunUpdates::new_no_capture()
-        };
+        let mut updates =
+            if CAPTURE_UPDATES || (self.has_boss_entities && (!self.restaurant_bosses.is_empty() || self.has_robot_boss())) {
+                RunUpdates::new()
+            } else {
+                RunUpdates::new_no_capture()
+            };
         for target in ice_release_events {
             updates.add_newline();
             updates.add(RuntimeFrame::replay_update(
@@ -197,17 +198,19 @@ impl CombatRuntime {
         // 潜行 pending 的 pre-action 槽位可能在技能表重建（升级/合并/状态刷新）时被丢掉，
         // tswn 自己在施放时会 ensure 一次，这里在每次行动前补回来，
         // 之后完全交给引擎的 pre_action 规则判断要不要背刺、会不会被识破。
-        if !BUILTIN_DUEL && self.is_controlled_actor(action.actor) {
-            if let Some(pending) = self.entities.get(action.actor).and_then(|entity| entity.runtime.assassinate) {
-                if let Some(entity) = self.entities.get_mut(action.actor) {
-                    entity.template.skills.ensure_pre_action_lane(pending.fixed_lane);
-                }
-            }
+        if !BUILTIN_DUEL
+            && self.is_controlled_actor(action.actor)
+            && let Some(pending) = self.entities.get(action.actor).and_then(|entity| entity.runtime.assassinate)
+            && let Some(entity) = self.entities.get_mut(action.actor)
+        {
+            entity.template.skills.ensure_pre_action_lane(pending.fixed_lane);
         }
         let skills = &self.entities.get(action.actor).expect("runtime pre-action owner missing").template.skills;
-        let plain_skill_pre_action = (legacy_plain_action && !skills.pre_action_order().is_empty())
-            .then(|| self.run_plain_skill_pre_action_accumulator(action.actor))
-            .unwrap_or_default();
+        let plain_skill_pre_action = if legacy_plain_action && !skills.pre_action_order().is_empty() {
+            self.run_plain_skill_pre_action_accumulator(action.actor)
+        } else {
+            Default::default()
+        };
 
         let skills = &self.entities.get(action.actor).expect("runtime pre-action owner missing").template.skills;
         if !legacy_plain_action || skills.needs_hook_dispatch(ProcMask::PRE_ACTION, !self.effects.is_empty(), &self.registry) {
@@ -612,15 +615,21 @@ impl CombatRuntime {
         build: impl FnOnce(Option<ActionPlan>, Option<RuntimeFrame>, Option<usize>) -> O,
     ) -> O {
         // 普通回放与不捕获消息的评分路径共享同一份科研状态结算。
-        self.finish_squall_action(action.as_ref().map(|a| a.actor), &mut updates);
-        self.robot_finish_operation(&mut updates);
-        self.restaurant_finish_round(&updates);
-        self.restaurant_present_food_results(&mut updates);
-        // 连锁反应产生的延迟消息也不能泄漏内部厨师身份。
-        self.restaurant_hide_chef(&mut updates);
+        if self.has_boss_entities {
+            if !self.squall_bosses.is_empty() {
+                self.finish_squall_action(action.as_ref().map(|a| a.actor), &mut updates);
+            }
+            self.robot_finish_operation(&mut updates);
+            if !self.restaurant_bosses.is_empty() {
+                self.restaurant_finish_round(&updates);
+                self.restaurant_present_food_results(&mut updates);
+                // 连锁反应产生的延迟消息也不能泄漏内部厨师身份。
+                self.restaurant_hide_chef(&mut updates);
+            }
+        }
         debug_assert_eq!(
             updates.capture_updates,
-            CAPTURE_UPDATES || !self.restaurant_bosses.is_empty() || self.has_robot_boss()
+            CAPTURE_UPDATES || (self.has_boss_entities && (!self.restaurant_bosses.is_empty() || self.has_robot_boss()))
         );
         let frame = (CAPTURE_UPDATES && updates.had_updates()).then_some(RuntimeFrame { updates });
         self.round += 1;
@@ -665,6 +674,30 @@ impl CombatRuntime {
         self.prepare_plain_action_with_control::<false>(actor, smart, pre_action)
     }
 
+    /// 识别由专属脚本接管整个行动回合的 Boss（不含需特殊条件或衍生体）。
+    fn plain_scripted_boss_skill(&self, actor: EntityIdx) -> Option<crate::namerena::BossActionSkill> {
+        use crate::namerena::BossActionSkill;
+        let entity = self.entities.get(actor)?;
+        let boss = entity.runtime.boss.as_deref();
+        if boss.is_some_and(|b| b.cirno.is_some()) {
+            return Some(BossActionSkill::Cirno);
+        }
+        match entity.template.name.as_str() {
+            name if name == crate::runtime::combat::boss::fish::ID => return Some(BossActionSkill::Fish),
+            name if name == crate::runtime::combat::boss::tiger::ID => return Some(BossActionSkill::Tiger),
+            name if name == crate::runtime::combat::boss::yi::ID => return Some(BossActionSkill::Yi),
+            "新纪元" => return Some(BossActionSkill::Xjy),
+            _ => {}
+        }
+        if boss.is_some_and(|b| b.md5.is_some()) {
+            return Some(BossActionSkill::Md5);
+        }
+        if self.is_quilt(actor) {
+            return Some(BossActionSkill::Quilt);
+        }
+        None
+    }
+
     /// 内置双队胜率 worker 独占默认控制器，行动脚本和待处理药水始终为空。
     fn prepare_plain_action_with_control<const BUILTIN_DUEL: bool>(
         &mut self,
@@ -673,115 +706,48 @@ impl CombatRuntime {
         pre_action: PlainSkillPreActionOutcome,
     ) -> Option<PreparedPlainAction> {
         crate::runtime::forced_action::hit();
-        // 涵虚及菜不进入普通熟练度抽签，菜也不执行普攻。
-        if self.is_restaurant_actor(actor) || self.is_return_void_actor(actor) || self.is_rosmontic_boss(actor, "robot") {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Rosmontic,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // 专属行动不退化为普攻；本体自加的狂暴例外，沿原生强制攻击与倒计时执行。
-        if self.is_rc_actor(actor) && !(self.is_rc_boss(actor) && self.has_plain_berserk_state(actor)) {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Rc,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // 衍生物即使暂无可攻击目标，也可以睡觉、钻被或使用自身技能。
-        if self.quilt_minion_kind(actor).is_some() {
-            let target = self.select_plain_default_attack_target(actor, smart).unwrap_or(actor);
-            return Some(PreparedPlainAction::BasicAttack {
-                target,
-                use_magic: false,
-                amount: 0,
-            });
-        }
-        // Rosmontic 的台词与蓄力直接进入专属行动；快照保留每个阶段。
-        if self.has_rosmontic_action(actor) {
-            self.entities
-                .get_mut(actor)
-                .unwrap()
-                .runtime
-                .boss
-                .as_deref_mut()
-                .and_then(|b| b.rosmontic.as_mut())
-                .unwrap()
-                .smart = smart;
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Rosmontic,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // 琪露诺的行动完全由专属脚本决定。
-        if self.entities.get(actor).is_some_and(|e| e.runtime.cirno.is_some()) {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Cirno,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // 沙冰鱼的行动完全由专属脚本决定。
-        if self
-            .entities
-            .get(actor)
-            .is_some_and(|e| e.template.name == crate::runtime::combat::boss::fish::ID)
-        {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Fish,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // TigerStar 的行动完全由专属脚本决定。
-        if self
-            .entities
-            .get(actor)
-            .is_some_and(|e| e.template.name == crate::runtime::combat::boss::tiger::ID)
-        {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Tiger,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // 咦的行动完全由专属脚本决定。
-        if self
-            .entities
-            .get(actor)
-            .is_some_and(|e| e.template.name == crate::runtime::combat::boss::yi::ID)
-        {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Yi,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // MD5大作战的行动完全由专属优先级链决定。
-        if self.entities.get(actor).is_some_and(|e| e.runtime.md5.is_some()) {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Md5,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // 新纪元的行动完全由专属脚本决定。
-        if self.entities.get(actor).is_some_and(|e| e.template.name == "新纪元") {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Xjy,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // 被子的行动完全由专属脚本决定：不扫描普攻，也不消耗概率随机数。
-        if self.is_quilt(actor) {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Quilt,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
+        if !BUILTIN_DUEL && self.has_boss_entities {
+            // 涵虚及菜不进入普通熟练度抽签，菜也不执行普攻。
+            if self.is_restaurant_actor(actor) || self.is_return_void_actor(actor) || self.is_rosmontic_boss(actor, "robot") {
+                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
+                    selected: crate::namerena::BossActionSkill::Rosmontic,
+                    targets: PreparedTargetList::new(),
+                    smart,
+                }));
+            }
+            // 专属行动不退化为普攻；本体自加的狂暴例外，沿原生强制攻击与倒计时执行。
+            if self.is_rc_actor(actor) && !(self.is_rc_boss(actor) && self.has_plain_berserk_state(actor)) {
+                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
+                    selected: crate::namerena::BossActionSkill::Rc,
+                    targets: PreparedTargetList::new(),
+                    smart,
+                }));
+            }
+            // 衍生物即使暂无可攻击目标，也可以睡觉、钻被或使用自身技能。
+            if self.quilt_minion_kind(actor).is_some() {
+                let target = self.select_plain_default_attack_target(actor, smart).unwrap_or(actor);
+                return Some(PreparedPlainAction::BasicAttack {
+                    target,
+                    use_magic: false,
+                    amount: 0,
+                });
+            }
+            // Rosmontic 的台词与蓄力直接进入专属行动；快照保留每个阶段。
+            if self.has_rosmontic_action(actor) {
+                self.ros_state(actor).smart = smart;
+                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
+                    selected: crate::namerena::BossActionSkill::Rosmontic,
+                    targets: PreparedTargetList::new(),
+                    smart,
+                }));
+            }
+            if let Some(selected) = self.plain_scripted_boss_skill(actor) {
+                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
+                    selected,
+                    targets: PreparedTargetList::new(),
+                    smart,
+                }));
+            }
         }
         // 外部脚本：引擎自身没有强制动作时，优先执行调用方排好的这一手。
         // 潜行→背刺这类引擎强制动作必须先走完，指令留到该单位的下一次行动。
@@ -831,32 +797,28 @@ impl CombatRuntime {
             });
         }
 
-        if self
-            .entities
-            .get(actor)
-            .is_some_and(|e| e.runtime.boss.as_ref().is_some_and(|b| b.squall.is_some() || b.squall_helper.is_some()))
+        if !BUILTIN_DUEL
+            && self.has_boss_entities
+            && let Some(e) = self.entities.get(actor)
         {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Squall,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // smdd 同样走专属脚本，不消耗概率随机数。
-        if self
-            .entities
-            .get(actor)
-            .is_some_and(|e| e.template.name == crate::runtime::combat::boss::smdd::ID)
-        {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Smdd,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
+            let selected = if e.runtime.boss.as_deref().is_some_and(|b| b.squall.is_some() || b.squall_helper.is_some()) {
+                Some(crate::namerena::BossActionSkill::Squall)
+            } else if e.template.name == crate::runtime::combat::boss::smdd::ID {
+                Some(crate::namerena::BossActionSkill::Smdd)
+            } else {
+                None
+            };
+            if let Some(selected) = selected {
+                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
+                    selected,
+                    targets: PreparedTargetList::new(),
+                    smart,
+                }));
+            }
         }
 
         // 搜索只替换候选选择，仍由原回合管线执行与结算。
-        if self.scratch.search_turn.is_some() || self.is_clever_boss(actor) {
+        if self.scratch.search_turn.is_some() || (!BUILTIN_DUEL && self.has_boss_entities && self.is_clever_boss(actor)) {
             return self.prepare_search_action(actor, smart);
         }
         #[cfg(not(feature = "no_debug"))]
@@ -1005,10 +967,10 @@ impl CombatRuntime {
                 }
                 return Some(PreparedPlainAction::Conan { targets });
             }
-            if boss_name == super::boss::thanos::ID {
-                if let Some(targets) = self.select_plain_thanos_snap_targets(actor) {
-                    return Some(PreparedPlainAction::ThanosSnap { targets });
-                }
+            if boss_name == super::boss::thanos::ID
+                && let Some(targets) = self.select_plain_thanos_snap_targets(actor)
+            {
+                return Some(PreparedPlainAction::ThanosSnap { targets });
             }
             if boss_name == super::boss::wheel::ID {
                 // 两种选敌方式都交给生命之轮的默认行动，执行时按当时体力决定是互换还是普攻。
@@ -2107,29 +2069,28 @@ impl CombatRuntime {
                 }
             }
             // 影袭在智能模式且 HP < 80 时短路，不消耗概率字节。
-            ActionRollRule::Shadow => {
+            ActionRollRule::Shadow
                 if self
                     .entities
                     .get(actor)
                     .unwrap_or_else(|| panic!("unknown runtime shadow probability actor: {}", actor.0))
                     .runtime
                     .hp
-                    < 80
-                {
-                    #[cfg(not(feature = "no_debug"))]
-                    if probe_action {
-                        eprintln!(
-                            "[action_probe:runtime:prob] actor={} skill={} level={} smart={} skipped=shadow_low_hp rc4=({}, {})",
-                            actor.0,
-                            _builtin_skill.export_name(),
-                            _level,
-                            smart,
-                            self.rng.i,
-                            self.rng.j,
-                        );
-                    }
-                    return false;
+                    < 80 =>
+            {
+                #[cfg(not(feature = "no_debug"))]
+                if probe_action {
+                    eprintln!(
+                        "[action_probe:runtime:prob] actor={} skill={} level={} smart={} skipped=shadow_low_hp rc4=({}, {})",
+                        actor.0,
+                        _builtin_skill.export_name(),
+                        _level,
+                        smart,
+                        self.rng.i,
+                        self.rng.j,
+                    );
                 }
+                return false;
             }
             _ => {}
         }

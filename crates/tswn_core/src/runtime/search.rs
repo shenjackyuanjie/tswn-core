@@ -21,10 +21,10 @@ fn env_eval_w(idx: usize, default: f64) -> f64 {
                 if i >= EVAL_W.len() {
                     break;
                 }
-                if let Ok(v) = tok.trim().parse::<f64>() {
-                    if v.is_finite() {
-                        EVAL_W[i].store(v.to_bits(), Ordering::Relaxed);
-                    }
+                if let Ok(v) = tok.trim().parse::<f64>()
+                    && v.is_finite()
+                {
+                    EVAL_W[i].store(v.to_bits(), Ordering::Relaxed);
                 }
             }
         }
@@ -1030,12 +1030,12 @@ impl Default for SearchConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SearchCandidate {
+pub struct SearchCandidate {
     pub action: PreparedPlainAction,
     pub cost: i32,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SearchTurn {
+pub struct SearchTurn {
     pub chosen: Option<usize>,
     pub simulation_seed: Option<u64>,
     pub candidates: Vec<SearchCandidate>,
@@ -1050,7 +1050,7 @@ pub(crate) struct SearchTurn {
     pub team: Option<usize>,
 }
 impl SearchTurn {
-    pub(crate) fn new(chosen: Option<usize>, simulation_seed: Option<u64>) -> Self {
+    pub fn new(chosen: Option<usize>, simulation_seed: Option<u64>) -> Self {
         Self {
             chosen,
             simulation_seed,
@@ -1156,7 +1156,7 @@ impl CombatRuntime {
 
     /// 启发式估值主体；`table` 为 Some 时使用固定权重表（神经网络特征提取的确定性输入），
     /// None 时使用环境覆盖权重。局部闭包 `eval_w` 遮蔽模块级 `env_eval_w` 以统一两条路径。
-    pub(crate) fn search_position_value_raw(&self, team: usize, table: Option<&[f64; 36]>) -> f64 {
+    pub fn search_position_value_raw(&self, team: usize, table: Option<&[f64; 36]>) -> f64 {
         let eval_w = |idx: usize, default: f64| match table {
             Some(table) => table[idx],
             None => env_eval_w(idx, default),
@@ -1183,14 +1183,18 @@ impl CombatRuntime {
             .entities
             .iter()
             .filter_map(|(id, entity)| {
-                (entity.runtime.alive
+                if entity.runtime.alive
                     && entity.runtime.magic_point >= 8
                     && entity.template.skills.active_order().iter().any(|&lane| {
                         entity.template.skills.level_at(lane).unwrap_or(0) > 0
                             && self.builtin_active_skill(entity.template.skills.skills()[lane])
                                 == Some(BuiltinActiveSkill::Revive)
-                    }))
-                .then(|| self.plain_effective_team(id))
+                    })
+                {
+                    Some(self.plain_effective_team(id))
+                } else {
+                    None
+                }
             })
             .collect();
         let mut ally = 0.0;
@@ -1322,15 +1326,15 @@ impl CombatRuntime {
                 // 速度点及蓄积联动已分别进入 mobility/at_boost，这里只保留其他技能的蓄力联动残值。
                 support += power * eval_w(19, 0.06);
             }
-            if let Some(pending) = r.assassinate.as_ref() {
-                if let Some(target) = self.entities.get(pending.target).filter(|target| target.runtime.alive) {
-                    let target_hp = f64::from(target.runtime.hp.max(0));
-                    // 背刺是四倍魔法攻击，不是按目标 HP 必杀；脆弱潜行保留被打断的折扣。
-                    let nominal = (f64::from(r.magic.clamp(0, 127)) + 32.0) * 96.0 * attack_boost * 4.0;
-                    let expected_strike = nominal / (f64::from(target.runtime.resistance) + 64.0).max(1.0);
-                    let confidence = if pending.break_on_damage { eval_w(21, 0.5) } else { 1.0 };
-                    support += expected_strike.min(target_hp).min(4096.0) * eval_w(20, 0.08) * confidence;
-                }
+            if let Some(pending) = r.assassinate.as_ref()
+                && let Some(target) = self.entities.get(pending.target).filter(|target| target.runtime.alive)
+            {
+                let target_hp = f64::from(target.runtime.hp.max(0));
+                // 背刺是四倍魔法攻击，不是按目标 HP 必杀；脆弱潜行保留被打断的折扣。
+                let nominal = (f64::from(r.magic.clamp(0, 127)) + 32.0) * 96.0 * attack_boost * 4.0;
+                let expected_strike = nominal / (f64::from(target.runtime.resistance) + 64.0).max(1.0);
+                let confidence = if pending.break_on_damage { eval_w(21, 0.5) } else { 1.0 };
+                support += expected_strike.min(target_hp).min(4096.0) * eval_w(20, 0.08) * confidence;
             }
             if r.counter.pending
                 && r.counter

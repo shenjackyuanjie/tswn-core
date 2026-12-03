@@ -249,7 +249,7 @@ impl WorldArena {
 
     /// 在一份不变的行动序列内推进多个 tick。空槽和已死亡实体不占预算。
     #[cfg(feature = "no_debug")]
-    pub(super) fn advance_round_ticks<T>(
+    pub fn advance_round_ticks<T>(
         &mut self,
         mut ticks: usize,
         mut visit: impl FnMut(EntityIdx) -> Option<std::ops::ControlFlow<T>>,
@@ -466,10 +466,10 @@ impl WorldArena {
         for (team, alive) in self.team_alive.iter().enumerate() {
             for actor in alive {
                 let index = actor.0 as usize;
-                if index >= start {
-                    if let Some(cached) = self.alive_team_by_entity.get_mut(index) {
-                        *cached = (*cached).min(team);
-                    }
+                if index >= start
+                    && let Some(cached) = self.alive_team_by_entity.get_mut(index)
+                {
+                    *cached = (*cached).min(team);
                 }
             }
         }

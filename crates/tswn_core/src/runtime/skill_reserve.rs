@@ -98,7 +98,7 @@ fn prepare_reserves(
 
 impl CombatRuntime {
     /// 专用 Clever Boss 固定100倍；其他角色保持本场设置，绝不改写全局倍率。
-    pub(crate) fn clever_actor_multiplier_micros(&self, actor: EntityIdx) -> u32 {
+    pub fn clever_actor_multiplier_micros(&self, actor: EntityIdx) -> u32 {
         if self.is_clever_boss(actor) {
             100_000_000
         } else if self.scratch.clever_skill_multiplier_micros == 0 {
@@ -108,13 +108,13 @@ impl CombatRuntime {
         }
     }
     /// 只识别真实 Boss，本体分身保留 Boss 身份时同样采用固定策略。
-    pub(crate) fn is_clever_boss(&self, actor: EntityIdx) -> bool {
+    pub fn is_clever_boss(&self, actor: EntityIdx) -> bool {
         self.entities
             .get(actor)
             .is_some_and(|e| e.template.name == "clever" && e.runtime.flags.contains(PlayerKindFlags::BOSS))
     }
     /// 所有技能统一准备一次，避免逐技能发放绕过库存批量限制。
-    pub(crate) fn prepare_skill_reserves(&mut self, actor: EntityIdx, chances: &[(&str, f64)]) {
+    pub fn prepare_skill_reserves(&mut self, actor: EntityIdx, chances: &[(&str, f64)]) {
         let multiplier = f64::from(self.clever_actor_multiplier_micros(actor)) / 1_000_000.0;
         let rng = &mut self.rng;
         prepare_reserves(&mut self.scratch.skill_reserves, actor, chances, multiplier, || {
@@ -127,7 +127,7 @@ impl CombatRuntime {
         });
     }
 
-    pub(crate) fn has_skill_reserve(&self, actor: EntityIdx, skill: BuiltinActiveSkill) -> bool {
+    pub fn has_skill_reserve(&self, actor: EntityIdx, skill: BuiltinActiveSkill) -> bool {
         self.scratch
             .skill_reserves
             .iter()
@@ -135,7 +135,7 @@ impl CombatRuntime {
     }
 
     /// 同名多槽共享一次扣除；未选中的槽、目标和预览不额外消耗库存。
-    pub(crate) fn consume_skill_reserve(&mut self, actor: EntityIdx, skill: BuiltinActiveSkill) {
+    pub fn consume_skill_reserve(&mut self, actor: EntityIdx, skill: BuiltinActiveSkill) {
         let entry = self
             .scratch
             .skill_reserves

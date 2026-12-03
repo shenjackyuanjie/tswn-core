@@ -1,150 +1,8 @@
 use super::*;
 use crate::runtime::search::{SearchCandidate, SearchTurn};
 
-#[cfg(test)]
-mod reserve_tests {
-    use super::*;
-
-    #[test]
-    fn same_skill_lanes_share_stock_and_basic_type_is_fixed_by_damage() {
-        // 两个同名火球槽仍可枚举，但共用账本；普攻每目标只有一个类型。
-        let config = default_custom_runtime_import_config().unwrap();
-        let fire = config.registry.skill_id_by_export_name(BuiltinActiveSkill::Fire.export_name()).unwrap();
-        let mut field = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
-            vec![
-                PlayerTemplate::new(1, "actor", 0, 1000, 100)
-                    .with_magic(80)
-                    .with_magic_point(100)
-                    .with_skill_loadout(SkillLoadout::from_skill_levels([(fire, 64), (fire, 64)])),
-                PlayerTemplate::new(2, "enemy", 1, 1000, 1),
-            ],
-            config.registry,
-        ));
-        let actor = EntityIdx(0);
-        for _ in 0..40 {
-            field.scratch.search_turn = Some(SearchTurn::new(Some(0), None));
-            field.prepare_search_action(actor, true);
-        }
-        assert_eq!(field.scratch.skill_reserves.len(), 1);
-        assert_eq!(field.scratch.skill_reserves[0].earned(), 30.0);
-        let before = field.scratch.skill_reserves[0].consumed;
-        field.scratch.search_turn = Some(SearchTurn::new(None, None));
-        field.prepare_search_action(actor, true);
-        let turn = field.scratch.search_turn.take().unwrap();
-        let selected = turn
-            .candidates
-            .iter()
-            .position(|c| {
-                matches!(&c.action,
-            PreparedPlainAction::BuiltinSkill(a) if a.selected.fixed_lane == 1)
-            })
-            .unwrap();
-        field.scratch.search_turn = Some(SearchTurn::new(Some(selected), None));
-        field.prepare_search_action(actor, true);
-        assert_eq!(field.scratch.skill_reserves[0].consumed, before + 1);
-        for (magic, defense, resistance, mp, expected_magic) in [
-            (80, 20, 20, 100, false),
-            (80, 1000, 0, 100, true),
-            (160, 20, 20, 0, false),
-            (160, 20, 20, 15, true),
-            (100, 20, 20, 100, false),
-        ] {
-            field.entities.get_mut(actor).unwrap().runtime.magic = magic;
-            field.entities.get_mut(actor).unwrap().runtime.magic_point = mp;
-            let enemy = &mut field.entities.get_mut(EntityIdx(1)).unwrap().runtime;
-            enemy.defense = defense;
-            enemy.resistance = resistance;
-            field.scratch.search_turn = Some(SearchTurn::new(None, None));
-            field.prepare_search_action(actor, true);
-            let turn = field.scratch.search_turn.take().unwrap();
-            let basics: Vec<_> = turn
-                .candidates
-                .iter()
-                .filter(|c| matches!(c.action, PreparedPlainAction::BasicAttack { .. }))
-                .collect();
-            assert_eq!(basics.len(), 1);
-            assert!(
-                matches!(basics[0].action, PreparedPlainAction::BasicAttack { use_magic, .. } if use_magic == expected_magic)
-            );
-            assert_eq!(basics[0].cost, if expected_magic { ((magic - 100) >> 2).max(0) } else { 0 });
-        }
-    }
-
-    #[test]
-    fn ordered_shares_multiplier_storage_and_legal_bursts() {
-        // 两个64熟练度技能按1/2、1/4累积；4倍封顶归一后均为1/2。
-        let config = default_custom_runtime_import_config().unwrap();
-        let fire = config.registry.skill_id_by_export_name(BuiltinActiveSkill::Fire.export_name()).unwrap();
-        let ice = config.registry.skill_id_by_export_name(BuiltinActiveSkill::Ice.export_name()).unwrap();
-        for multiplier in [1, 4] {
-            let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
-                vec![
-                    PlayerTemplate::new(1, "actor", 0, 1000, 1)
-                        .with_magic_point(100)
-                        .with_skill_loadout(SkillLoadout::from_skill_levels([(fire, 64), (ice, 64)])),
-                    PlayerTemplate::new(2, "enemy", 1, 1000, 1),
-                ],
-                config.registry.clone(),
-            ));
-            runtime.scratch.clever_skill_multiplier_micros = multiplier * 1_000_000;
-            let actor = EntityIdx(0);
-            for _ in 0..40 {
-                runtime.scratch.search_turn = Some(SearchTurn::new(Some(0), None));
-                runtime.prepare_search_action(actor, true);
-            }
-            let stock = &runtime.scratch.skill_reserves;
-            assert_eq!(stock.len(), 2);
-            assert_eq!(stock[0].earned(), 20.0);
-            assert_eq!(stock[1].earned(), if multiplier == 1 { 10.0 } else { 20.0 });
-            // v6允许延迟发行；不能再把全部累计额度误当成已发次数。
-            assert!(stock.iter().all(|r| r.available() >= 8));
-            let before = runtime.scratch.skill_reserves.clone();
-            runtime.entities.get_mut(actor).unwrap().runtime.magic_point = 0;
-            runtime.scratch.search_turn = Some(SearchTurn::new(Some(0), None));
-            runtime.prepare_search_action(actor, true);
-            assert_eq!(runtime.scratch.skill_reserves, before);
-            runtime.entities.get_mut(actor).unwrap().runtime.magic_point = 100;
-            for _ in 0..8 {
-                // 候选预览不能给正式账本增发；随后实际选择冰冻，连续消耗已有库存。
-                let mut preview = runtime.clone();
-                preview.scratch.search_turn = Some(SearchTurn::new(None, None));
-                preview.prepare_search_action(actor, true);
-                let turn = preview.scratch.search_turn.take().unwrap();
-                let selected = turn
-                    .candidates
-                    .iter()
-                    .position(|c| {
-                        matches!(&c.action,
-                    PreparedPlainAction::BuiltinSkill(a) if a.selected.skill == BuiltinActiveSkill::Ice)
-                    })
-                    .unwrap();
-                runtime.scratch.search_turn = Some(SearchTurn::new(Some(selected), None));
-                assert!(matches!(
-                    runtime.prepare_search_action(actor, true),
-                    Some(PreparedPlainAction::BuiltinSkill(_))
-                ));
-                runtime.entities.get_mut(actor).unwrap().runtime.magic_point = 100;
-            }
-            assert_eq!(runtime.scratch.skill_reserves[1].consumed, 8);
-            for r in &runtime.scratch.skill_reserves {
-                assert!((r.initial_credit() + r.earned() - r.issued as f64 - r.credit()).abs() < 1e-10);
-                assert!(r.consumed <= r.issued);
-            }
-            // 整场复位清空额度与倍率；分支克隆具有独立账本。
-            let mut clone = runtime.clone();
-            clone.scratch.clear();
-            assert!(clone.scratch.skill_reserves.is_empty());
-            assert_eq!(clone.scratch.clever_skill_multiplier_micros, 0);
-            assert!(!runtime.scratch.skill_reserves.is_empty());
-        }
-        for invalid in [f64::NAN, f64::INFINITY, 0.0, -1.0, 101.0] {
-            assert!(crate::runtime::skill_reserve::multiplier_micros(invalid).is_err());
-        }
-    }
-}
-
 impl CombatRuntime {
-    pub(super) fn prepare_search_action(&mut self, actor: EntityIdx, smart: bool) -> Option<PreparedPlainAction> {
+    pub fn prepare_search_action(&mut self, actor: EntityIdx, smart: bool) -> Option<PreparedPlainAction> {
         let clever_boss = self.is_clever_boss(actor);
         let autonomous = clever_boss && self.scratch.search_turn.is_none();
         if autonomous {
@@ -293,12 +151,7 @@ impl CombatRuntime {
     }
 
     /// 枚举全部合法单体目标；群攻覆盖全部首目标，后续顺序有界，不穷举排列。
-    pub(crate) fn search_skill_targets(
-        &mut self,
-        actor: EntityIdx,
-        skill: BuiltinActiveSkill,
-        smart: bool,
-    ) -> Vec<PreparedTargetList> {
+    pub fn search_skill_targets(&mut self, actor: EntityIdx, skill: BuiltinActiveSkill, smart: bool) -> Vec<PreparedTargetList> {
         use BuiltinActiveSkill::*;
         let team = self.plain_effective_team(actor);
         let actor_runtime = &self.entities.get(actor).unwrap().runtime;
@@ -389,5 +242,147 @@ impl CombatRuntime {
             }
         }
         lists
+    }
+}
+
+#[cfg(test)]
+mod reserve_tests {
+    use super::*;
+
+    #[test]
+    fn same_skill_lanes_share_stock_and_basic_type_is_fixed_by_damage() {
+        // 两个同名火球槽仍可枚举，但共用账本；普攻每目标只有一个类型。
+        let config = default_custom_runtime_import_config().unwrap();
+        let fire = config.registry.skill_id_by_export_name(BuiltinActiveSkill::Fire.export_name()).unwrap();
+        let mut field = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+            vec![
+                PlayerTemplate::new(1, "actor", 0, 1000, 100)
+                    .with_magic(80)
+                    .with_magic_point(100)
+                    .with_skill_loadout(SkillLoadout::from_skill_levels([(fire, 64), (fire, 64)])),
+                PlayerTemplate::new(2, "enemy", 1, 1000, 1),
+            ],
+            config.registry,
+        ));
+        let actor = EntityIdx(0);
+        for _ in 0..40 {
+            field.scratch.search_turn = Some(SearchTurn::new(Some(0), None));
+            field.prepare_search_action(actor, true);
+        }
+        assert_eq!(field.scratch.skill_reserves.len(), 1);
+        assert_eq!(field.scratch.skill_reserves[0].earned(), 30.0);
+        let before = field.scratch.skill_reserves[0].consumed;
+        field.scratch.search_turn = Some(SearchTurn::new(None, None));
+        field.prepare_search_action(actor, true);
+        let turn = field.scratch.search_turn.take().unwrap();
+        let selected = turn
+            .candidates
+            .iter()
+            .position(|c| {
+                matches!(&c.action,
+            PreparedPlainAction::BuiltinSkill(a) if a.selected.fixed_lane == 1)
+            })
+            .unwrap();
+        field.scratch.search_turn = Some(SearchTurn::new(Some(selected), None));
+        field.prepare_search_action(actor, true);
+        assert_eq!(field.scratch.skill_reserves[0].consumed, before + 1);
+        for (magic, defense, resistance, mp, expected_magic) in [
+            (80, 20, 20, 100, false),
+            (80, 1000, 0, 100, true),
+            (160, 20, 20, 0, false),
+            (160, 20, 20, 15, true),
+            (100, 20, 20, 100, false),
+        ] {
+            field.entities.get_mut(actor).unwrap().runtime.magic = magic;
+            field.entities.get_mut(actor).unwrap().runtime.magic_point = mp;
+            let enemy = &mut field.entities.get_mut(EntityIdx(1)).unwrap().runtime;
+            enemy.defense = defense;
+            enemy.resistance = resistance;
+            field.scratch.search_turn = Some(SearchTurn::new(None, None));
+            field.prepare_search_action(actor, true);
+            let turn = field.scratch.search_turn.take().unwrap();
+            let basics: Vec<_> = turn
+                .candidates
+                .iter()
+                .filter(|c| matches!(c.action, PreparedPlainAction::BasicAttack { .. }))
+                .collect();
+            assert_eq!(basics.len(), 1);
+            assert!(
+                matches!(basics[0].action, PreparedPlainAction::BasicAttack { use_magic, .. } if use_magic == expected_magic)
+            );
+            assert_eq!(basics[0].cost, if expected_magic { ((magic - 100) >> 2).max(0) } else { 0 });
+        }
+    }
+
+    #[test]
+    fn ordered_shares_multiplier_storage_and_legal_bursts() {
+        // 两个64熟练度技能按1/2、1/4累积；4倍封顶归一后均为1/2。
+        let config = default_custom_runtime_import_config().unwrap();
+        let fire = config.registry.skill_id_by_export_name(BuiltinActiveSkill::Fire.export_name()).unwrap();
+        let ice = config.registry.skill_id_by_export_name(BuiltinActiveSkill::Ice.export_name()).unwrap();
+        for multiplier in [1, 4] {
+            let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+                vec![
+                    PlayerTemplate::new(1, "actor", 0, 1000, 1)
+                        .with_magic_point(100)
+                        .with_skill_loadout(SkillLoadout::from_skill_levels([(fire, 64), (ice, 64)])),
+                    PlayerTemplate::new(2, "enemy", 1, 1000, 1),
+                ],
+                config.registry.clone(),
+            ));
+            runtime.scratch.clever_skill_multiplier_micros = multiplier * 1_000_000;
+            let actor = EntityIdx(0);
+            for _ in 0..40 {
+                runtime.scratch.search_turn = Some(SearchTurn::new(Some(0), None));
+                runtime.prepare_search_action(actor, true);
+            }
+            let stock = &runtime.scratch.skill_reserves;
+            assert_eq!(stock.len(), 2);
+            assert_eq!(stock[0].earned(), 20.0);
+            assert_eq!(stock[1].earned(), if multiplier == 1 { 10.0 } else { 20.0 });
+            // v6允许延迟发行；不能再把全部累计额度误当成已发次数。
+            assert!(stock.iter().all(|r| r.available() >= 8));
+            let before = runtime.scratch.skill_reserves.clone();
+            runtime.entities.get_mut(actor).unwrap().runtime.magic_point = 0;
+            runtime.scratch.search_turn = Some(SearchTurn::new(Some(0), None));
+            runtime.prepare_search_action(actor, true);
+            assert_eq!(runtime.scratch.skill_reserves, before);
+            runtime.entities.get_mut(actor).unwrap().runtime.magic_point = 100;
+            for _ in 0..8 {
+                // 候选预览不能给正式账本增发；随后实际选择冰冻，连续消耗已有库存。
+                let mut preview = runtime.clone();
+                preview.scratch.search_turn = Some(SearchTurn::new(None, None));
+                preview.prepare_search_action(actor, true);
+                let turn = preview.scratch.search_turn.take().unwrap();
+                let selected = turn
+                    .candidates
+                    .iter()
+                    .position(|c| {
+                        matches!(&c.action,
+                    PreparedPlainAction::BuiltinSkill(a) if a.selected.skill == BuiltinActiveSkill::Ice)
+                    })
+                    .unwrap();
+                runtime.scratch.search_turn = Some(SearchTurn::new(Some(selected), None));
+                assert!(matches!(
+                    runtime.prepare_search_action(actor, true),
+                    Some(PreparedPlainAction::BuiltinSkill(_))
+                ));
+                runtime.entities.get_mut(actor).unwrap().runtime.magic_point = 100;
+            }
+            assert_eq!(runtime.scratch.skill_reserves[1].consumed, 8);
+            for r in &runtime.scratch.skill_reserves {
+                assert!((r.initial_credit() + r.earned() - r.issued as f64 - r.credit()).abs() < 1e-10);
+                assert!(r.consumed <= r.issued);
+            }
+            // 整场复位清空额度与倍率；分支克隆具有独立账本。
+            let mut clone = runtime.clone();
+            clone.scratch.clear();
+            assert!(clone.scratch.skill_reserves.is_empty());
+            assert_eq!(clone.scratch.clever_skill_multiplier_micros, 0);
+            assert!(!runtime.scratch.skill_reserves.is_empty());
+        }
+        for invalid in [f64::NAN, f64::INFINITY, 0.0, -1.0, 101.0] {
+            assert!(crate::runtime::skill_reserve::multiplier_micros(invalid).is_err());
+        }
     }
 }

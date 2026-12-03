@@ -9,8 +9,8 @@ fn case_d8c6_import_preserves_plain_pre_action_order_and_assassinate_levels() {
     let runner =
         RuntimeRunner::from_custom_mixed_namerena_raw(raw.to_owned(), config).expect("runtime d8c6 runner should construct");
 
-    for entity_index in 0..2 {
-        let snapshot = &prepared.players[entity_index].skills;
+    for (entity_index, player) in prepared.players.iter().take(2).enumerate() {
+        let snapshot = &player.skills;
         let entity = runner
             .runtime()
             .entities

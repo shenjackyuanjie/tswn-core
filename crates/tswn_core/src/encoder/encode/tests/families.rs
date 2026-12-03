@@ -289,7 +289,7 @@ fn slot_and_extra_families_route_values_and_raw_bits() {
     let q = batch.u8_all("slot_mask").unwrap().iter().filter(|value| **value == 1).count();
     assert_eq!(q, state.entities.iter().map(|entity| entity.slots.len()).sum::<usize>());
     let values = batch.u8_all("slot_value_present").unwrap();
-    assert!(values.iter().any(|value| *value == 1));
+    assert!(values.contains(&1));
     let fields = batch.i32_all("extra_index").unwrap();
     let masks = batch.u8_all("extra_mask").unwrap();
     let mut found_raw_counter = false;

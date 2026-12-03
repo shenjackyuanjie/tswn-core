@@ -103,7 +103,7 @@ impl CombatRuntime {
     }
 
     /// 沿用原来的连续跳过区间，同时在一次遍历中检查不可选中的本体。
-    pub(super) fn attack_sampling_inputs<'a>(
+    pub fn attack_sampling_inputs<'a>(
         entities: &EntityArena,
         world: &'a WorldArena,
         team: usize,
@@ -353,7 +353,7 @@ impl CombatRuntime {
         // 只在真正的普攻入口标记食材，技能内的攻击结果不靠文案误判。
         updates.add_with(|| {
             let mut event = RuntimeFrame::replay_update(actor.0 as usize, target.0 as usize, "[0]发起攻击", 0);
-            if !self.restaurant_bosses.is_empty() {
+            if self.has_boss_entities && !self.restaurant_bosses.is_empty() {
                 event.skill_name = Some("普攻".to_owned());
             }
             event
@@ -639,7 +639,9 @@ impl CombatRuntime {
         updates: &mut RunUpdates,
     ) -> i32 {
         // 在快速伤害路径和防御钩子之前统一拦截目盲攻击。
-        if self.miss_squad_blinded_attack(actor, target, updates) {
+        if (self.has_boss_entities || self.entities.get(actor).is_some_and(|e| e.runtime.boss.is_some()))
+            && self.miss_squad_blinded_attack(actor, target, updates)
+        {
             return 0;
         }
         let passive_decisions = self.control.passive_decision_mode();
@@ -654,8 +656,7 @@ impl CombatRuntime {
         if !updates.capture_updates
             && !passive_decisions
             && let Some(defender) = self.entities.get(target)
-            && !self.is_rc_small(target)
-            && !self.magnetic_robot_shielded(target)
+            && (!self.has_boss_entities || (!self.is_rc_small(target) && !self.magnetic_robot_shielded(target)))
             && !defender.runtime.flags.contains(PlayerKindFlags::BOSS)
             && defender.runtime.shield <= 0
             && (defender.runtime.protect_from.is_empty() || defender.runtime.protect_pre_defend_skill_count.is_none())
@@ -672,14 +673,18 @@ impl CombatRuntime {
                 let actor_runtime = &self.entities.get(actor).unwrap().runtime;
                 let (accuracy, dodge, active) = Self::plain_dodge_values_for(actor_runtime, defender, use_magic);
                 if active && PlayerRuntime::dodge(accuracy, dodge, &mut self.rng) {
-                    updates.add_with(|| {
-                        RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, self.dodge_message_for(target), 20)
-                    });
+                    let msg = if self.has_boss_entities {
+                        self.dodge_message_for(target)
+                    } else {
+                        "[0][回避]了攻击"
+                    };
+                    updates.add_with(|| RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, msg, 20));
                     // 咦成功闪避后立刻反击 1~x-2 名敌人。
-                    if self
-                        .entities
-                        .get(target)
-                        .is_some_and(|e| e.template.name == crate::runtime::combat::boss::yi::ID)
+                    if self.has_boss_entities
+                        && self
+                            .entities
+                            .get(target)
+                            .is_some_and(|e| e.template.name == crate::runtime::combat::boss::yi::ID)
                     {
                         self.yi_dodge_counter(target, updates);
                     }
@@ -759,14 +764,18 @@ impl CombatRuntime {
             );
         }
         if dodged {
-            updates.add_with(|| {
-                RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, self.dodge_message_for(target), 20)
-            });
+            let msg = if self.has_boss_entities {
+                self.dodge_message_for(target)
+            } else {
+                "[0][回避]了攻击"
+            };
+            updates.add_with(|| RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, msg, 20));
             // 咦成功闪避后立刻反击 1~x-2 名敌人。
-            if self
-                .entities
-                .get(target)
-                .is_some_and(|e| e.template.name == crate::runtime::combat::boss::yi::ID)
+            if self.has_boss_entities
+                && self
+                    .entities
+                    .get(target)
+                    .is_some_and(|e| e.template.name == crate::runtime::combat::boss::yi::ID)
             {
                 self.yi_dodge_counter(target, updates);
             }
@@ -823,7 +832,9 @@ impl CombatRuntime {
         updates: &mut RunUpdates,
     ) -> i32 {
         // 跳过普通回避的必中攻击仍会因目盲落空。
-        if self.miss_squad_blinded_attack(actor, target, updates) {
+        if (self.has_boss_entities || self.entities.get(actor).is_some_and(|e| e.runtime.boss.is_some()))
+            && self.miss_squad_blinded_attack(actor, target, updates)
+        {
             return 0;
         }
         #[cfg(not(feature = "no_debug"))]
@@ -842,14 +853,17 @@ impl CombatRuntime {
         };
         let mut amount = ceil_damage_to_i32(atp / defense as f64);
         // 蕾蒂也免疫带冰冻回调、但未显式标记 Ice 类型的原生攻击。
-        let kind = if self.is_rosmontic_boss(target, "letty") && on_damage == PlainAttackOnDamage::Ice {
+        let kind = if self.has_boss_entities && self.is_rosmontic_boss(target, "letty") && on_damage == PlainAttackOnDamage::Ice {
             DamageKind::Ice
         } else {
             kind
         };
         // 小恶魔只削弱带命中回调的攻击，空回调技能保持原伤害。
-        if self.is_rosmontic_boss(target, "koakuma") && (on_damage != PlainAttackOnDamage::None || kind != DamageKind::Default) {
-            amount = amount * 13 / 20;
+        if self.has_boss_entities
+            && self.is_rosmontic_boss(target, "koakuma")
+            && (on_damage != PlainAttackOnDamage::None || kind != DamageKind::Default)
+        {
+            amount = (i64::from(amount) * 13 / 20) as i32;
         }
         let mut defend_value = RuntimeDefendValue::Damage {
             value: amount,
@@ -868,7 +882,9 @@ impl CombatRuntime {
         let Some(amount) = defend_value.damage() else {
             panic!("runtime POST_DEFEND hooks must leave a damage value");
         };
-        self.apply_wheel_post_defend_spsum(target, amount);
+        if self.has_boss_entities {
+            self.apply_wheel_post_defend_spsum(target, amount);
+        }
         #[cfg(not(feature = "no_debug"))]
         if debug_attack {
             eprintln!(
@@ -938,12 +954,17 @@ impl CombatRuntime {
     ) -> bool {
         // 被子衍生物在睡5觉/钻被/猴儿冰冻期间固定 0 伤。
         // 涵虚减伤进入所有实际扣血入口。
-        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
-        // MD5 守方的绊倒反伤先于防御与受伤结算，与原版反应链顺序一致。
-        self.record_md5_trip_taken(caster, target, amount, updates);
-        // MD5 守方的防御反应在其它减伤之后结算；非 MD5 目标不消耗随机数。
-        let amount = self.md5_defender_reduce(caster, target, amount, updates);
-        self.record_magnetic_damage(caster, target, amount);
+        let amount = if self.has_boss_entities {
+            let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+            // MD5 守方的绊倒反伤先于防御与受伤结算，与原版反应链顺序一致。
+            self.record_md5_trip_taken(caster, target, amount, updates);
+            // MD5 守方的防御反应在其它减伤之后结算；非 MD5 目标不消耗随机数。
+            let amount = self.md5_defender_reduce(caster, target, amount, updates);
+            self.record_magnetic_damage(caster, target, amount);
+            amount
+        } else {
+            amount
+        };
         // 0.5.5 `aF`：负数伤害表示 Boss 防御吸收，只回血并输出恢复消息，
         // 不触发 covid/lazy 扩散、命中回调或 POST_DAMAGE 链。
         if amount < 0 {
@@ -959,20 +980,24 @@ impl CombatRuntime {
         let was_alive = target_entity.runtime.alive;
         // 保存当下存活判定，避免后续被动复活把致死一击误判为可反雷。
         let survived_hit = target_entity.runtime.hp > 0;
-        self.record_squall_damage(caster, target, actual_damage);
-        if actual_damage > 0 {
-            // 曙光的「局」层数：被本体命中一次加一层。
-            self.record_smdd_hit(target);
-            // TigerStar 的「我是M」：受伤时随机属性提升等量数值。
-            self.record_tiger_damage(target, actual_damage);
+        if self.has_boss_entities {
+            self.record_squall_damage(caster, target, actual_damage);
+            if actual_damage > 0 {
+                // 曙光的「局」层数：被本体命中一次加一层。
+                self.record_smdd_hit(target);
+                // TigerStar 的「我是M」：受伤时随机属性提升等量数值。
+                self.record_tiger_damage(target, actual_damage);
+            }
         }
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
-        if actual_damage > 0 {
-            // MD5 守方的垂死抗争判定（伤害行之后）。
-            self.record_md5_dying_check(target, actual_damage, updates);
+        if self.has_boss_entities {
+            if actual_damage > 0 {
+                // MD5 守方的垂死抗争判定（伤害行之后）。
+                self.record_md5_dying_check(target, actual_damage, updates);
+            }
+            self.return_void_after_damage(caster, target, actual_damage, updates);
+            self.relay_quilt_damage(caster, target, amount, updates);
         }
-        self.return_void_after_damage(caster, target, actual_damage, updates);
-        self.relay_quilt_damage(caster, target, amount, updates);
         if amount == 0 {
             return false;
         }
@@ -1010,7 +1035,7 @@ impl CombatRuntime {
         }
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
         // 反雷放在实际扣血之后，零伤害、护盾吸收与致死一击都不触发。
-        if actual_damage > 0 && survived_hit {
+        if self.has_boss_entities && actual_damage > 0 && survived_hit {
             self.rc_thunder_on_attack(target, caster, updates);
         }
         was_alive

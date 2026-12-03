@@ -513,7 +513,7 @@ impl BattleSession {
             ));
         }
         let mut seen = std::collections::HashSet::new();
-        for pair in packet.chunks_exact(2) {
+        for pair in packet.as_chunks::<2>().0 {
             let entity = self
                 .driver
                 .runner
@@ -529,7 +529,7 @@ impl BattleSession {
                 return Err(crate::cli_api::CliApiError::InvalidArgument("invalid initial HP".into()));
             }
         }
-        for pair in packet.chunks_exact(2) {
+        for pair in packet.as_chunks::<2>().0 {
             self.driver
                 .runner
                 .runtime_mut()

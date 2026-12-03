@@ -18,12 +18,14 @@ enum PlainBossDefend {
 impl CombatRuntime {
     /// 驱散命中：清除目标正面状态并按档位扣除 MP。
     pub fn apply_disperse_hit_into(&mut self, caster: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
-        if self.rv_immune(target) {
-            return;
+        if self.has_boss_entities {
+            if self.rv_immune(target) {
+                return;
+            }
+            // 净化也能解除科研 Boss 的铁壁、蓄势、剪枝与嘲讽交换。
+            self.dispel_squall_effects(target, updates);
+            self.dispel_rosmontic_into(target, updates);
         }
-        // 净化也能解除科研 Boss 的铁壁、蓄势、剪枝与嘲讽交换。
-        self.dispel_squall_effects(target, updates);
-        self.dispel_rosmontic_into(target, updates);
         let Some(target_entity) = self.entities.get_mut(target) else {
             panic!("unknown runtime disperse target entity: {}", target.0);
         };
@@ -44,13 +46,17 @@ impl CombatRuntime {
 
     /// 致死钩子：走 die hook，未被救回时按条件触发 kill hook。
     pub fn drain_lethal_damage_hooks_into(&mut self, caster: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
-        self.magnetic_set_killer(caster, target);
+        if self.has_boss_entities {
+            self.magnetic_set_killer(caster, target);
+        }
         self.drain_die_hooks_into(target, updates);
         if self.entities.get(target).is_some_and(|entity| entity.runtime.hp > 0) {
             return;
         }
         // 确认未复活的菜品由击倒者吃下，配方消费独立于常规击杀奖励。
-        self.restaurant_dish_defeated(caster, target, updates);
+        if self.has_boss_entities {
+            self.restaurant_dish_defeated(caster, target, updates);
+        }
         if self.should_run_kill_hooks(caster, target) {
             self.drain_kill_hooks_into(caster, target, updates);
         }
@@ -124,35 +130,57 @@ impl CombatRuntime {
         defend_value: &mut RuntimeDefendValue,
         on_damage: PlainAttackOnDamage,
     ) {
-        // 法术与专属攻击共用的前防御入口，禁止目盲攻击触发反击或命中回调。
-        if self.miss_squad_blinded_attack(defend_value.caster(), target, updates) {
-            defend_value.set_atp(0.0);
-            return;
-        }
-        let before_magnetic = defend_value.atp();
-        self.magnetic_pre_defend(target, defend_value, updates);
-        if before_magnetic != Some(0.0) && defend_value.atp() == Some(0.0) {
-            return;
-        }
-        self.remaining_pre_defend(target, defend_value, updates);
-        self.pcb_letty_shield(target, updates);
-        // 大妖精支付自己的反射消耗，成功后本次入射威力归零。
-        if self.is_rosmontic_boss(target, "daiyousei")
-            && self.entities.get(defend_value.caster()).is_some_and(|e| e.runtime.hp > 0)
-            && self.rng.next_u8() < 85
-        {
-            let byte = i32::from(self.rng.next_u8());
-            let cost = ((((byte & 15) + 1) * (((byte >> 4) & 15) + 1)) >> 5) + 1;
-            let r = &mut self.entities.get_mut(target).unwrap().runtime;
-            if r.hp > 0 && r.magic_point >= cost {
-                r.magic_point -= cost;
-                defend_value.set_atp(0.0);
-                self.rosmontic_message(target, "[0]反射并抵消了攻击", updates);
+        if !self.has_boss_entities {
+            let defender = self.entities.get(target).expect("runtime pre-defend target missing");
+            if (defender.runtime.protect_from.is_empty() || defender.runtime.protect_pre_defend_skill_count.is_none())
+                && !defender.template.skills.may_have_enabled_hook(ProcMask::PRE_DEFEND)
+                && !defender.states.hook_mask().intersects(ProcMask::PRE_DEFEND)
+            {
                 return;
             }
         }
-        // 黑雾反击绕过 PRE_DEFEND，避免反射双方递归互弹。
-        self.reflect_rumia_into(target, defend_value.caster(), updates);
+        self.drain_pre_defend_with_hooks_into(target, updates, defend_value, on_damage);
+    }
+
+    #[inline(never)]
+    fn drain_pre_defend_with_hooks_into(
+        &mut self,
+        target: EntityIdx,
+        updates: &mut RunUpdates,
+        defend_value: &mut RuntimeDefendValue,
+        on_damage: PlainAttackOnDamage,
+    ) {
+        if self.has_boss_entities {
+            // 法术与专属攻击共用的前防御入口，禁止目盲攻击触发反击或命中回调。
+            if self.miss_squad_blinded_attack(defend_value.caster(), target, updates) {
+                defend_value.set_atp(0.0);
+                return;
+            }
+            let before_magnetic = defend_value.atp();
+            self.magnetic_pre_defend(target, defend_value, updates);
+            if before_magnetic != Some(0.0) && defend_value.atp() == Some(0.0) {
+                return;
+            }
+            self.remaining_pre_defend(target, defend_value, updates);
+            self.pcb_letty_shield(target, updates);
+            // 大妖精支付自己的反射消耗，成功后本次入射威力归零。
+            if self.is_rosmontic_boss(target, "daiyousei")
+                && self.entities.get(defend_value.caster()).is_some_and(|e| e.runtime.hp > 0)
+                && self.rng.next_u8() < 85
+            {
+                let byte = i32::from(self.rng.next_u8());
+                let cost = ((((byte & 15) + 1) * (((byte >> 4) & 15) + 1)) >> 5) + 1;
+                let r = &mut self.entities.get_mut(target).unwrap().runtime;
+                if r.hp > 0 && r.magic_point >= cost {
+                    r.magic_point -= cost;
+                    defend_value.set_atp(0.0);
+                    self.rosmontic_message(target, "[0]反射并抵消了攻击", updates);
+                    return;
+                }
+            }
+            // 黑雾反击绕过 PRE_DEFEND，避免反射双方递归互弹。
+            self.reflect_rumia_into(target, defend_value.caster(), updates);
+        }
         let defender = self.entities.get(target).expect("runtime pre-defend target missing");
         let skills = &defender.template.skills;
         let protect_split = (!defender.runtime.protect_from.is_empty())
@@ -466,15 +494,15 @@ impl CombatRuntime {
                 defend_value.set_damage(0);
                 return;
             }
-        }
-        if self.magnetic_defend(target, defend_value, updates) {
-            return;
-        }
-        if self.remaining_defend(target, defend_value, updates) {
-            return;
-        }
-        if self.pcb_defend(target, defend_value, updates) {
-            return;
+            if self.magnetic_defend(target, defend_value, updates) {
+                return;
+            }
+            if self.remaining_defend(target, defend_value, updates) {
+                return;
+            }
+            if self.pcb_defend(target, defend_value, updates) {
+                return;
+            }
         }
         #[derive(Clone, Copy)]
         enum DefendHookPlanEntry {
@@ -566,12 +594,12 @@ impl CombatRuntime {
                         self.apply_runtime_shield_post_defend(target, defend_value);
                         ran = true;
                     }
-                } else if let Some((_, boss)) = boss_defend {
-                    if !executed_boss_defend {
-                        executed_boss_defend = true;
-                        self.apply_plain_boss_defend(target, boss, defend_value, updates);
-                        ran = true;
-                    }
+                } else if let Some((_, boss)) = boss_defend
+                    && !executed_boss_defend
+                {
+                    executed_boss_defend = true;
+                    self.apply_plain_boss_defend(target, boss, defend_value, updates);
+                    ran = true;
                 }
                 if !ran {
                     break;
@@ -676,35 +704,30 @@ impl CombatRuntime {
                 break;
             }
         }
-        // 科研铁壁和复查易伤应用于完成常规防御后的正伤害。
-        // 灵梦的常驻减伤和结界、蕾米莉亚的鲜红印记都作用于换算后的伤害。
-        if let Some(damage) = defend_value.damage().filter(|n| *n > 0) {
-            if self.is_rosmontic_boss(target, "reimu") {
-                let mut damage = damage * 4 / 5;
-                if self.entities.get(target).unwrap().runtime.rosmontic.as_ref().unwrap().barrier_turns > 0 {
-                    if damage <= 100 {
-                        damage = 1;
-                    } else {
-                        damage -= 100;
-                        self.entities
-                            .get_mut(target)
-                            .unwrap()
-                            .runtime
-                            .boss
-                            .as_deref_mut()
-                            .and_then(|b| b.rosmontic.as_mut())
-                            .unwrap()
-                            .barrier_turns = 0;
-                        self.rosmontic_message(target, "[0]的[结界]被打破了", updates);
+        if self.has_boss_entities {
+            // 灵梦的常驻减伤和结界、蕾米莉亚的鲜红印记都作用于换算后的伤害。
+            if let Some(amount) = defend_value.damage().filter(|n| *n > 0) {
+                if self.is_rosmontic_boss(target, "reimu") {
+                    let mut damage = (i64::from(amount) * 4 / 5) as i32;
+                    let s = self.ros_state(target);
+                    if s.barrier_turns > 0 {
+                        if damage <= 100 {
+                            damage = 1;
+                        } else {
+                            damage -= 100;
+                            s.barrier_turns = 0;
+                            self.rosmontic_message(target, "[0]的[结界]被打破了", updates);
+                        }
                     }
+                    defend_value.set_damage(damage);
+                } else if self.is_rosmontic_boss(target, "remilia") {
+                    let count = self.ros_state(target).scarlet;
+                    defend_value.set_damage((f64::from(amount) * (1.0 + 0.75 * f64::from(count))).floor() as i32);
                 }
-                defend_value.set_damage(damage);
-            } else if self.is_rosmontic_boss(target, "remilia") {
-                let count = self.entities.get(target).unwrap().runtime.rosmontic.as_ref().unwrap().scarlet;
-                defend_value.set_damage((f64::from(damage) * (1.0 + 0.75 * f64::from(count))).floor() as i32);
             }
+            // 科研铁壁和复查易伤应用于完成常规防御后的正伤害。
+            self.apply_squall_defense(target, defend_value);
         }
-        self.apply_squall_defense(target, defend_value);
     }
 
     /// 常规护盾在 POST_DEFEND 中抵减伤害；护盾不足时清零且不抵消伤害。
@@ -822,45 +845,47 @@ impl CombatRuntime {
 
     /// 执行目标的死亡 hook：护身符、史莱姆分裂、马里奥复活等。
     pub fn drain_die_hooks_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
-        // 只有餐厅自己的爆鸣能终止免疫，其他直接归零生命的技能也不能击倒它。
-        if self.restaurant_restore(target) {
-            return;
-        }
-        // 百万力量击倒后禁止任何复活，黑暗和海虎在原生死亡链之前转阶段。
-        if self.magnetic_cursed(target) {
-            return;
-        }
-        if self.magnetic_revive(target, updates) {
-            return;
-        }
-        // 保留上游实验体在真正死亡之前的异常再生。
-        if self.has_boss_entities && self.drain_testsubject_reraise_into(target, updates) {
-            return;
-        }
-        // 确定次数护符先于随机死亡钩子消耗。
-        if self.rv_reraise(target, updates) {
-            return;
-        }
-        // 反魂蝶先恢复生命，式神死亡返还只执行一次。
-        if self.remaining_revive(target, updates) {
-            return;
-        }
-        if self.revive_pcb_into(target, updates) {
-            return;
-        }
-        self.pcb_child_died(target);
-        // 无名的决意在首次致死时恢复 199 HP，并中止死亡链。
-        if self.revive_megia_into(target, updates) {
-            return;
-        }
-        // 猴区的 HOUQU_BLAST 先于其它死亡钩子结算，分裂出的子体不再继续分裂。
-        self.drain_quilt_split_into(target, updates);
-        // 史莱姆分裂的死亡钩子优先级为 0，先于马里奥复活（10）和通用死亡链；
-        // 分裂不阻止本体死亡，因此继续走后续死亡流程。
-        self.drain_plain_slime_split_into(target, updates);
-        // 马里奥的专属复活技能优先级为 10，先于通用死亡链；复活成功后整条死亡链中止。
-        if self.drain_plain_mario_reraise_into(target, updates) {
-            return;
+        if self.has_boss_entities {
+            // 只有餐厅自己的爆鸣能终止免疫，其他直接归零生命的技能也不能击倒它。
+            if self.restaurant_restore(target) {
+                return;
+            }
+            // 百万力量击倒后禁止任何复活，黑暗和海虎在原生死亡链之前转阶段。
+            if self.magnetic_cursed(target) {
+                return;
+            }
+            if self.magnetic_revive(target, updates) {
+                return;
+            }
+            // 保留上游实验体在真正死亡之前的异常再生。
+            if self.drain_testsubject_reraise_into(target, updates) {
+                return;
+            }
+            // 确定次数护符先于随机死亡钩子消耗。
+            if self.rv_reraise(target, updates) {
+                return;
+            }
+            // 反魂蝶先恢复生命，式神死亡返还只执行一次。
+            if self.remaining_revive(target, updates) {
+                return;
+            }
+            if self.revive_pcb_into(target, updates) {
+                return;
+            }
+            self.pcb_child_died(target);
+            // 无名的决意在首次致死时恢复 199 HP，并中止死亡链。
+            if self.revive_megia_into(target, updates) {
+                return;
+            }
+            // 猴区的 HOUQU_BLAST 先于其它死亡钩子结算，分裂出的子体不再继续分裂。
+            self.drain_quilt_split_into(target, updates);
+            // 史莱姆分裂的死亡钩子优先级为 0，先于马里奥复活（10）和通用死亡链；
+            // 分裂不阻止本体死亡，因此继续走后续死亡流程。
+            self.drain_plain_slime_split_into(target, updates);
+            // 马里奥的专属复活技能优先级为 10，先于通用死亡链；复活成功后整条死亡链中止。
+            if self.drain_plain_mario_reraise_into(target, updates) {
+                return;
+            }
         }
         let skills = &self.entities.get(target).expect("runtime die hook target missing").template.skills;
         if skills.may_have_enabled_hook(ProcMask::DIE) {
@@ -884,7 +909,8 @@ impl CombatRuntime {
     /// 执行击杀者的 KILL hook。
     pub fn drain_kill_hooks_into(&mut self, caster: EntityIdx, killed_target: EntityIdx, updates: &mut RunUpdates) {
         // 美游击杀敌方本体后增加威力并提前行动。
-        if self.is_rosmontic_boss(caster, "ribbit4")
+        if self.has_boss_entities
+            && self.is_rosmontic_boss(caster, "ribbit4")
             && self.plain_effective_team(caster) != self.plain_effective_team(killed_target)
             && !self.entities.get(killed_target).unwrap().runtime.is_combat_minion()
         {
@@ -933,8 +959,13 @@ impl CombatRuntime {
         updates: &mut RunUpdates,
     ) -> bool {
         // 涵虚减伤进入所有实际扣血入口。
-        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
-        self.record_magnetic_damage(caster, target, amount);
+        let amount = if self.has_boss_entities {
+            let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+            self.record_magnetic_damage(caster, target, amount);
+            amount
+        } else {
+            amount
+        };
         if amount < 0 {
             self.apply_plain_absorb_heal_into(caster, target, amount.saturating_neg(), updates);
             return false;
@@ -947,10 +978,14 @@ impl CombatRuntime {
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let was_alive = target_entity.runtime.alive;
         let survived_hit = target_entity.runtime.hp > 0;
-        self.record_squall_damage(caster, target, actual_damage);
+        if self.has_boss_entities {
+            self.record_squall_damage(caster, target, actual_damage);
+        }
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
-        self.return_void_after_damage(caster, target, actual_damage, updates);
-        self.relay_quilt_damage(caster, target, amount, updates);
+        if self.has_boss_entities {
+            self.return_void_after_damage(caster, target, actual_damage, updates);
+            self.relay_quilt_damage(caster, target, amount, updates);
+        }
         // 原版 damage 先调用命中回调（含火球免疫随机数），再由 onDamaged 登记反击。
         if amount > 0
             && let Some(key) = fire_state_key
@@ -959,7 +994,7 @@ impl CombatRuntime {
         }
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
         // 火球与净化走独立扣血入口，同样只让存活的小在实际受伤后反雷。
-        if actual_damage > 0 && survived_hit && fire_state_key.is_some() {
+        if self.has_boss_entities && actual_damage > 0 && survived_hit && fire_state_key.is_some() {
             self.rc_thunder_on_attack(target, caster, updates);
         }
         was_alive
@@ -979,8 +1014,13 @@ impl CombatRuntime {
         replay: fn(usize, usize, i32) -> crate::runtime::update::RunUpdate,
     ) -> bool {
         // 涵虚减伤进入所有实际扣血入口。
-        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
-        self.record_magnetic_damage(caster, target, amount);
+        let amount = if self.has_boss_entities {
+            let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+            self.record_magnetic_damage(caster, target, amount);
+            amount
+        } else {
+            amount
+        };
         let Some(target_entity) = self.entities.get_mut(target) else {
             panic!("unknown runtime damage target entity: {}", target.0);
         };
@@ -991,10 +1031,14 @@ impl CombatRuntime {
             target_entity.runtime.alive = false;
         }
         let team = target_entity.runtime.team;
-        self.record_squall_damage(caster, target, actual_damage);
+        if self.has_boss_entities {
+            self.record_squall_damage(caster, target, actual_damage);
+        }
         updates.add(replay(caster.0 as usize, target.0 as usize, amount));
-        self.return_void_after_damage(caster, target, actual_damage, updates);
-        self.relay_quilt_damage(caster, target, amount, updates);
+        if self.has_boss_entities {
+            self.return_void_after_damage(caster, target, actual_damage, updates);
+            self.relay_quilt_damage(caster, target, amount, updates);
+        }
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
         if killed {
             self.mark_dead_with_linked_minions_into(target, team, updates);
@@ -1011,8 +1055,13 @@ impl CombatRuntime {
         updates: &mut RunUpdates,
     ) -> bool {
         // 涵虚减伤进入所有实际扣血入口。
-        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
-        self.record_magnetic_damage(caster, target, amount);
+        let amount = if self.has_boss_entities {
+            let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+            self.record_magnetic_damage(caster, target, amount);
+            amount
+        } else {
+            amount
+        };
         let target_entity = self
             .entities
             .get_mut(target)
@@ -1020,10 +1069,14 @@ impl CombatRuntime {
         let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let was_alive = target_entity.runtime.alive;
-        self.record_squall_damage(caster, target, actual_damage);
+        if self.has_boss_entities {
+            self.record_squall_damage(caster, target, actual_damage);
+        }
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
-        self.return_void_after_damage(caster, target, actual_damage, updates);
-        self.relay_quilt_damage(caster, target, amount, updates);
+        if self.has_boss_entities {
+            self.return_void_after_damage(caster, target, actual_damage, updates);
+            self.relay_quilt_damage(caster, target, amount, updates);
+        }
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
         was_alive
             && self
@@ -1041,12 +1094,17 @@ impl CombatRuntime {
         updates: &mut RunUpdates,
     ) -> bool {
         // 回避净化也回避该次伤害。
-        if self.rv_immune(target) {
+        if self.has_boss_entities && self.rv_immune(target) {
             return false;
         }
         // 涵虚减伤进入所有实际扣血入口。
-        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
-        self.record_magnetic_damage(caster, target, amount);
+        let amount = if self.has_boss_entities {
+            let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+            self.record_magnetic_damage(caster, target, amount);
+            amount
+        } else {
+            amount
+        };
         if amount < 0 {
             self.apply_plain_absorb_heal_into(caster, target, amount.saturating_neg(), updates);
             return false;
@@ -1058,16 +1116,20 @@ impl CombatRuntime {
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let was_alive = target_entity.runtime.alive;
         let survived_hit = target_entity.runtime.hp > 0;
-        self.record_squall_damage(caster, target, actual_damage);
+        if self.has_boss_entities {
+            self.record_squall_damage(caster, target, actual_damage);
+        }
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
         if amount > 0 {
             self.apply_disperse_hit_into(caster, target, updates);
         }
-        self.return_void_after_damage(caster, target, actual_damage, updates);
-        self.relay_quilt_damage(caster, target, amount, updates);
+        if self.has_boss_entities {
+            self.return_void_after_damage(caster, target, actual_damage, updates);
+            self.relay_quilt_damage(caster, target, amount, updates);
+        }
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
         // 火球与净化走独立扣血入口，同样只让存活的小在实际受伤后反雷。
-        if actual_damage > 0 && survived_hit {
+        if self.has_boss_entities && actual_damage > 0 && survived_hit {
             self.rc_thunder_on_attack(target, caster, updates);
         }
         was_alive
@@ -1172,7 +1234,7 @@ impl CombatRuntime {
         updates: Option<&RunUpdates>,
     ) -> bool {
         // 即使外部脚本直接提交目标，固定回避也先于必中特例。
-        if self.is_quilt(target) {
+        if self.has_boss_entities && self.is_quilt(target) {
             return true;
         }
         if self.control.passive_decision_mode() {
@@ -1212,7 +1274,7 @@ impl CombatRuntime {
     /// 魔法攻击的回避判定，取施法者魔法命中与目标魔法闪避。
     pub fn magic_attack_dodged(&mut self, caster: EntityIdx, target: EntityIdx) -> bool {
         // 控制类法术也无法绕过闪光目盲，目标冻结时同样失效。
-        if caster != target && self.squad_attack_blinded(caster) {
+        if self.has_boss_entities && caster != target && self.squad_attack_blinded(caster) {
             return true;
         }
         let Some(target_entity) = self.entities.get(target) else {
@@ -1250,12 +1312,12 @@ impl CombatRuntime {
         if target_entity.runtime.hp <= 0 || !target_entity.runtime.alive || self.ice_immune(target) {
             return;
         }
-        let charge_active = self.entities.get(caster).is_some_and(|entity| entity.runtime.charge.active);
+        let caster_entity = self.entities.get(caster);
+        let charge_active = caster_entity.is_some_and(|entity| entity.runtime.charge.active);
         // 蕾蒂的延长冬日与寒流额外冻结时长独立于普通蓄力。
-        let frost = self
-            .entities
-            .get(caster)
-            .and_then(|e| e.runtime.rosmontic.as_ref())
+        let frost = caster_entity
+            .and_then(|e| e.runtime.boss.as_deref())
+            .and_then(|b| b.rosmontic.as_ref())
             .map_or(0, |s| i32::from(s.frost_mode) * 1024);
         let frozen_step = 1024 + frost + if charge_active { 2048 } else { 0 };
         let target_entity = self.entities.get_mut(target).unwrap();
@@ -1276,19 +1338,21 @@ impl CombatRuntime {
 
     /// 目标对指定状态是否免疫：Boss 与加成角色按阈值判定。
     pub fn status_immune(&mut self, target: EntityIdx, status: &'static str) -> bool {
-        if self.is_restaurant(target) {
-            return true;
-        }
-        // 专属回避确定免疫净化和背刺。
-        if matches!(status, "assassinate" | "disperse") && self.rv_immune(target) {
-            return true;
-        }
-        if self.remaining_child_immune(target, status) {
-            return true;
-        }
-        // 明确指定目标的异常状态也无法命中被子。
-        if self.is_quilt(target) {
-            return true;
+        if self.has_boss_entities {
+            if self.is_restaurant(target) {
+                return true;
+            }
+            // 专属回避确定免疫净化和背刺。
+            if matches!(status, "assassinate" | "disperse") && self.rv_immune(target) {
+                return true;
+            }
+            if self.remaining_child_immune(target, status) {
+                return true;
+            }
+            // 明确指定目标的异常状态也无法命中被子。
+            if self.is_quilt(target) {
+                return true;
+            }
         }
         let Some(target_entity) = self.entities.get(target) else {
             panic!("unknown runtime {status} immune target entity: {}", target.0);
@@ -1338,7 +1402,7 @@ impl CombatRuntime {
     /// 标记目标死亡并清理链接使魔；有延迟自杀使魔时先移主后清使魔。
     pub fn mark_dead_with_linked_minions_into(&mut self, owner: EntityIdx, team: usize, updates: &mut RunUpdates) {
         // 专属处决也不能移除餐厅；爆鸣设置 stopped 后才允许退场。
-        if self.restaurant_restore(owner) {
+        if self.has_boss_entities && self.restaurant_restore(owner) {
             return;
         }
         let has_deferred_self_death_minion = self.entities.iter().any(|(idx, entity)| {

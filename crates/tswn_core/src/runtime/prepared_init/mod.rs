@@ -12,7 +12,7 @@ use crate::namerena::{
 use crate::rc4::Rc4KeySchedulePrefix;
 use crate::runtime::entity::ScoreCloneSkillBoostPlan;
 
-pub(crate) mod init;
+mod init;
 mod roster;
 mod seed;
 #[cfg(test)]
@@ -67,7 +67,7 @@ enum PreparedBossState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct PreparedPlayerInit {
+pub struct PreparedPlayerInit {
     template: PlayerTemplate,
     hp: i32,
     alive: bool,
@@ -81,7 +81,7 @@ struct PreparedPlayerInit {
 }
 
 /// score 数字 profile 的紧凑构造态；只保留生成 Runtime 模板真正需要的数据。
-struct ScoreProfileBuild {
+pub struct ScoreProfileBuild {
     id: PlrId,
     name: String,
     clan_name: String,

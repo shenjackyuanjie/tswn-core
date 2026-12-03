@@ -737,7 +737,7 @@ fn state_store_tracks_runtime_state_entry_metadata_and_hook_mask() {
 
     assert!(store.add_entry(entry.clone()));
     assert!(!store.add_entry(entry.clone()));
-    assert_eq!(store.entries(), &[entry.clone()]);
+    assert_eq!(store.entries(), std::slice::from_ref(&entry));
     assert_eq!(store.entry(42), Some(&entry));
     assert_eq!(store.hook_mask(), ProcMask::PRE_ACTION | ProcMask::POST_DAMAGE);
 

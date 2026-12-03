@@ -250,10 +250,10 @@ impl FeatureEncoder {
             for (ordinal, slot) in entity.slots.iter().enumerate() {
                 let resolved = resolve_slot(SlotScope::Entity, slot, &format!("{prefix}.slots[{ordinal}]"))?;
                 writer.raw_u32(5, slot_row as i32, 4101, slot.slot_id)?;
-                if let Some(value) = slot.u64_value {
-                    if !matches!(resolved.semantic, SlotSemantic::EntityRef | SlotSemantic::Excluded) {
-                        writer.raw_u64(5, slot_row as i32, 4103, value)?;
-                    }
+                if let Some(value) = slot.u64_value
+                    && !matches!(resolved.semantic, SlotSemantic::EntityRef | SlotSemantic::Excluded)
+                {
+                    writer.raw_u64(5, slot_row as i32, 4103, value)?;
                 }
                 if let Some(raw) = slot.u64_value.filter(|_| resolved.semantic == SlotSemantic::EntityRef) {
                     writer.reference(
@@ -274,44 +274,44 @@ impl FeatureEncoder {
             }
         }
         for (template_row, template) in index.template_rows.iter().enumerate() {
-            if let Some(build) = &template.clone_build {
-                if let Some(plan) = &build.score_skill_boost_plan {
-                    writer.bits(3, 3, template_row as i32, 0, plan.initially_boosted_mask)?;
-                    for (slot, boost) in plan.slot_boosts.iter().enumerate() {
-                        if let Some((a, b)) = boost {
-                            writer.number(
-                                3,
-                                4 + (slot * 2) as i32,
-                                template_row as i32,
-                                0,
-                                self.fitted_value(
-                                    f64::from(*a),
-                                    [
-                                        "template.clone_build.score_skill_boost_plan.slot_boosts.0.0",
-                                        "template.clone_build.score_skill_boost_plan.slot_boosts.0.1",
-                                        "template.clone_build.score_skill_boost_plan.slot_boosts.1.0",
-                                        "template.clone_build.score_skill_boost_plan.slot_boosts.1.1",
-                                    ][slot * 2],
-                                    "",
-                                )?,
-                            )?;
-                            writer.number(
-                                3,
-                                5 + (slot * 2) as i32,
-                                template_row as i32,
-                                0,
-                                self.fitted_value(
-                                    f64::from(*b),
-                                    [
-                                        "template.clone_build.score_skill_boost_plan.slot_boosts.0.0",
-                                        "template.clone_build.score_skill_boost_plan.slot_boosts.0.1",
-                                        "template.clone_build.score_skill_boost_plan.slot_boosts.1.0",
-                                        "template.clone_build.score_skill_boost_plan.slot_boosts.1.1",
-                                    ][slot * 2 + 1],
-                                    "",
-                                )?,
-                            )?;
-                        }
+            if let Some(build) = &template.clone_build
+                && let Some(plan) = &build.score_skill_boost_plan
+            {
+                writer.bits(3, 3, template_row as i32, 0, plan.initially_boosted_mask)?;
+                for (slot, boost) in plan.slot_boosts.iter().enumerate() {
+                    if let Some((a, b)) = boost {
+                        writer.number(
+                            3,
+                            4 + (slot * 2) as i32,
+                            template_row as i32,
+                            0,
+                            self.fitted_value(
+                                f64::from(*a),
+                                [
+                                    "template.clone_build.score_skill_boost_plan.slot_boosts.0.0",
+                                    "template.clone_build.score_skill_boost_plan.slot_boosts.0.1",
+                                    "template.clone_build.score_skill_boost_plan.slot_boosts.1.0",
+                                    "template.clone_build.score_skill_boost_plan.slot_boosts.1.1",
+                                ][slot * 2],
+                                "",
+                            )?,
+                        )?;
+                        writer.number(
+                            3,
+                            5 + (slot * 2) as i32,
+                            template_row as i32,
+                            0,
+                            self.fitted_value(
+                                f64::from(*b),
+                                [
+                                    "template.clone_build.score_skill_boost_plan.slot_boosts.0.0",
+                                    "template.clone_build.score_skill_boost_plan.slot_boosts.0.1",
+                                    "template.clone_build.score_skill_boost_plan.slot_boosts.1.0",
+                                    "template.clone_build.score_skill_boost_plan.slot_boosts.1.1",
+                                ][slot * 2 + 1],
+                                "",
+                            )?,
+                        )?;
                     }
                 }
             }

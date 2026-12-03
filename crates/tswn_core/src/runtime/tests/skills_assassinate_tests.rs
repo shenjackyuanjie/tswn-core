@@ -261,7 +261,7 @@ fn plain_assassinate_breaks_on_damage_unless_charge_was_active() {
         owner.runtime.move_state.speed_points,
         move_before + owner.runtime.magic * 3 + 1600
     );
-    assert_eq!(owner.runtime.assassinate.unwrap().break_on_damage, false);
+    assert!(!owner.runtime.assassinate.unwrap().break_on_damage);
 
     runtime.run_plain_assassinate_post_damage_into(EntityIdx(0), 10, &mut charged_updates);
     assert!(runtime.entities.get(EntityIdx(0)).unwrap().runtime.assassinate.is_some());

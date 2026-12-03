@@ -89,7 +89,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file = File::open(&args.names)?;
     for (i, line) in BufReader::new(file).lines().enumerate() {
         let line = line?;
-        if !line.is_empty() && i as u64 % args.stride == 0 {
+        if !line.is_empty() && (i as u64).is_multiple_of(args.stride) {
             names.push(line);
         }
     }
@@ -202,7 +202,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let mut rounds_seen: u64 = 0;
                         let result = session.step_observed(|runtime| {
                             rounds_seen += 1;
-                            if rounds_seen % every != 0 {
+                            if !rounds_seen.is_multiple_of(every) {
                                 return;
                             }
                             if feats.len() / (2 * dims) >= MAX_ROUND_PAIRS_PER_GAME {

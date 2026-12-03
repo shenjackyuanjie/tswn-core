@@ -490,8 +490,8 @@ impl BuiltinSkillImportMap {
         for &lane in &active_order {
             active_lanes[lane] = true;
         }
-        for lane in 0..imported.len() {
-            if !active_lanes[lane] {
+        for (lane, &is_active) in active_lanes.iter().enumerate() {
+            if !is_active {
                 active_order.push(lane);
             }
         }
