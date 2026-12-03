@@ -56,6 +56,8 @@ pub struct SkillDefinition {
     pub id: usize,
     pub name: Option<&'static str>,
     pub active: bool,
+    /// 未迁移的原版效果不进入当前2.0自动对战，不静默冒充已实现。
+    pub implemented: bool,
     /// 非伤害技能为空；攻击与持续伤害只能使用物理或法术两类。
     pub damage_type: Option<crate::damage::DamageType>,
 }
@@ -66,6 +68,7 @@ pub fn catalog() -> Vec<SkillDefinition> {
             id,
             name: NAMES.get(id).copied(),
             active: is_active(id),
+            implemented: matches!(id, 17 | 35),
             damage_type: damage_type(id),
         })
         .collect()
@@ -111,15 +114,12 @@ impl SkillSet {
     pub fn levels(&self) -> &[u32] { &self.levels }
     pub fn level(&self, id: usize) -> Option<u32> { self.levels.get(id).copied() }
     pub fn order(&self) -> &[usize] { &self.order }
-    /// 先抽一次 MP 门槛，再按名字顺序和熟练度逐项判定，绝不自由发动未学会技能。
-    pub fn select(&self, mp: i32, rng: &mut Random) -> Option<(usize, i32)> {
-        let cost = 8 + i32::from(rng.byte() & 15);
-        if mp < cost {
-            return None;
-        }
+    /// 2.0只按名字顺序、熟练度和技能合法性判定，不抽MP门槛或扣费。
+    pub fn select(&self, rng: &mut Random) -> Option<usize> { self.select_where(rng, |_| true) }
+    pub fn select_where(&self, rng: &mut Random, mut legal: impl FnMut(usize) -> bool) -> Option<usize> {
         for &id in &self.order {
-            if is_active(id) && self.levels[id] > 0 && u32::from(rng.byte() & 127) < self.levels[id] {
-                return Some((id, cost));
+            if is_active(id) && self.levels[id] > 0 && legal(id) && u32::from(rng.byte() & 127) < self.levels[id] {
+                return Some(id);
             }
         }
         None

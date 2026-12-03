@@ -4,7 +4,9 @@ mod attribute_tests;
 pub mod battle;
 pub mod combat;
 pub mod damage;
+pub mod purify;
 pub mod rng;
+pub mod runner;
 pub mod skills;
 pub mod weather;
 #[cfg(test)]
@@ -12,6 +14,14 @@ mod weather_tests;
 use rng::Random;
 use serde::Serialize;
 use skills::SkillSet;
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct PositiveEffects {
+    pub shield: i32,
+    pub iron: i32,
+    pub haste_bonus: i32,
+    pub haste_turns: u8,
+    pub charge: bool,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Character {
     pub raw: String,
@@ -20,7 +30,8 @@ pub struct Character {
     /// 势接在智后，HP顺延；势存36～255实际值，其余基础参数保留原单位。
     pub attrs: [u32; 9],
     pub hp: i32,
-    pub mp: i32,
+    /// 2.0不含MP，增益由独立字段保存供净化驱散。
+    pub positive: PositiveEffects,
     /// 势从智后的下一组三数中位数计算，显示时不缩回36～100。
     pub momentum: u8,
     /// 按角色下一次行动机会消耗，不按日志或画面刷新消耗。
@@ -66,7 +77,7 @@ impl Character {
             name: name.into(),
             team: team.into(),
             hp: attrs[8] as i32,
-            mp: (attrs[6] >> 1) as i32,
+            positive: PositiveEffects::default(),
             attrs,
             momentum: attrs[7] as u8,
             frozen_turns: 0,

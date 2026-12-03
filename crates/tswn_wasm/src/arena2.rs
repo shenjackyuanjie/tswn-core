@@ -1,4 +1,4 @@
-//! 2.0 名字构建和新技能的独立绑定；空白界面阶段不启动原版战斗会话。
+//! 2.0名字构建、独立逐回合战斗和技能绑定，不启动原版战斗会话。
 use crate::{
     battle::dto_to_js,
     error::{WasmResult, invalid_argument},
@@ -43,6 +43,9 @@ impl Arena2Battle {
             inner: Battle::from_raw(&raw, &seed, max_rounds).map_err(invalid_argument)?,
         })
     }
+    /// 仅推进2.0规则，不会调用原版BattleSession。
+    pub fn step(&mut self) -> WasmResult<JsValue> { dto_to_js(&self.inner.step().map_err(invalid_argument)?) }
+    pub fn is_done(&self) -> bool { self.inner.is_done() }
     pub fn snapshot(&self) -> WasmResult<JsValue> { dto_to_js(&self.inner.snapshot()) }
     pub fn weather_plan(&self) -> WasmResult<JsValue> { dto_to_js(&self.inner.weather_plan) }
     pub fn next_round(&mut self) -> WasmResult<()> { self.inner.advance_round().map_err(invalid_argument) }
@@ -68,6 +71,9 @@ impl Arena2Battle {
                 .deal_damage(actor as usize, target as usize, amount, kind, cause)
                 .map_err(invalid_argument)?,
         )
+    }
+    pub fn purify(&mut self, actor: u32, target: u32) -> WasmResult<JsValue> {
+        dto_to_js(&self.inner.purify(actor as usize, target as usize).map_err(invalid_argument)?)
     }
     pub fn sacrifice(&mut self, actor: u32, target: u32) -> WasmResult<JsValue> {
         dto_to_js(&self.inner.sacrifice(actor as usize, target as usize).map_err(invalid_argument)?)

@@ -152,8 +152,7 @@ mod tests {
         let mut selected = false;
         for n in 0..1000 {
             let mut r = Random::new(n.to_string().as_bytes());
-            if let Some((id, cost)) = actor.skills.select(1000, &mut r) {
-                assert!((8..=23).contains(&cost));
+            if let Some(id) = actor.skills.select(&mut r) {
                 if id == SACRIFICE {
                     selected = true;
                     break;

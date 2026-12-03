@@ -41,7 +41,10 @@ pub fn apply(target: &mut Character, request: DamageRequest, weather: Option<Wea
     let actual = if weather_evaded || target.hp <= 0 {
         0
     } else {
-        attempted.min((target.hp - request.minimum_hp.max(0)).max(0))
+        let defended = attempted.saturating_sub(target.positive.iron.max(0));
+        let absorbed = defended.min(target.positive.shield.max(0));
+        target.positive.shield -= absorbed;
+        (defended - absorbed).min((target.hp - request.minimum_hp.max(0)).max(0))
     };
     target.hp -= actual;
     let freeze_applied = actual > 0 && target.hp > 0 && weather == Some(WeatherKind::Blizzard);

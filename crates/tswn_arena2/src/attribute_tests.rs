@@ -19,4 +19,5 @@ fn inline_seed_and_explicit_seed_are_equivalent() {
     assert_eq!(a.weather_plan, b.weather_plan);
     assert_eq!(a.snapshot(), b.snapshot());
     assert!(Battle::from_raw("alpha\n\nbeta\nseed:fixed", "other", 1000).is_err());
+    assert_eq!(Battle::from_raw("alpha\nbeta", "fixed", 1000).unwrap().snapshot(), b.snapshot());
 }

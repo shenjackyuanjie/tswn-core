@@ -24,9 +24,31 @@ pub struct Battle {
     pub members: Vec<Member>,
     pub weather_plan: WeatherPlan,
     pub round: u32,
-    action_rng: Random,
+    pub(crate) action_rng: Random,
+    pub(crate) action_cursor: usize,
+    pub(crate) speed_points: Vec<i32>,
+    pub(crate) finished: bool,
 }
 impl Battle {
+    pub fn purify(&mut self, actor: usize, target: usize) -> Result<crate::purify::PurifyOutcome, String> {
+        let hostile = self.check_pair(actor, target)?;
+        if !hostile || actor == target {
+            return Err("净化须指定敌对目标".into());
+        }
+        if self.members[actor].character.frozen_turns > 0 {
+            return Err("冰冻期间不能释放技能".into());
+        }
+        let weather = self.weather();
+        let (a, t) = if actor < target {
+            let (l, r) = self.members.split_at_mut(target);
+            (&l[actor].character, &mut r[0].character)
+        } else {
+            let (l, r) = self.members.split_at_mut(actor);
+            (&r[0].character, &mut l[target].character)
+        };
+        crate::purify::resolve(a, t, &mut self.action_rng, weather, hostile)
+    }
+
     /// 空行分队；可在输入中写一条seed，也可由独立参数传入，不能同时指定。
     pub fn from_raw(raw: &str, seed: &str, max_rounds: u32) -> Result<Self, String> {
         let mut groups = Vec::new();
@@ -50,6 +72,10 @@ impl Battle {
         if !group.is_empty() {
             groups.push(group);
         }
+        // 无空行的多名字沿用原版默认：每个名字单独一队。
+        if groups.len() == 1 && groups[0].len() > 1 {
+            groups = groups.pop().unwrap().into_iter().map(|name| vec![name]).collect();
+        }
         Self::new(groups, inline_seed.as_deref().unwrap_or(seed), max_rounds)
     }
 
@@ -62,7 +88,7 @@ impl Battle {
         let groups = weather::canonical_groups(groups)?;
         let plan = WeatherPlan::generate(&groups, seed, max_rounds)?;
         let action_rng = Random::from_material(b"arena2:battle:actions:v1", &weather::battle_material(&groups, seed));
-        let members = groups
+        let members: Vec<Member> = groups
             .into_iter()
             .enumerate()
             .flat_map(|(team, group)| {
@@ -72,8 +98,12 @@ impl Battle {
                 })
             })
             .collect();
+        let speed_points = vec![0; members.len()];
         Ok(Self {
             members,
+            action_cursor: 0,
+            speed_points,
+            finished: false,
             weather_plan: plan,
             round: 1,
             action_rng,

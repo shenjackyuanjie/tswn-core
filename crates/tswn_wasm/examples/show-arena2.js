@@ -1,17 +1,17 @@
-/** 2.0 空白工作区独立于原版回放；切换只隐藏旧节点，不销毁状态或监听。 */
+/** 2.0工作区独立于原版回放；切换只隐藏旧节点，不销毁状态或监听。 */
 export function setupArena2Switch({ app, toggle, sidebar, onEnter = () => {}, onLeave = () => {} }) {
   let saved = null;
   function setActive(active) {
     if (active === Boolean(saved)) return;
-    toggle.checked = active;
+    toggle.setAttribute("aria-checked", String(active));
     if (active) {
       saved = {
         parent: sidebar.parentNode,
         next: sidebar.nextSibling,
         collapsed: app.classList.contains("settings-collapsed"),
-        inert: [...app.querySelectorAll(".battle-stage > .plist,.pbody-shell,.side-controls,.panels")]
+        inert: [...app.querySelectorAll(".battle-stage > .plist,.pbody-shell,.side-controls")]
           .map(element => [element, element.inert]),
-        disabled: [...app.querySelectorAll("#rightControls button,#rightControls input,#toggleSettingsBtn")]
+        disabled: [...app.querySelectorAll("#rightControls button:not(#inputBtn):not(#pauseBtn):not(#normalBtn):not(#fastBtn):not(#turboBtn):not(#refreshBtn):not(#toggleControlsBtn),#rightControls input,#toggleSettingsBtn")]
           .map(element => [element, element.disabled]),
       };
       onEnter();
@@ -31,9 +31,9 @@ export function setupArena2Switch({ app, toggle, sidebar, onEnter = () => {}, on
       for (const [element, disabled] of previous.disabled) element.disabled = disabled;
       onLeave();
     }
-    toggle.setAttribute("aria-expanded", String(active));
+    // switch只报告开关状态，不混用展开/折叠语义。
   }
-  const change = () => setActive(toggle.checked);
-  toggle.addEventListener("change", change);
+  const change = () => setActive(!Boolean(saved));
+  toggle.addEventListener("click", change);
   return { get active() { return Boolean(saved); }, setActive };
 }

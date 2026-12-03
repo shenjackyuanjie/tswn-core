@@ -7,7 +7,8 @@
  * @typedef {import("./show-types.js").InvolvedSet} InvolvedSet
  */
 
-import { setupArena2Switch } from "./show-arena2.js?v=20261203";
+import { createArena2Workspace } from "./show-arena2-play.js?v=20261204-native";
+import { setupArena2Switch } from "./show-arena2.js?v=20261204-native";
 import { createShowPlayback } from "./show-playback.js";
 import { createThemeControls, setupPlayerHighlight, isEditableKeyTarget, copyTextToClipboard } from "./show-ui.js";
 import {
@@ -330,14 +331,17 @@ const {
 
 // ============================================================================
 // 胶水函数（直接操作 DOM 或全局状态）
-// 2.0 暂为空白工作区；暂停旧回放，关闭后按进入前的播放状态恢复。
+// 2.0使用独立输入和对战；暂停旧回放，关闭后按进入前的播放状态恢复。
 let arena2WasPlaying = false;
+let arena2SavedControlsCollapsed=false;
+const arena2Workspace=createArena2Workspace({host:document.querySelector("#arena2Workspace"),loadApi:()=>ensureApi(versionInfo,coreVersionInfo,modulePathInfo),input:inputName,inputPanel,inputStatus,start:startBtn,pause:pauseBtn,normal:normalBtn,fast:fastBtn,turbo:turboBtn,refresh:refreshBtn});
+window.addEventListener("pagehide",()=>arena2Workspace.dispose());
 const arena2Mode = setupArena2Switch({
   app: document.querySelector("#showApp"),
   toggle: document.querySelector("#arena2Toggle"),
   sidebar: settingsSidebar,
-  onEnter() { arena2WasPlaying = Boolean(currentBattle && !playbackPaused && !playbackFinished); pausePlayback(); },
-  onLeave() { syncSettings(); if (arena2WasPlaying) resumePlayback(); },
+  onEnter() { arena2WasPlaying = Boolean(currentBattle && !playbackPaused && !playbackFinished); arena2SavedControlsCollapsed=rightControlsCollapsed; pausePlayback(); arena2Workspace.enter(); },
+  onLeave() { arena2Workspace.leave(); rightControlsCollapsed=arena2SavedControlsCollapsed;syncRightControlsUi();syncSettings(); if (arena2WasPlaying) resumePlayback(); },
 });
 
 // ============================================================================
@@ -602,6 +606,7 @@ function restoreInputValue() {
 
 /** 将当前输入框内容持久化到 localStorage */
 function persistInputValue() {
+  if (document.documentElement.classList.contains("arena2-active")) return;
   try {
     window.localStorage.setItem(INPUT_STORAGE_KEY, inputName.value);
   } catch {
@@ -886,7 +891,7 @@ function showRateChart(samples) {
 }
 
 async function startBattle({ persistInput = true } = {}) {
-  if (arena2Mode.active) return;
+  if (arena2Mode.active) { await arena2Workspace.start(); return; }
   const clickStartedAt = performance.now();
   const rawInput = inputName.value.trim();
   if (!rawInput) {
@@ -1058,6 +1063,7 @@ battleRows.addEventListener("click", (event) => {
 });
 
 refreshBtn.addEventListener("click", () => {
+  if (arena2Mode.active) { arena2Workspace.restart(); return; }
   if (currentBattle) stepPlaybackTo(0);
   else openInputEditor();
 });
@@ -1086,11 +1092,13 @@ toggleControlsBtn.addEventListener("click", () => {
 });
 
 pauseBtn.addEventListener("click", () => {
+  if (arena2Mode.active) { arena2Workspace.togglePause(); return; }
   togglePausePlayback();
 });
 
 // 输入按钮：打开输入编辑面板
 inputBtn.addEventListener("click", () => {
+  if (arena2Mode.active) { arena2Workspace.edit(); return; }
   openInputEditor();
 });
 
@@ -1108,6 +1116,7 @@ playerList.addEventListener("click", (event) => {
 
 // 播放按钮：normal 速度播放
 normalBtn.addEventListener("click", () => {
+  if (arena2Mode.active) { arena2Workspace.setSpeed("normal"); return; }
   speedMode = "normal";
   if (playbackPaused && currentBattle && !playbackFinished) {
     resumePlayback();
@@ -1118,6 +1127,7 @@ normalBtn.addEventListener("click", () => {
 
 // 快进按钮：fast 速度播放
 fastBtn.addEventListener("click", () => {
+  if (arena2Mode.active) { arena2Workspace.setSpeed("fast"); return; }
   speedMode = "fast";
   if (playbackPaused && currentBattle && !playbackFinished) {
     resumePlayback();
@@ -1128,6 +1138,7 @@ fastBtn.addEventListener("click", () => {
 
 // 极速按钮：一次性快进至结束，完成后自动暂停
 turboBtn.addEventListener("click", () => {
+  if (arena2Mode.active) { arena2Workspace.setSpeed("turbo"); return; }
   if (!currentBattle || playbackFinished) {
     return;
   }
@@ -1201,6 +1212,7 @@ document.addEventListener("keydown", (event) => {
 
 // 关闭输入面板（仅在已有回放时允许关闭）
 closeInputBtn.addEventListener("click", () => {
+  if (arena2Mode.active) { arena2Workspace.closeInput(); return; }
   if (currentBattle) {
     closePanel(inputPanel);
     if (settingsViewport.matches) setSettingsOpen(false);
