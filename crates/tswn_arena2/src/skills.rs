@@ -117,11 +117,9 @@ impl SkillSet {
     /// 2.0只按名字顺序、熟练度和技能合法性判定，不抽MP门槛或扣费。
     pub fn select(&self, rng: &mut Random) -> Option<usize> { self.select_where(rng, |_| true) }
     pub fn select_where(&self, rng: &mut Random, mut legal: impl FnMut(usize) -> bool) -> Option<usize> {
-        for &id in &self.order {
-            if is_active(id) && self.levels[id] > 0 && legal(id) && u32::from(rng.byte() & 127) < self.levels[id] {
-                return Some(id);
-            }
-        }
-        None
+        self.order
+            .iter()
+            .find(|&&id| is_active(id) && self.levels[id] > 0 && legal(id) && u32::from(rng.byte() & 127) < self.levels[id])
+            .copied()
     }
 }
