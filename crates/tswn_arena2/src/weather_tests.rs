@@ -192,7 +192,10 @@ fn weather_gates_cleanse_but_not_ally_haste_or_revive() {
 #[test]
 fn sacrifice_keeps_self_damage_in_storm_and_freezes_self_in_blizzard() {
     for weather in [WeatherKind::Sandstorm, WeatherKind::Blizzard] {
-        let mut actor = Character::from_name("fighter0@team").unwrap();
+        let mut actor = (0..1000)
+            .map(|i| Character::from_name(&format!("fighter{i}@team")).unwrap())
+            .find(|c| c.skills.level(crate::skills::SACRIFICE).unwrap_or(0) > 0)
+            .unwrap();
         actor.hp = 2;
         actor.attrs[0] = 10000;
         let mut target = Character::from_name("target").unwrap();

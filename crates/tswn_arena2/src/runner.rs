@@ -11,6 +11,9 @@ pub struct Event {
     pub target: Option<usize>,
     pub subject: usize,
     pub skill: Option<usize>,
+    pub skill_text: Option<String>,
+    pub secondary_subject: Option<usize>,
+    pub element: Option<crate::damage::DamageElement>,
     pub text: String,
     pub damage: Option<i32>,
     pub damage_type: Option<DamageType>,
@@ -90,6 +93,7 @@ impl Battle {
         let mut selected = None;
         if let Some(a) = actor {
             let before = self.members[a].character.clone();
+            self.tick_assault_recovery(a, &mut events);
             self.tick_poison(a, &mut events)?;
             if self.members[a].character.hp > 0 {
                 if !self.begin_action(a)? {
@@ -152,7 +156,7 @@ impl Battle {
         }
         let winner_team = self.winner_team();
         let truncated = winner_team.is_none() && self.round >= self.weather_plan.max_rounds;
-        let done = winner_team.is_some() || truncated;
+        let done = winner_team.is_some() || truncated || self.members.iter().all(|m| m.character.hp <= 0);
         self.finished = done;
         let frame = Step {
             round: self.round,

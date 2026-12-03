@@ -8,7 +8,11 @@ use crate::{
 fn dodging_does_not_report_another_freeze_from_an_old_status() {
     let quiet = (0..10000)
         .map(|i| Character::from_name(&format!("quiet{i}@team")).unwrap())
-        .find(|c| (0..25).chain([35]).all(|id| c.skills.level(id) == Some(0)))
+        .find(|c| {
+            (0..crate::skills::NAMES.len())
+                .filter(|&id| crate::skills::is_active(id))
+                .all(|id| c.skills.level(id) == Some(0))
+        })
         .unwrap();
     let mut saw_dodge = false;
     for seed in 0..200 {

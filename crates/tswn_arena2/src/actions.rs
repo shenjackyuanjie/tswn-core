@@ -14,6 +14,9 @@ impl Battle {
             target: Some(subject),
             subject,
             skill: None,
+            skill_text: None,
+            secondary_subject: None,
+            element: None,
             text: format!("{}{}", self.members[subject].character.raw, suffix.as_ref()),
             damage: None,
             damage_type: None,
@@ -32,7 +35,14 @@ impl Battle {
         events.last_mut().unwrap().damage = Some(0);
     }
     /// 只有本次结算确实触发冰冻时才播报，不能按目标现有状态重复生成消息。
-    pub fn record_damage(&mut self, actor: usize, target: usize, r: &DamageResult, events: &mut Vec<Event>) {
+    pub fn record_damage(
+        &mut self,
+        actor: usize,
+        target: usize,
+        r: &DamageResult,
+        cause: DamageCause,
+        events: &mut Vec<Event>,
+    ) -> Result<(), String> {
         let label = match r.damage_type {
             DamageType::Physical => "物理",
             DamageType::Spell => "法术",
@@ -44,7 +54,7 @@ impl Battle {
         e.hp_before = Some(r.hp_after + r.actual);
         e.hp_after = Some(r.hp_after);
         if r.actual > 0 {
-            if !self.members[target].character.positive.charge {
+            if !self.members[target].character.is_charged() {
                 self.members[target].character.pending_backstab = None;
             }
             if r.hp_after <= 0 {
@@ -53,6 +63,10 @@ impl Battle {
                 self.note(actor, target, "进入冰冻状态", events);
             }
         }
+        if r.actual > 0 {
+            self.after_damage(actor, target, r.actual, r.damage_type, cause, events)?;
+        }
+        Ok(())
     }
     pub fn inflict(
         &mut self,
@@ -63,13 +77,7 @@ impl Battle {
         cause: DamageCause,
         events: &mut Vec<Event>,
     ) -> Result<i32, String> {
-        let r = self.deal_damage(actor, target, amount, kind, cause)?;
-        if r.weather_evaded {
-            self.missed(actor, target, events);
-        } else {
-            self.record_damage(actor, target, &r, events);
-        }
-        Ok(r.actual)
+        Ok(self.deal_damage_with_events(actor, target, amount, kind, cause, events)?.actual)
     }
     pub fn heal(&mut self, actor: usize, target: usize, amount: i32, events: &mut Vec<Event>) {
         let c = &mut self.members[target].character;
@@ -83,12 +91,18 @@ impl Battle {
             e.hp_after = Some(after);
         }
     }
-    pub fn power(&mut self, actor: usize, kind: DamageType) -> f64 {
+    pub fn power(&mut self, actor: usize, kind: DamageType) -> f64 { self.power_with_charge(actor, kind, true) }
+    /// 混沌炸弹的蓄力仅增加颗数，不重复叠加伤害倍率。
+    pub fn power_with_charge(&mut self, actor: usize, kind: DamageType, charge: bool) -> f64 {
         let c = &self.members[actor].character;
         f64::from(combat::physical_power(
             c.stat(if kind == DamageType::Spell { 4 } else { 0 }),
             &mut self.action_rng,
-        )) * c.attack_multiplier()
+        )) * if charge {
+            c.attack_multiplier()
+        } else {
+            c.unscaled_attack_multiplier()
+        }
     }
     #[allow(clippy::too_many_arguments)]
     /// 威力由技能给出；回避发生在伤害和附加状态之前。
@@ -103,10 +117,32 @@ impl Battle {
         sure: bool,
         events: &mut Vec<Event>,
     ) -> Result<i32, String> {
+        self.strike_with_cause(
+            actor,
+            target,
+            skill.map_or(DamageCause::BasicAttack, DamageCause::Skill),
+            kind,
+            power,
+            accuracy_bonus,
+            sure,
+            events,
+        )
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn strike_with_cause(
+        &mut self,
+        actor: usize,
+        target: usize,
+        cause: DamageCause,
+        kind: DamageType,
+        power: f64,
+        accuracy_bonus: i32,
+        sure: bool,
+        events: &mut Vec<Event>,
+    ) -> Result<i32, String> {
         if self.members[actor].character.hp <= 0 || self.members[target].character.hp <= 0 {
             return Ok(0);
         }
-        let cause = skill.map_or(DamageCause::BasicAttack, DamageCause::Skill);
         if crate::damage::weather_blocks_damage(self.weather(), cause, self.effective_team(actor) != self.effective_team(target))
         {
             self.missed(actor, target, events);
@@ -199,9 +235,9 @@ impl Battle {
                 })
                 .collect(),
             18 if c.positive.iron_turns > 0 => vec![],
-            19 if c.positive.charge => vec![],
+            19 if c.is_charged() => vec![],
             20 if c.positive.accumulate => vec![],
-            18..=20 => vec![actor],
+            18..=20 | skills::TRAP => vec![actor],
             22 if self
                 .members
                 .iter()

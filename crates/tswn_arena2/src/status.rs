@@ -6,6 +6,12 @@ use crate::{
     runner::Event,
 };
 use serde::Serialize;
+/// 每次受击者的行动机会开始时回复一次，不复活已经死亡的角色。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DelayedRecovery {
+    pub amount: i32,
+    pub remaining: u8,
+}
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct NegativeEffects {
     pub poison: i32,
@@ -18,6 +24,7 @@ pub struct NegativeEffects {
     pub burn_turns: u8,
     pub curse_chance: u32,
     pub curse_multiplier: u32,
+    pub rend_stacks: u32,
 }
 impl Character {
     /// 状态在读取属性时生效，初始名基值保持不变。
@@ -29,9 +36,9 @@ impl Character {
             value
         }
     }
-    pub fn attack_multiplier(&self) -> f64 {
-        (if self.positive.charge { 3.0 } else { 1.0 }) * if self.positive.accumulate { 1.6 } else { 1.0 }
-    }
+    pub fn is_charged(&self) -> bool { self.positive.charge || self.positive.rage_active }
+    pub fn attack_multiplier(&self) -> f64 { (if self.is_charged() { 3.0 } else { 1.0 }) * self.unscaled_attack_multiplier() }
+    pub fn unscaled_attack_multiplier(&self) -> f64 { if self.positive.accumulate { 1.6 } else { 1.0 } }
     pub fn clear_negative(&mut self) {
         self.negative = NegativeEffects::default();
         self.frozen_turns = 0;
@@ -99,5 +106,6 @@ impl Battle {
         if before.negative.burn_turns > 0 {
             c.negative.burn_turns = c.negative.burn_turns.saturating_sub(1);
         }
+        c.positive.rage_active = false;
     }
 }

@@ -12,14 +12,17 @@ impl Battle {
         if self.weather() == Some(crate::weather::WeatherKind::Downpour) {
             return Err("暴雨期间无法发动技能".into());
         }
-        if !skills::implemented(id) || self.members[a].character.skills.level(id).unwrap_or(0) == 0 {
+        if !skills::is_active(id) || self.members[a].character.skills.level(id).unwrap_or(0) == 0 {
             return Err("尚未学会此主动技能".into());
         }
         if !self.skill_targets(a, id).contains(&t) {
             return Err("技能目标不合法".into());
         }
+        if id >= skills::TRAP {
+            return self.cast_new_skill(a, t, id, events);
+        }
         self.announce(a, t, id, events);
-        let charged = self.members[a].character.positive.charge;
+        let charged = self.members[a].character.is_charged();
         match id {
             0 => {
                 if self.strike(a, t, id, DamageType::Spell, 1.5, events)? > 0 && self.members[t].character.hp > 0 {
@@ -190,7 +193,7 @@ impl Battle {
             }
             14 => {
                 if self.strike(a, t, id, DamageType::Spell, 1.0, events)? > 0 && self.members[t].character.hp > 0 {
-                    let extra = if self.members[t].character.positive.charge { 10 } else { 0 };
+                    let extra = if self.members[t].character.is_charged() { 10 } else { 0 };
                     let n = &mut self.members[t].character.negative;
                     n.curse_chance = if n.curse_chance == 0 {
                         42 + extra
@@ -219,12 +222,7 @@ impl Battle {
                 self.decay_skill(a, id, 1, 2);
             }
             17 => {
-                let r = self.purify(a, t)?;
-                if r.dodged {
-                    self.missed(a, t, events);
-                } else {
-                    self.record_damage(a, t, &r.damage, events);
-                }
+                let r = self.purify_with_events(a, t, events)?;
                 if r.dispelled {
                     self.note(a, t, "的增益被驱散", events);
                 }
@@ -253,9 +251,7 @@ impl Battle {
                 self.spawn_skill(a, id, events)?;
             }
             35 => {
-                let r = self.sacrifice(a, t)?;
-                self.record_sacrifice(a, a, r.self_damage, r.self_hp, false, r.self_frozen, events);
-                self.record_sacrifice(a, t, r.target_damage, r.target_hp, r.target_dodged, r.target_frozen, events);
+                self.sacrifice_with_events(a, t, events)?;
             }
             _ => return Err("该槽不是可执行的主动技能".into()),
         }
@@ -267,30 +263,6 @@ impl Battle {
             .character
             .skills
             .set_level(id, level.saturating_mul(numerator).div_ceil(denominator));
-    }
-    pub fn record_sacrifice(
-        &mut self,
-        a: usize,
-        t: usize,
-        amount: i32,
-        hp: i32,
-        miss: bool,
-        freeze: bool,
-        events: &mut Vec<Event>,
-    ) {
-        if miss {
-            self.missed(a, t, events);
-            return;
-        }
-        let r = crate::damage::DamageResult {
-            damage_type: DamageType::Physical,
-            attempted: amount,
-            actual: amount,
-            hp_after: hp,
-            weather_evaded: false,
-            freeze_applied: freeze,
-        };
-        self.record_damage(a, t, &r, events);
     }
     /// 召唤物拥有独立身份和状态，分身继承技能并衰减，幻影不以存活独自支撑终局。
     pub fn spawn_skill(&mut self, a: usize, id: usize, events: &mut Vec<Event>) -> Result<(), String> {
@@ -309,6 +281,9 @@ impl Battle {
         child.negative = NegativeEffects::default();
         child.pending_backstab = None;
         child.frozen_turns = 0;
+        child.piercing_hits = 0;
+        child.counter_round = None;
+        child.assault_heals.clear();
         let kind = match id {
             22 => {
                 child.scale_combat_attrs(1, 2);
@@ -320,7 +295,7 @@ impl Battle {
                 "summon"
             }
             23 => {
-                let charge = self.members[a].character.positive.charge;
+                let charge = self.members[a].character.is_charged();
                 if !charge {
                     let owner = &mut self.members[a].character;
                     owner.hp = (owner.hp + 1) / 2;

@@ -7,12 +7,20 @@ pub enum DamageType {
     Physical,
     Spell,
 }
+/// 火属性沿用法术防御，同时保留独立事件标记。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DamageElement {
+    Fire,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DamageCause {
     BasicAttack,
     Skill(usize),
     Ongoing,
     Reflection,
+    Trap,
+    Counter,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DamageResult {
@@ -31,7 +39,8 @@ pub fn skill_can_hit(weather: Option<WeatherKind>, hostile: bool) -> bool {
 pub fn weather_blocks_damage(weather: Option<WeatherKind>, cause: DamageCause, hostile: bool) -> bool {
     match cause {
         DamageCause::BasicAttack => weather == Some(WeatherKind::Sandstorm),
-        DamageCause::Skill(_) | DamageCause::Reflection => !skill_can_hit(weather, hostile),
+        DamageCause::Skill(_) | DamageCause::Reflection | DamageCause::Counter => !skill_can_hit(weather, hostile),
+        DamageCause::Trap => false,
         DamageCause::Ongoing => false,
     }
 }
@@ -45,7 +54,9 @@ pub struct DamageRequest {
 pub fn apply(target: &mut Character, request: DamageRequest, weather: Option<WeatherKind>) -> DamageResult {
     let weather_evaded = weather_blocks_damage(weather, request.cause, request.hostile);
     // 飓风在护盾和减伤之前放大指定类别的伤害，自伤、持续伤害和反弹共用此处。
-    let multiplier = if weather.and_then(WeatherKind::boosted_damage) == Some(request.damage_type) {
+    // 陷阱的回伤以实际掉血为基准，不再重复折算天气、减伤或护盾。
+    let direct = request.cause == DamageCause::Trap;
+    let multiplier = if !direct && weather.and_then(WeatherKind::boosted_damage) == Some(request.damage_type) {
         2
     } else {
         1
@@ -55,10 +66,26 @@ pub fn apply(target: &mut Character, request: DamageRequest, weather: Option<Wea
         0
     } else {
         // 减伤后的伤害必须钳制为零，负数吸收量会反向凭空增加护盾。
-        let defended = attempted.saturating_sub(target.positive.iron.max(0)).max(0);
-        let absorbed = defended.min(target.positive.shield.max(0));
+        let defended = if direct {
+            attempted
+        } else {
+            attempted.saturating_sub(target.positive.iron.max(0)).max(0)
+        };
+        let absorbed = if direct {
+            0
+        } else {
+            defended.min(target.positive.shield.max(0))
+        };
         target.positive.shield -= absorbed;
-        (defended - absorbed).min((target.hp - request.minimum_hp.max(0)).max(0))
+        let capacity = (target.hp - request.minimum_hp.max(0)).max(0);
+        let mut loss = defended - absorbed;
+        // 只有确实会掉血的命中才消耗撕裂，多个层数在这次伤害一起结算。
+        if loss > 0 && capacity > 0 && target.negative.rend_stacks > 0 {
+            let bonus = target.negative.rend_stacks.saturating_mul(24).min(i32::MAX as u32) as i32;
+            target.negative.rend_stacks = 0;
+            loss = loss.saturating_add(bonus);
+        }
+        loss.min(capacity)
     };
     target.hp -= actual;
     let freeze_applied = actual > 0 && target.hp > 0 && weather == Some(WeatherKind::Blizzard);

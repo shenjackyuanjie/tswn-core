@@ -81,3 +81,22 @@ test('规范武器名以独立蓝字后缀出现在顶栏、名单和日志中�
  const html=buildFrameRows(arena2Frame(frame,states,[]),1,states,byId).map(c=>c.html).join('');assert.match(html,/#0 1@1<span class="weapon-name">\+剑@1/);
  states[0].weapon_name='<img src=x onerror=1>';assert.doesNotMatch(statsPanelHtml(states),/<img/);assert.match(statsPanelHtml(states),/&lt;img/);
 });
+
+test('新增技能自定义发动文本保留技能高亮和强袭的两个角色标记',()=>{
+ const state=arena2States(snapshot),source=snapshot.members[0].character.raw,target=snapshot.members[1].character.raw;
+ for(const [skill,suffix,highlight] of [[36,'布下陷阱','陷阱'],[36,'的陷阱生效','陷阱'],[37,'发动穿刺','穿刺'],[38,'投掷出炸弹','炸弹'],[39,'发动横斩','横斩'],[40,'被激怒','激怒'],[40,'进入愤怒状态','愤怒']]){
+  const frame={round:1,weather:null,snapshot,events:[{caster:0,target:0,subject:0,skill,skill_text:highlight,text:source+suffix}]};
+  const view=arena2Frame(frame,state,[]);const parts=view.rows[0].clips[0].parts;
+  assert.equal(parts.find(p=>p.kind==='highlight').text,highlight);
+  const html=buildFrameRows(view,1,state,new Map(state.map(s=>[s.id,s]))).map(c=>c.html).join('');assert.doesNotMatch(html,/<script>/);
+ }
+ const frame={round:1,weather:null,snapshot,events:[{caster:0,target:1,subject:0,secondary_subject:1,skill:41,skill_text:'强袭',text:source+'强袭'+target}]};
+ const parts=arena2Frame(frame,state,[]).rows[0].clips[0].parts;
+ assert.deepEqual(parts.filter(p=>p.kind==='player').map(p=>p.player_id),[0,1]);assert.equal(parts.find(p=>p.kind==='highlight').text,'强袭');
+ assert.equal(parts.filter(p=>p.kind==='text').map(p=>p.text).join(''),'');
+});
+test('陷阱、撕裂、愤怒和强袭回血状态能从战斗快照显示',()=>{
+ const data=structuredClone(snapshot);const c=data.members[0].character;
+ c.positive.trap_actions=3;c.positive.trap_damage_multiplier=3;c.positive.enraged=true;c.negative={rend_stacks:2};c.assault_heals=[{amount:20,remaining:2}];
+ const state=arena2States(data)[0];assert.ok(state.status_labels.includes('蓄力陷阱（3行动内）'));assert.ok(state.status_labels.includes('撕裂 2'));assert.ok(state.status_labels.includes('愤怒'));assert.ok(state.status_labels.includes('强袭回血（2回合）'));
+});

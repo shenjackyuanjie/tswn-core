@@ -6,7 +6,13 @@ mod attribute_tests;
 pub mod battle;
 pub mod combat;
 pub mod damage;
+#[cfg(test)]
+mod new_skill_action_tests;
+#[cfg(test)]
+mod new_skill_reaction_tests;
+pub mod new_skills;
 pub mod purify;
+pub mod reactions;
 pub mod rng;
 pub mod runner;
 #[cfg(test)]
@@ -36,6 +42,11 @@ pub struct PositiveEffects {
     pub charge_turns: u8,
     pub iron_turns: u8,
     pub accumulate: bool,
+    /// 陷阱按持有者的实际行动到期；愤怒只将下一次行动视为蓄力。
+    pub trap_actions: u8,
+    pub trap_damage_multiplier: u8,
+    pub enraged: bool,
+    pub rage_active: bool,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Character {
@@ -50,6 +61,11 @@ pub struct Character {
     /// 原版控制和持续效果由独立状态保存，不恢复MP或SP字段。
     pub negative: status::NegativeEffects,
     pub pending_backstab: Option<usize>,
+    pub piercing_hits: u8,
+    /// 反击每个全局行动最多成功一次，与一次性陷阱分别结算。
+    pub counter_round: Option<u32>,
+    /// 强袭的后续回血是不可净化的独立结算，不属于正负面状态。
+    pub assault_heals: Vec<status::DelayedRecovery>,
     /// 势从智后的下一组三数中位数计算，显示时不缩回36～100。
     pub momentum: u8,
     /// 按角色下一次行动机会消耗，不按日志或画面刷新消耗。
@@ -135,6 +151,9 @@ impl Character {
             positive: PositiveEffects::default(),
             negative: status::NegativeEffects::default(),
             pending_backstab: None,
+            piercing_hits: 0,
+            counter_round: None,
+            assault_heals: Vec::new(),
             attrs,
             momentum: attrs[7] as u8,
             frozen_turns: 0,

@@ -3,7 +3,14 @@ use crate::rng::Random;
 use serde::Serialize;
 pub const SKILL_CAPACITY: usize = 70;
 pub const SACRIFICE: usize = 35;
-pub const NAMES: [&str; 36] = [
+pub const TRAP: usize = 36;
+pub const PIERCING: usize = 37;
+pub const CHAOS_BOMB: usize = 38;
+pub const SWEEP: usize = 39;
+pub const ENRAGE: usize = 40;
+pub const ASSAULT: usize = 41;
+pub const COUNTER: usize = 30;
+pub const NAMES: [&str; 42] = [
     "火球术",
     "冰冻术",
     "雷击术",
@@ -40,18 +47,28 @@ pub const NAMES: [&str; 36] = [
     "垂死",
     "隐匿",
     "舍身攻击",
+    "陷阱",
+    "穿刺",
+    "混沌炸弹",
+    "横斩",
+    "激怒",
+    "强袭",
 ];
 /// 当前原版主动技能与舍身攻击均有独立结算；被动槽不参与行动抽选。
-pub fn implemented(id: usize) -> bool { is_active(id) }
-pub fn is_active(id: usize) -> bool { id < 25 || id == SACRIFICE }
+pub fn implemented(id: usize) -> bool { is_active(id) || matches!(id, ENRAGE | COUNTER) }
+pub fn is_active(id: usize) -> bool { id < 25 || id == SACRIFICE || (TRAP..=SWEEP).contains(&id) || id == ASSAULT }
 /// 沿用原版攻/魔威力来源；反弹由实际反弹的伤害事件继承类型。
 pub fn damage_type(id: usize) -> Option<crate::damage::DamageType> {
     use crate::damage::DamageType::{Physical, Spell};
     match id {
         0..=5 | 8 | 9 | 10 | 14 | 17 => Some(Spell),
-        6 | 7 | 21 | 30 | 35 => Some(Physical),
+        6 | 7 | 21 | 30 | 35 | PIERCING | SWEEP | ASSAULT => Some(Physical),
         _ => None,
     }
+}
+/// 混沌炸弹按每颗炸弹的实际属性校验，其余技能保留固定物法类别。
+pub fn accepts_damage_type(id: usize, kind: crate::damage::DamageType) -> bool {
+    id == CHAOS_BOMB || damage_type(id) == Some(kind)
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct SkillDefinition {
@@ -60,7 +77,7 @@ pub struct SkillDefinition {
     pub active: bool,
     /// 未迁移的原版效果不进入当前2.0自动对战，不静默冒充已实现。
     pub implemented: bool,
-    /// 非伤害技能为空；攻击与持续伤害只能使用物理或法术两类。
+    /// 非伤害或混合类型技能为空；具体事件携带物法类别与可选火属性标记。
     pub damage_type: Option<crate::damage::DamageType>,
 }
 /// 固定返回全部 70 槽；未实现项明确为空，不分配虚构技能或熟练度。

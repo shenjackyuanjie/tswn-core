@@ -7,7 +7,7 @@ export function arena2States(snapshot) {
     attack:c.attrs[0],defense:c.attrs[1],speed:c.attrs[2]+160,agility:c.attrs[3],magic:c.attrs[4],resistance:c.attrs[5],wisdom:c.attrs[6],momentum:c.momentum,
     resource_mode:'none',weapon_delta:c.weapon?.attr_delta??null,
     shield:c.positive.shield,max_shield:c.positive.shield,frozen:c.frozen_turns>0,
-    status_labels:[...(c.frozen_turns?['冰冻 '+c.frozen_turns]:[]),...(c.positive.iron?['铁壁']:[]),...(c.positive.haste_turns?['加速 '+c.positive.haste_turns]:[]),...(c.positive.charge?['蓄力']:[]),...(c.positive.accumulate?['聚气']:[]),...(c.pending_backstab!=null?['潜行']:[]),...arena2NegativeLabels(c.negative)],
+    status_labels:[...(c.frozen_turns?['冰冻 '+c.frozen_turns]:[]),...(c.positive.iron?['铁壁']:[]),...(c.positive.haste_turns?['加速 '+c.positive.haste_turns]:[]),...(c.positive.charge?['蓄力']:[]),...(c.positive.accumulate?['聚气']:[]),...(c.positive.trap_actions?[(c.positive.trap_damage_multiplier===3?'蓄力陷阱':'陷阱')+'（'+c.positive.trap_actions+'行动内）']:[]),...(c.positive.enraged||c.positive.rage_active?['愤怒']:[]),...(c.assault_heals?.length?['强袭回血（'+Math.max(...c.assault_heals.map(h=>h.remaining))+'回合）']:[]),...(c.pending_backstab!=null?['潜行']:[]),...arena2NegativeLabels(c.negative)],
   }));
 }
 /** 召唤单位沿归属链共用本体徽章，原版图标表不需要重建。 */
@@ -18,7 +18,7 @@ function arena2RootOwner(snapshot,id){
 }
 function arena2NegativeLabels(n){
   if(!n)return [];
-  return [[n.poison_turns,'中毒'],[n.berserk_turns,'狂暴'],[n.charm_turns,'魅惑'],[n.slow_turns,'迟缓'],[n.burn_turns,'魔力降低'],[n.curse_chance,'诅咒']].filter(([value])=>value>0).map(([,label])=>label);
+  return [[n.poison_turns,'中毒'],[n.berserk_turns,'狂暴'],[n.charm_turns,'魅惑'],[n.slow_turns,'迟缓'],[n.burn_turns,'魔力降低'],[n.curse_chance,'诅咒'],[n.rend_stacks,'撕裂 '+n.rend_stacks]].filter(([value])=>value>0).map(([,label])=>label);
 }
 /** 天气说明同时用于独立日志行和顶部摘要，飓风显示本段已确定的类别。 */
 export function arena2Weather(weather) {
@@ -45,14 +45,19 @@ export function arena2Frame(frame, previous, catalog, weatherChanged=false) {
     const raw=frame.snapshot.members[id].character.raw;
     // 引擎事件以明确的主体开头，仅删除这个前缀，不全局替换名字。
     let rest=event.text.startsWith(raw)?event.text.slice(raw.length):event.text;
+    const secondary=event.secondary_subject;
+    if(secondary!=null){const raw=frame.snapshot.members[secondary].character.raw;if(rest.endsWith(raw))rest=rest.slice(0,-raw.length);}
     const before=event.hp_before??working[id]?.hp??states[id].hp, after=event.hp_after??(event.damage==null?before:Math.max(0,before-event.damage));
     working[id]={...states[id],hp:after};
     const parts=[{kind:'player',player_id:id,text:states[id].display_name,hp_before:before,hp_after:after,show_hp:event.damage!=null||before!==after,death_effect:rest==='被击倒了'}];
     if(event.damage!=null&&rest.startsWith('受到'+event.damage+'点')){
       parts.push(text('受到'),{kind:'data',text:String(event.damage)},text(rest.slice(('受到'+event.damage).length)));
-    }else if((event.skill??(index===0?frame.skill:null))!=null&&catalog[event.skill??frame.skill]?.name&&rest.endsWith(catalog[event.skill??frame.skill].name)){
-      const name=catalog[event.skill??frame.skill].name;parts.push(text(rest.slice(0,-name.length)),{kind:'highlight',text:name});
-    }else parts.push(text(rest));
+    }else{
+      const name=event.skill_text??catalog[event.skill??(index===0?frame.skill:null)]?.name;
+      const position=name?rest.indexOf(name):-1;
+      if(position>=0){parts.push(text(rest.slice(0,position)),{kind:'highlight',text:name},text(rest.slice(position+name.length)));}else parts.push(text(rest));
+    }
+    if(secondary!=null){parts.push({kind:'player',player_id:secondary,text:states[secondary].display_name,show_hp:false});}
     clips.push(clip(parts,{caster_ids:[event.caster],target_ids:event.target==null?[]:[event.target],tone:after>before?'recover':event.damage!=null?'damage':'normal'}));
   });
   if(clips.length)rows.push({clips});

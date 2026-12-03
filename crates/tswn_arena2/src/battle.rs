@@ -1,9 +1,10 @@
 //! 2.0 战斗边界和统一结算上下文；不借用原版战斗或特殊角色规则。
 use crate::{
-    Character,
+    Character, PositiveEffects,
     combat::{self, SacrificeOutcome},
     damage::{self, DamageCause, DamageRequest, DamageResult, DamageType},
     rng::Random,
+    runner::Event,
     skills,
     weather::{self, WeatherKind, WeatherPlan},
 };
@@ -31,22 +32,75 @@ pub struct Battle {
 }
 impl Battle {
     pub fn purify(&mut self, actor: usize, target: usize) -> Result<crate::purify::PurifyOutcome, String> {
-        let hostile = self.check_pair(actor, target)?;
-        if !hostile || actor == target {
+        self.purify_with_events(actor, target, &mut Vec::new())
+    }
+    /// 先结算受伤反应再驱散，净化不能抢先抹掉已经触发的致命陷阱。
+    pub fn purify_with_events(
+        &mut self,
+        actor: usize,
+        target: usize,
+        events: &mut Vec<Event>,
+    ) -> Result<crate::purify::PurifyOutcome, String> {
+        if !self.check_pair(actor, target)? || actor == target {
             return Err("净化须指定敌对目标".into());
         }
-        if self.members[actor].character.frozen_turns > 0 {
+        let a = &self.members[actor].character;
+        let t = &self.members[target].character;
+        if a.hp <= 0 || t.hp <= 0 {
+            return Err("使用者和目标必须存活".into());
+        }
+        if a.frozen_turns > 0 {
             return Err("冰冻期间不能释放技能".into());
         }
+        if a.skills.level(17).unwrap_or(0) == 0 {
+            return Err("此名字尚未获得净化".into());
+        }
+        if self.weather() == Some(WeatherKind::Downpour) {
+            return Err("暴雨期间无法发动技能".into());
+        }
+        let magic = a.stat(4);
+        let accuracy = a.attrs[4] as i32;
+        let evasion = (t.attrs[3] + t.attrs[5]) as i32;
+        let defense = t.attrs[5] + 64;
+        let multiplier = a.attack_multiplier();
+        let base_power = combat::physical_power(magic, &mut self.action_rng);
         let weather = self.weather();
-        let (a, t) = if actor < target {
-            let (l, r) = self.members.split_at_mut(target);
-            (&l[actor].character, &mut r[0].character)
+        let missed = !damage::skill_can_hit(weather, true) || combat::dodged(accuracy, evasion, &mut self.action_rng);
+        let amount = if missed {
+            0
         } else {
-            let (l, r) = self.members.split_at_mut(actor);
-            (&r[0].character, &mut l[target].character)
+            (f64::from(base_power) * multiplier * crate::purify::DAMAGE_MULTIPLIER / f64::from(defense)).ceil() as i32
         };
-        crate::purify::resolve(a, t, &mut self.action_rng, weather, hostile)
+        let damage = if missed {
+            let r = damage::apply(
+                &mut self.members[target].character,
+                DamageRequest {
+                    amount: 0,
+                    damage_type: DamageType::Spell,
+                    cause: DamageCause::Skill(17),
+                    hostile: true,
+                    minimum_hp: 0,
+                },
+                weather,
+            );
+            self.missed(actor, target, events);
+            r
+        } else {
+            self.deal_damage_with_events(actor, target, amount, DamageType::Spell, DamageCause::Skill(17), events)?
+        };
+        let t = &mut self.members[target].character;
+        let dispelled = damage.actual > 0 && t.positive != PositiveEffects::default();
+        if damage.actual > 0 {
+            t.positive = PositiveEffects::default();
+            t.pending_backstab = None;
+        }
+        Ok(crate::purify::PurifyOutcome {
+            base_power,
+            damage_multiplier: crate::purify::DAMAGE_MULTIPLIER,
+            damage,
+            dodged: missed,
+            dispelled,
+        })
     }
 
     /// 空行分队；可在输入中写一条seed，也可由独立参数传入，不能同时指定。
@@ -131,12 +185,22 @@ impl Battle {
     /// 冰冻只消耗受影响角色自己的下一次行动机会。
     pub fn begin_action(&mut self, actor: usize) -> Result<bool, String> {
         let c = &mut self.members.get_mut(actor).ok_or("使用者编号无效")?.character;
+        c.positive.rage_active = false;
         if c.hp <= 0 {
             return Ok(false);
         }
         if c.frozen_turns > 0 {
             c.frozen_turns -= 1;
             return Ok(false);
+        }
+        // 陷阱在下一次实际行动前到期，蓄力陷阱在第三次实际行动前到期。
+        c.positive.trap_actions = c.positive.trap_actions.saturating_sub(1);
+        if c.positive.trap_actions == 0 {
+            c.positive.trap_damage_multiplier = 0;
+        }
+        if c.positive.enraged {
+            c.positive.enraged = false;
+            c.positive.rage_active = true;
         }
         Ok(true)
     }
@@ -156,48 +220,133 @@ impl Battle {
         kind: DamageType,
         cause: DamageCause,
     ) -> Result<DamageResult, String> {
+        self.deal_damage_with_events(actor, target, amount, kind, cause, &mut Vec::new())
+    }
+    /// 所有实际战斗伤害统一触发日志和受伤反应，包括公开手动入口。
+    pub fn deal_damage_with_events(
+        &mut self,
+        actor: usize,
+        target: usize,
+        amount: i32,
+        kind: DamageType,
+        cause: DamageCause,
+        events: &mut Vec<Event>,
+    ) -> Result<DamageResult, String> {
         let hostile = self.check_pair(actor, target)?;
         if let DamageCause::Skill(id) = cause {
             if self.weather() == Some(WeatherKind::Downpour) {
                 return Err("暴雨期间无法发动技能".into());
             }
-            let expected = skills::damage_type(id).ok_or("该技能没有已登记的伤害类型")?;
-            if expected != kind {
+            if !skills::accepts_damage_type(id, kind) {
                 return Err("伤害类型与技能定义不一致".into());
             }
         }
         let weather = self.weather();
-        Ok(damage::apply(
+        let minimum_hp = if actor == target && cause == DamageCause::Skill(skills::SACRIFICE) {
+            1
+        } else {
+            0
+        };
+        let result = damage::apply(
             &mut self.members[target].character,
             DamageRequest {
                 amount,
                 damage_type: kind,
                 cause,
                 hostile,
-                minimum_hp: 0,
+                minimum_hp,
             },
             weather,
-        ))
+        );
+        if result.weather_evaded {
+            self.missed(actor, target, events);
+        } else {
+            self.record_damage(actor, target, &result, cause, events)?;
+        }
+        Ok(result)
     }
     pub fn sacrifice(&mut self, actor: usize, target: usize) -> Result<SacrificeOutcome, String> {
-        if actor == target {
-            return Err("敌方目标不能是使用者自己".into());
-        }
-        let hostile = self.check_pair(actor, target)?;
-        if !hostile {
+        self.sacrifice_with_events(actor, target, &mut Vec::new())
+    }
+    /// 自伤、反应和对敌伤害逐段结算，反应致死时不继续输出后段攻击。
+    pub fn sacrifice_with_events(
+        &mut self,
+        actor: usize,
+        target: usize,
+        events: &mut Vec<Event>,
+    ) -> Result<SacrificeOutcome, String> {
+        if actor == target || !self.check_pair(actor, target)? {
             return Err("舍身攻击须指定敌对目标".into());
         }
-        if self.members[actor].character.frozen_turns > 0 {
+        let a = &self.members[actor].character;
+        if a.hp <= 0 || self.members[target].character.hp <= 0 {
+            return Err("舍身攻击的使用者和目标都必须存活".into());
+        }
+        if a.frozen_turns > 0 {
             return Err("冰冻期间不能释放技能".into());
         }
-        let weather = self.weather();
-        let (a, t) = if actor < target {
-            let (left, right) = self.members.split_at_mut(target);
-            (&mut left[actor].character, &mut right[0].character)
+        if a.skills.level(skills::SACRIFICE).unwrap_or(0) == 0 {
+            return Err("此名字尚未获得舍身攻击".into());
+        }
+        if self.weather() == Some(WeatherKind::Downpour) {
+            return Err("暴雨期间无法发动技能".into());
+        }
+        let power = (f64::from(combat::physical_power(a.stat(0), &mut self.action_rng)) * a.attack_multiplier()).ceil() as i32;
+        let amount = (f64::from(power) / f64::from(a.attrs[1] + 64)).ceil() as i32;
+        let own = self.deal_damage_with_events(
+            actor,
+            actor,
+            amount,
+            DamageType::Physical,
+            DamageCause::Skill(skills::SACRIFICE),
+            events,
+        )?;
+        let target_base_damage = own.actual.saturating_mul(3);
+        let weather_evaded = !damage::skill_can_hit(self.weather(), true);
+        let active = self.members[actor].character.hp > 0 && self.members[target].character.hp > 0;
+        let target_dodged = !active
+            || weather_evaded
+            || (target_base_damage > 0
+                && combat::dodged(
+                    self.members[actor].character.stat(3),
+                    self.members[target].character.stat(3),
+                    &mut self.action_rng,
+                ));
+        let hit = if target_dodged {
+            if active {
+                self.missed(actor, target, events);
+            }
+            DamageResult {
+                damage_type: DamageType::Physical,
+                attempted: 0,
+                actual: 0,
+                hp_after: self.members[target].character.hp,
+                weather_evaded,
+                freeze_applied: false,
+            }
         } else {
-            let (left, right) = self.members.split_at_mut(actor);
-            (&mut right[0].character, &mut left[target].character)
+            self.deal_damage_with_events(
+                actor,
+                target,
+                target_base_damage,
+                DamageType::Physical,
+                DamageCause::Skill(skills::SACRIFICE),
+                events,
+            )?
         };
-        combat::sacrifice_with_weather(a, t, &mut self.action_rng, weather, hostile)
+        Ok(SacrificeOutcome {
+            skill_id: skills::SACRIFICE,
+            self_damage: own.actual,
+            target_base_damage,
+            target_damage: hit.actual,
+            self_hp: own.hp_after,
+            target_hp: hit.hp_after,
+            target_dodged,
+            self_damage_type: DamageType::Physical,
+            target_damage_type: DamageType::Physical,
+            weather_evaded,
+            self_frozen: own.freeze_applied,
+            target_frozen: hit.freeze_applied,
+        })
     }
 }
