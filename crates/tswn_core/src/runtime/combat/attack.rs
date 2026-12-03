@@ -437,6 +437,8 @@ impl CombatRuntime {
             // 原版只调用 group.die 移出在场名单，不扣体力，也不走死亡链或解除使魔链接。
             let entity = self.entities.get_mut(actor).unwrap();
             entity.runtime.alive = false;
+            entity.runtime.trap_durability = 0;
+            entity.runtime.wither_actions = 0;
             let team = entity.runtime.team;
             self.world.mark_dead(actor, team);
             if entity.template.name == crate::namerena::SAITAMA_RETIREMENT_WINNER {
@@ -610,7 +612,7 @@ impl CombatRuntime {
             } else {
                 target_runtime.defense + target_runtime.agility
             },
-            target_entity.is_active(),
+            target_entity.is_active() && !target_runtime.is_withered(),
         )
     }
 
@@ -631,6 +633,9 @@ impl CombatRuntime {
         on_damage: PlainAttackOnDamage,
         updates: &mut RunUpdates,
     ) -> i32 {
+        if matches!(on_damage, PlainAttackOnDamage::ReflectedTrap { .. }) {
+            return self.drain_trap_damage_into(actor, target, atp, on_damage, updates);
+        }
         // 在快速伤害路径和防御钩子之前统一拦截目盲攻击。
         if self.miss_squad_blinded_attack(actor, target, updates) {
             return 0;
@@ -667,11 +672,7 @@ impl CombatRuntime {
                     updates.add_with(|| RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, "[0][回避]了攻击", 20));
                     0
                 } else {
-                    let defense = if use_magic {
-                        defender.runtime.resistance
-                    } else {
-                        defender.runtime.defense
-                    } + 64;
+                    let defense = defender.runtime.damage_defense(use_magic);
                     let amount = ceil_damage_to_i32(atp / defense as f64);
                     self.settle_plain_attack_damage_into(actor, target, amount, covid_source, on_damage, updates);
                     amount
@@ -806,11 +807,7 @@ impl CombatRuntime {
                 .get(target)
                 .unwrap_or_else(|| panic!("unknown runtime attack target: {}", target.0))
                 .runtime;
-            if use_magic {
-                target_runtime.resistance + 64
-            } else {
-                target_runtime.defense + 64
-            }
+            target_runtime.damage_defense(use_magic)
         };
         let mut amount = ceil_damage_to_i32(atp / defense as f64);
         // 来源：KODU16。小恶魔只削弱带命中回调的攻击，空回调技能保持原伤害。
@@ -902,8 +899,6 @@ impl CombatRuntime {
         on_damage: PlainAttackOnDamage,
         updates: &mut RunUpdates,
     ) -> bool {
-        // 被子衍生物在睡5觉/钻被/猴儿冰冻期间固定 0 伤。
-        // 涵虚减伤进入所有实际扣血入口。
         let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
         // 0.5.5 `aF`：负数伤害表示 Boss 防御吸收，只回血并输出恢复消息，
         // 不触发 covid/lazy 扩散、命中回调或 POST_DAMAGE 链。
@@ -915,10 +910,27 @@ impl CombatRuntime {
             .entities
             .get_mut(target)
             .unwrap_or_else(|| panic!("unknown runtime default attack target: {}", target.0));
+        let trap_amount = if matches!(on_damage, PlainAttackOnDamage::Trap | PlainAttackOnDamage::ReflectedTrap { .. }) {
+            0
+        } else {
+            Self::trap_hit_amount(caster, target, target_entity, amount)
+        };
         let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let was_alive = target_entity.runtime.alive;
         let survived_hit = target_entity.runtime.hp > 0;
+        let trap_owner = match on_damage {
+            PlainAttackOnDamage::Trap | PlainAttackOnDamage::GuardedTrap => Some(caster),
+            PlainAttackOnDamage::ReflectedTrap { owner } | PlainAttackOnDamage::ReflectedGuardedTrap { owner } => Some(owner),
+            _ => None,
+        };
+        if let Some(owner) = trap_owner
+            && amount > 0
+        {
+            // 按减伤后结算的伤害扣耐久，先于后续受伤回调。
+            let runtime = &mut self.entities.get_mut(owner).unwrap().runtime;
+            runtime.trap_durability = runtime.trap_durability.saturating_sub(amount).max(0);
+        }
         if self.has_boss_entities {
             self.record_squall_damage(caster, target, actual_damage);
             if actual_damage > 0 {
@@ -928,7 +940,16 @@ impl CombatRuntime {
                 self.record_tiger_damage(target, actual_damage);
             }
         }
-        updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
+        updates.add_with(|| {
+            let mut update = RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount);
+            if matches!(on_damage, PlainAttackOnDamage::Trap | PlainAttackOnDamage::GuardedTrap) {
+                update.message = "[0]的陷阱生效，[1]受到[2]点伤害".into();
+                update.caster = caster.0 as usize;
+                update.target = target.0 as usize;
+                update.param = Some(amount as u32);
+            }
+            update
+        });
         self.return_void_after_damage(caster, target, actual_damage, updates);
         self.relay_quilt_damage(caster, target, amount, updates);
         if amount == 0 {
@@ -941,7 +962,11 @@ impl CombatRuntime {
             PlainAttackOnDamage::Disperse => self.apply_disperse_hit_into(caster, target, updates),
             PlainAttackOnDamage::RosmonticBurn => self.apply_rosmontic_burn(caster, target, amount, updates),
             PlainAttackOnDamage::RosmonticAbsorbFifth => self.apply_absorb_on_damage(caster, (amount / 5) * 2, updates),
-            PlainAttackOnDamage::None => {}
+            PlainAttackOnDamage::None
+            | PlainAttackOnDamage::Trap
+            | PlainAttackOnDamage::ReflectedTrap { .. }
+            | PlainAttackOnDamage::GuardedTrap
+            | PlainAttackOnDamage::ReflectedGuardedTrap { .. } => {}
             PlainAttackOnDamage::Absorb => self.apply_absorb_on_damage(caster, amount, updates),
             PlainAttackOnDamage::Berserk => self.apply_berserk_on_damage(caster, target, amount, updates),
             PlainAttackOnDamage::Curse => self.apply_curse_on_damage(caster, target, amount, updates),
@@ -967,11 +992,13 @@ impl CombatRuntime {
         if actual_damage > 0 && survived_hit {
             self.rc_thunder_on_attack(target, caster, updates);
         }
-        was_alive
+        let lethal = was_alive
             && self
                 .entities
                 .get(target)
-                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive)
+                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive);
+        self.settle_trap_after_hit_into(caster, target, trap_amount, lethal, updates);
+        lethal
     }
 
     /// 吸血效果：按伤害量回复施法者体力并播报恢复消息。

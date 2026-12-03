@@ -24,7 +24,7 @@
 //! RunUpdate::new_lang(lang::keys::SKL_FIRE, caster, target, 1)
 //! ```
 
-use super::PlrId;
+use super::{EntityIdx, PlrId};
 use std::borrow::Cow;
 #[cfg(feature = "no_debug")]
 use std::cell::Cell;
@@ -345,6 +345,8 @@ pub struct RunUpdates {
     pub updates: smallvec::SmallVec<[RunUpdate; 2]>,
     /// 本批次结束后需要触发 `on_update_end` 回调的玩家列表。
     pub on_update_end: smallvec::SmallVec<[PlrId; 8]>,
+    /// 致命伤害登记的陷阱，等死亡及终局判定后再处理。
+    pub lethal_traps: Vec<PendingTrap>,
     /// 本批次内实际提交的主体行动边界。
     #[cfg(not(feature = "no_debug"))]
     action_boundaries: smallvec::SmallVec<[LegacyActionBoundary; 1]>,
@@ -361,6 +363,15 @@ pub struct RunUpdates {
     segment_has_primary_action: bool,
 }
 
+/// 已登记的陷阱触发及需要先完成的阵亡链。
+#[derive(Debug, Clone, Copy)]
+pub struct PendingTrap {
+    pub owner: EntityIdx,
+    pub source: EntityIdx,
+    pub amount: i32,
+    pub wait_for_death: EntityIdx,
+}
+
 impl RunUpdates {
     /// 以给定 capture 开关构造空批次并领取新批次 ID，其余字段取初始值。
     fn new_with_capture(capture_updates: bool) -> RunUpdates {
@@ -368,6 +379,7 @@ impl RunUpdates {
             id: next_run_updates_id(),
             updates: smallvec::SmallVec::new(),
             on_update_end: smallvec::SmallVec::new(),
+            lethal_traps: Vec::new(),
             #[cfg(not(feature = "no_debug"))]
             action_boundaries: smallvec::SmallVec::new(),
             capture_updates,
@@ -394,6 +406,7 @@ impl RunUpdates {
         self.id = next_run_updates_id();
         self.updates.clear();
         self.on_update_end.clear();
+        self.lethal_traps.clear();
         #[cfg(not(feature = "no_debug"))]
         self.action_boundaries.clear();
         self.has_activity = false;

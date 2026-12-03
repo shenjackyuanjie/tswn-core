@@ -78,6 +78,8 @@
 | Runtime `policies` | `entity_cat[2..4]` 三个枚举、`entity_bool[6]` | M:786；E:158–163 |
 | Runtime `move_state` | `entity_num[15]` | M:787；R:33–35 |
 | Runtime `charge` | `entity_bool[3,4]`、`entity_num[16]` | M:788；R:359–363 |
+| Runtime `trap_durability` 与旧 `trap_actions` | extra field_class 12 为耐久，10 为旧快照的剩余行动数，同一实体最多写一条 | [ModelPlayerRuntime](../../crates/tswn_core/src/runtime/model_state/mod.rs) |
+| Runtime `wither_actions` | extra field_class 11，无标记时省略 | [ModelPlayerRuntime](../../crates/tswn_core/src/runtime/model_state/mod.rs) |
 | Runtime `accumulate` | `entity_bool[5]`、`entity_num[17,18]` 加原始 bit 旁路 | M:789；R:366–370 |
 | Runtime `hide` | presence `entity_bool[7]`、`entity_num[19..23]`，`attract_bits` 另存旁路 | M:795；R:80–86 |
 | Runtime `assassinate` | presence `entity_bool[8]`、`break_on_damage` `entity_bool[9]`、`target` `entity_ref[4]`、`fixed_lane` 走 X 的 lane 引用 | M:796；R:89–93 |
@@ -172,13 +174,13 @@
 | `S_max`（全样本状态条目） | 64 | `S_max ≥ Σ_e entities[e].states.len()`，至少覆盖 P:164 的 max=10；随 `E_max` 取 `max(64,ceil_pow2(10))=64`，是每实体一条状态的规划预留，不限制机制只能一条状态；目前暂不映射 Boss 分支 |
 | `Q_max`（机制槽） | 512 | `Q_max ≥ 7×E_max+3+0=451`，取 `ceil_pow2(451)=512`。默认注册表登记 7 个实体槽、3 个全局模板槽、0 个 battle 槽（J:281–293）；这是槽条目数上界，区别于 `entity_slot_count`。`E_max` 从 32 提到 64 后此维必须同步，原 256 是 `E_max=32` 时代的值 |
 | `V_max`（有序列表项） | 32768 | 五类 lane list 的规划下界为 `5×L_max=20480`；取 `ceil_pow2(20480)=32768`，余下 12288 条给世界列表、states、protect_from、input_member、ice_release、deferred 与注册序记录。8 人池实测 max 4868。完整公式见下文 |
-| `X_max`（扩展叶子） | 65536 | `X_max ≥ 分身计划叶子 + 保护链叶子 + 暗杀 lane + slot refs/bits + 其余 raw 旁路`。按 `V_max+15×H_max+9×E_max+3×Q_max+3×S_max+2=42754` 取 `ceil_pow2(42754)=65536`。**每槽按 3 条计费**（`slot_id` raw + 至多一条有效值 raw + 至多一条实体 ref），依据是第 3.2 节白名单：默认注册表没有标志位槽，旧式的 66 条/槽（64 位 + 2 raw）在冻结白名单下不可达；一旦新增标志位槽必须重算本式与 `Q_max` |
+| `X_max`（扩展叶子） | 65536 | `X_max ≥ 分身计划叶子 + 保护链叶子 + 暗杀 lane + slot refs/bits + 其余 raw 旁路`。按 `V_max+15×H_max+9×E_max+3×Q_max+3×S_max+2=42882` 取 `ceil_pow2(42882)=65536`。**每槽按 3 条计费**（`slot_id` raw + 至多一条有效值 raw + 至多一条实体 ref），依据是第 3.2 节白名单：默认注册表没有标志位槽，旧式的 66 条/槽（64 位 + 2 raw）在冻结白名单下不可达；一旦新增标志位槽必须重算本式与 `Q_max` |
 
 `V_max` 的规划下界写为 `V_max ≥ (每条 lane 的 list 预算记录数 5)×L_max + 世界列表预算 + states 及其注册序预算 + protect_from 预算 + input_member 预算 + ice_release 预算 + deferred 预算 + 实体注册游标预算`；后七项在本 profile 中共用 12288 条预留，未实测前不为各项编造峰值。
 
 五类是 `lanes/merge_lane_order/active_order/pre_action_order/post_damage_order`。这里的 5 是容量预留系数，不是“每条 lane 在四个执行列表中都必然出现一次”的机制断言（M:37–49）。实际编码必须预先求和：`V_required = lane_lists + W + 3×s + P + I + J_ice + d + e`。其中 `lane_lists=Σ_h(len(lanes)+len(merge_lane_order)+len(active_order)+len(pre_action_order)+len(post_damage_order))`；`W` 为四类世界列表的总条目数，`P/I/J_ice/d` 分别为保护链、输入成员、解冰事件、deferred 条目数。每个 state 产生一条 `states` 和两条注册序记录，每实体另有一条注册游标记录；deferred 的 cursor 与其 list 行共用 `order_key`，不再重复生成 cursor 行。已知嵌套团队列表直接以对应团队行作 owner，不额外生成父记录。执行列表保留重复项，不能未经审计就用 `5×l` 代替 `lane_lists`；`V_required > V_max` 一律返回 `CapacityExceeded`。
 
-`X_required` 逐条计费：每个有分身计划的模板最多 `1+2×2=5` 条计划叶子（C:63–66），每条保护链一条 level，每个有暗杀状态的实体一条 fixed-lane 引用；每槽按第 3.2 节白名单最多 3 条（原始 `slot_id`、至多一条有效值 raw、至多一条实体 ref）。第 14 节 raw 白名单除槽外至多有 `8×e+10×h+3×s+2` 条；因此 `X_required ≤ 5×h+P+e+3×q+8×e+10×h+3×s+2`，再用 `P ≤ V_max` 得到表中 42754。此处没有假定保护链不重复或“每对实体最多一条”。新增字段（尤其是指标位槽）必须重算预算；可空记录缺失时不计费；容量统计采用保守上界，实际记录占用按测量脚本及 encoder 写出结果复核，历史深测中尚未重测的项另行标注。
+`X_required` 逐条计费：每个有分身计划的模板最多 `1+2×2=5` 条计划叶子（C:63–66），每条保护链一条 level，每个有暗杀状态的实体一条 fixed-lane 引用，每个已布置陷阱计一条耐久（旧快照为行动数），每个已被标记衰亡的状态计一条剩余行动数；每槽按第 3.2 节白名单最多 3 条（原始 `slot_id`、至多一条有效值 raw、至多一条实体 ref）。第 14 节 raw 白名单除槽外至多有 `8×e+10×h+3×s+2` 条；因此 `X_required ≤ 5×h+P+3×e+3×q+8×e+10×h+3×s+2`，再用 `P ≤ V_max` 得到表中 42882。此处没有假定保护链不重复或“每对实体最多一条”。新增字段（尤其是指标位槽）必须重算预算；可空记录缺失时不计费；容量统计采用保守上界，实际记录占用按测量脚本及 encoder 写出结果复核，历史深测中尚未重测的项另行标注。
 
 **实测峰值。** `scripts/measure_encoder_capacity.py` 按本节公式统计了 100k 池（800000 样本，2v2v2，`tests/sqp5900.txt`）：
 
@@ -413,14 +415,14 @@ P:160 的样本轮数 p99=61、max=146 来自 `SampleRow.rounds_advanced`（[sta
 | runtime team `r` | `template.team/runtime.team` 与 `world.team_*` 的关系轴；建立独立映射，禁止强制 `r=t` |
 | charm 临时阵营 | `group_id` 为局内关系键；`effective_team_idx/source_team_idx` 各保留独立可空关系，不能改写输入队伍归属（M:579–584；见[抽样和标签](../../crates/tswn_pwp/README.md#抽样和标签)） |
 | `clan_group`、`PlrId` | 前者仅相等关系；`PlrId` 是实体槽下标 + 1 的派生值（`K:entity_runtime:732`），只作局内键，不进模型、不送 embedding。初始行动顺序虽由名字派生键排序（`K:roster:386–425`），但结果已完整落在 `round_order`／`team_roster`／`runtime.team` 中，encoder 只读这些列表，不需要名字或 `PlrId` 数值 |
-| `skill_id` | 固定 1–50，当前 1–47，48–50 预留；0 只作 PAD（[MODEL_SKILL_EXPORTS](../../crates/tswn_core/src/runtime/model_state/mod.rs#L295-L343)）；遇到未启用预留项报错 |
+| `skill_id` | 固定 1–50，当前 1–49，50 预留；0 只作 PAD（[MODEL_SKILL_EXPORTS](../../crates/tswn_core/src/runtime/model_state/mod.rs#L295-L343)）；遇到未启用预留项报错 |
 | fixed lane、legacy key、extension、slot ID | 分离词表；fixed lane 只在所属模板内解引用，slot ID 必须同时携带作用域（M:391、420、428） |
 
 技能编号例：`core.skill.revive` 是 `MODEL_SKILL_EXPORTS` 第 22 项（M:317），不能照搬 [复活与获胜资格](../mechanics/winner.md#5-复活与获胜资格) 的 legacy 技能 ID 16。模板 kind 的 `u32::MAX` 是实测有效类（P:172），必须经第 4 节重映射进 cat 通道，禁止直接塞进 i32，也不能当作 -1/PAD；原始 u32 只走具名精确旁路。其余 kind 词表按已审计规则冻结，基线未出现不等于非法。
 
 ## 7. 技能槽方案
 
-采用“每个真实 lane 一行、全样本打包”的方案；不分配 `[E_max,50]` 单等级表，不按 skill_id 合并重复 lane。P:165、180 的中位 211／均值 241.6／最大 742 条说明这一块需单独预算，而 47 个技能类别不构成 lane 数量上限。
+采用“每个真实 lane 一行、全样本打包”的方案；不分配 `[E_max,50]` 单等级表，不按 skill_id 合并重复 lane。P:165、180 的中位 211／均值 241.6／最大 742 条说明这一块需单独预算，而 49 个技能类别不构成 lane 数量上限。
 
 `lane_skill_id` 供分类 embedding；`lane_num=[level,build_level,boost.base,boost.extra]`，四项分别按第 5 节归一化。`lane_bool=boosted`，`lane_boost_kind` 的 0=PAD、1=None、2=normal、3=last_boost、4=slot_boost；`lane_num_present[2,3]` 在 boost=None 时为 0，Some 时即使 base/extra 为 0 仍为 1；`[0,1]` 跟随 lane_mask（M:15–37）。
 
@@ -587,8 +589,8 @@ python scripts/read_encoded_batches.py <编码包目录>
 
 | 编号段 | 使用方 | 分配规则 |
 | --- | --- | --- |
-| 1–255 | X typed 叶子 | 当前 1–9 见下表，其余保留；新的具名 num/ref/bool/cat/bits 叶子在此段追加 |
-| 256–4095 | list | 当前 256–272 见下表，与 X 已占 1–7 完全不重叠；后续列表在此段追加 |
+| 1–255 | X typed 叶子 | 当前 1–12 见下表，其余保留；新的具名 num/ref/bool/cat/bits 叶子在此段追加 |
+| 256–4095 | list | 当前 256–272 见下表，与 X 已占 1–12 完全不重叠；后续列表在此段追加 |
 | 4096–2147483647 | X 的 `raw.<字段路径>` | 仅精确 bits 旁路；当前 4096–4121 见下表，新增 raw 字段须显式登记并重算容量，不能根据字符串动态分配 |
 
 | X field_class | 字段、owner 与有效值通道 |
@@ -600,8 +602,11 @@ python scripts/read_encoded_batches.py <编码包目录>
 | 6、7 | `clone_slot_boost_1_0`、`clone_slot_boost_1_1`；同上，对应 slot_boosts[1] |
 | 8 | `slot_entity_ref`；slot owner、ordinal=0，extra_ref→重映射后的实体；仅在白名单明确该槽为实体引用时使用 |
 | 9 | `slot_flag_bit`；slot owner、ordinal=位下标，extra_bool；白名单声明的位宽最多 64，位值 0 也保留对应记录，原始非身份 bit 另走 raw |
+| 10 | 旧快照的 `trap_actions`；entity owner、ordinal=0，extra_num 为剩余行动次数 1–3；有耐久字段时优先写编号 12 |
+| 11 | `wither_actions`；entity owner、ordinal=0，extra_num 为剩余行动次数 1–4；无标记时省略该记录 |
+| 12 | `trap_durability`；entity owner、ordinal=0，extra_num 为剩余耐久；未布置时省略该记录 |
 
-当前 1–9 没有使用 extra_cat 的字段，因此这些记录的 extra_cat 均为 0；以后若增加分类叶子，字段表必须同时指明第 4 节规则下的独立分类词表，不能直接使用原始 u32。
+当前 1–12 没有使用 extra_cat 的字段，因此这些记录的 extra_cat 均为 0；以后若增加分类叶子，字段表必须同时指明第 4 节规则下的独立分类词表，不能直接使用原始 u32。
 
 | list field_class | 字段、owner 与 target 域 |
 | --- | --- |
@@ -646,7 +651,7 @@ raw 路径的 runtime/template/state/slot/world 前缀指第 3 节相应结构�
 
 | 类别 | 必须覆盖与判定标准 |
 | --- | --- |
-| 字段覆盖／版本 | 每个 M 中字段有消费或有理由的排除；第 4 节逐名核对张量 dtype/shape 与字段／presence 映射；field_class 全局唯一、编号段不交叉、raw 仅走旁路；新增字段时同步映射与实际输出回归；未知 kind、48–50 未启用技能、schema 不符均报错 |
+| 字段覆盖／版本 | 每个 M 中字段有消费或有理由的排除；第 4 节逐名核对张量 dtype/shape 与字段／presence 映射；field_class 全局唯一、编号段不交叉、raw 仅走旁路；新增字段时同步映射与实际输出回归；未知 kind、50 未启用技能、schema 不符均报错 |
 | 引用／关系 | 稀疏 EntityIdx、预留空槽、同号不同域、死亡 owner、悬空引用；有效引用可还原到同一源实体，非法引用报字段路径 |
 | 数值／缺失 | 0、None、PAD、负属性、极大整数、NaN/Inf；逐项核对 presence 清单、父子联动、Some(0)/Some(false)、计划 Some 但 slot_boosts[i]=None；分类 u32::MAX 只能重映射后入 cat，原始 0 类与 PAD 区分；固定计数尺度与 N_f 不重叠 |
 | bit 精度 | 0、负零、f64 正常值、超过 `2^53` 的整数和 u64 全 1；第 3 轴固定 0=lo/1=hi，u32 hi=0；compressed_state_flags 低 5 位逐位一致，高 3 位任一置 1 返回 ReservedFlagBitSet，不得静默清除 |

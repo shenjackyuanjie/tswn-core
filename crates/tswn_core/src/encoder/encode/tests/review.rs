@@ -310,6 +310,30 @@ fn lane_indices_are_not_fixed_keys_and_deferred_joins_runtime_rank_domain() {
 }
 
 #[test]
+fn trap_durability_and_remaining_actions_have_distinct_extra_fields() {
+    let mut state = review_state();
+    let baseline = CapacityMeasure::measure(&state).x;
+    state.entities[0].runtime.trap_actions = Some(3);
+    state.entities[0].runtime.wither_actions = Some(4);
+    assert_eq!(CapacityMeasure::measure(&state).x, baseline + 2);
+    for (durability, trap_field, trap_value) in [(None, 10, 3.0), (Some(480), 12, 480.0)] {
+        state.entities[0].runtime.trap_durability = durability;
+        assert_eq!(CapacityMeasure::measure(&state).x, baseline + 2);
+        let batch = encoder().encode(&state).unwrap();
+        for (field, value) in [(trap_field, trap_value), (11, 4.0)] {
+            let row = batch
+                .i32_all("extra_index")
+                .unwrap()
+                .chunks_exact(4)
+                .position(|index| index == [2, 0, field, 0])
+                .unwrap();
+            assert_eq!(batch.u8_all("extra_mask").unwrap()[row], 1);
+            assert_eq!(batch.f32_all("extra_num").unwrap()[row], value);
+        }
+    }
+}
+
+#[test]
 fn out_of_template_lane_references_and_reserved_skills_are_rejected() {
     for case in 0..6 {
         let mut state = review_state();
@@ -342,7 +366,13 @@ fn out_of_template_lane_references_and_reserved_skills_are_rejected() {
             "case={case}"
         );
     }
-    for skill in [0, 48, 50, 51, u32::MAX] {
+    let first_reserved = crate::runtime::model_state::MODEL_SKILL_EXPORTS.len() as u32 + 1;
+    for skill in [
+        0,
+        first_reserved,
+        crate::runtime::model_state::MODEL_SKILL_ID_LIMIT + 1,
+        u32::MAX,
+    ] {
         let mut state = review_state();
         state.entities[0].template.skills.lanes[0].skill_id = skill;
         assert!(

@@ -234,6 +234,14 @@ impl FeatureEncoder {
                 )?;
                 writer.reference(2, 1, entity_row as i32, 0, lane as i32)?;
             }
+            if let Some(durability) = entity.runtime.trap_durability {
+                writer.number(2, 12, entity_row as i32, 0, durability as f32)?;
+            } else if let Some(actions) = entity.runtime.trap_actions {
+                writer.number(2, 10, entity_row as i32, 0, f32::from(actions))?;
+            }
+            if let Some(actions) = entity.runtime.wither_actions {
+                writer.number(2, 11, entity_row as i32, 0, f32::from(actions))?;
+            }
             for (ordinal, link) in entity.runtime.protect_from.iter().enumerate() {
                 writer.number(
                     2,

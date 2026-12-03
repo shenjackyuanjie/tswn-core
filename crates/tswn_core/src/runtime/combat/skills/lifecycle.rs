@@ -100,6 +100,7 @@ impl CombatRuntime {
             }
             target_entity.runtime.hp = heal;
             target_entity.runtime.alive = true;
+            target_entity.runtime.wither_actions = 0;
             target_entity.runtime.team
         };
         self.world.revive_round_actor(target);

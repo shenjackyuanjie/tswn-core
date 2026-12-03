@@ -193,6 +193,20 @@ impl ScoreTestSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn score_session_counts_wither_from_the_ol_skill_list() {
+        let raw = r#"Tik_Tok #IBxWzGZtr@Shabby_fish+ol:{"attrs":[83,96,84,94,94,93,86,347],"skills":{"sklwither":128},"name_factor_enabled":true}"#;
+        let mut session = ScoreTestSession::new(raw, false).unwrap();
+        session.step(16).unwrap();
+        assert!(
+            session
+                .progress()
+                .skills
+                .iter()
+                .any(|entry| entry.message.contains("[衰亡术]") && entry.count > 0)
+        );
+    }
     use crate::runtime::runtime_score;
 
     #[test]

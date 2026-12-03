@@ -212,8 +212,8 @@ impl CombatRuntime {
             ])
         });
         if target_hp > owner_hp {
-            self.relay_quilt_damage(actor, target, target_hp - owner_hp, updates);
-            self.drain_plain_post_damage_skill_chain_into(target, target_hp - owner_hp, actor, updates);
+            self.relay_quilt_damage_with_trap(actor, target, target_hp - owner_hp, false, updates);
+            self.drain_plain_post_damage_skill_chain_with_share_into(target, target_hp - owner_hp, actor, false, updates);
             let needs_lethal = self
                 .entities
                 .get(target)

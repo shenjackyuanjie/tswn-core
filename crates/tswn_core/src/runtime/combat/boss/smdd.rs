@@ -278,7 +278,7 @@ impl CombatRuntime {
             let target = enemies[usize::from(self.rng.next_u8()) % enemies.len()];
             updates.add_newline();
             // 固定 50% 回避，不参考命中与敏捷。
-            if self.rng.next_u8() < 128 {
+            if !self.entities.get(target).unwrap().runtime.is_withered() && self.rng.next_u8() < 128 {
                 updates.add(RunUpdate::new("[1][回避]了攻击", actor.0 as usize, target.0 as usize, 0));
                 continue;
             }

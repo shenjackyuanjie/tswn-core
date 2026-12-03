@@ -128,7 +128,7 @@ impl CombatRuntime {
                 break;
             }
             let defender = &self.entities.get(target).unwrap().runtime;
-            if PlayerRuntime::dodge(accuracy, defender.resistance + defender.agility, &mut self.rng) {
+            if !defender.is_withered() && PlayerRuntime::dodge(accuracy, defender.resistance + defender.agility, &mut self.rng) {
                 updates.add(RunUpdate::new("[0][回避]了攻击", target.0 as usize, actor.0 as usize, 20));
                 break;
             }

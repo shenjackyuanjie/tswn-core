@@ -56,6 +56,8 @@ pub enum BuiltinActiveSkill {
     WeaponXuanYue,
     RinickIceAge,
     RinickYuriControl,
+    Trap,
+    Wither,
 }
 
 /// 受伤后由内置被动链执行的技能，按注册表的导出名称区分。
@@ -187,7 +189,7 @@ impl BuiltinActiveSkill {
     ];
 
     /// 全部内置主动技能，含武器与属性修改器技能。
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::Fire,
         Self::Ice,
         Self::Thunder,
@@ -219,6 +221,8 @@ impl BuiltinActiveSkill {
         Self::WeaponXuanYue,
         Self::RinickIceAge,
         Self::RinickYuriControl,
+        Self::Trap,
+        Self::Wither,
     ];
 
     /// 原游戏中的技能兼容键，用于 score 与 legacy 输入。
@@ -256,6 +260,8 @@ impl BuiltinActiveSkill {
             Self::WeaponXuanYue => 46,
             Self::RinickIceAge => 47,
             Self::RinickYuriControl => 48,
+            Self::Trap => crate::namerena::TRAP_SKILL_KEY,
+            Self::Wither => crate::namerena::WITHER_SKILL_KEY,
         }
     }
 
@@ -294,6 +300,8 @@ impl BuiltinActiveSkill {
             Self::WeaponXuanYue => "weapon-xuan-yue-counter",
             Self::RinickIceAge => "weapon-rinick-ice-age",
             Self::RinickYuriControl => "weapon-rinick-yuri-control",
+            Self::Trap => "trap",
+            Self::Wither => "wither",
         }
     }
 
@@ -332,6 +340,8 @@ impl BuiltinActiveSkill {
             Self::WeaponXuanYue => DEFAULT_CORE_WEAPON_XUAN_YUE_COUNTER_SKILL_EXPORT,
             Self::RinickIceAge => DEFAULT_CORE_WEAPON_RINICK_ICE_AGE_SKILL_EXPORT,
             Self::RinickYuriControl => DEFAULT_CORE_WEAPON_RINICK_YURI_CONTROL_SKILL_EXPORT,
+            Self::Trap => "core.skill.trap",
+            Self::Wither => "core.skill.wither",
         }
     }
 
@@ -339,6 +349,7 @@ impl BuiltinActiveSkill {
     pub const fn target_policy(self) -> TargetPolicy {
         match self {
             Self::Iron
+            | Self::Trap
             | Self::Charge
             | Self::Accumulate
             | Self::Summon
@@ -371,6 +382,8 @@ pub struct BuiltinSkillImportMap {
     score_hook_plan: Vec<ScoreSkillHookPlanEntry>,
     score_hook_plan_needs_active_sort: bool,
     special_skill_ids: [Option<SkillId>; 9],
+    trap_skill_id: Option<SkillId>,
+    wither_skill_id: Option<SkillId>,
 }
 
 impl BuiltinSkillImportMap {
@@ -428,6 +441,8 @@ impl BuiltinSkillImportMap {
             .any(|pair| pair[0].hook_index == pair[1].hook_index && pair[0].priority == pair[1].priority);
         Self {
             plain_by_legacy_key,
+            trap_skill_id: active_by_legacy_key[BuiltinActiveSkill::Trap.legacy_key()],
+            wither_skill_id: active_by_legacy_key[BuiltinActiveSkill::Wither.legacy_key()],
             score_hook_plan,
             score_hook_plan_needs_active_sort,
             special_skill_ids: [
@@ -448,6 +463,8 @@ impl BuiltinSkillImportMap {
     pub fn new_score_minions(registry: &ExtensionRegistry) -> Self {
         Self {
             plain_by_legacy_key: [None; 35],
+            trap_skill_id: None,
+            wither_skill_id: None,
             score_hook_plan: Vec::new(),
             score_hook_plan_needs_active_sort: false,
             special_skill_ids: [
@@ -525,6 +542,8 @@ impl BuiltinSkillImportMap {
             .iter()
             .filter_map(|entry| {
                 let skill_id = match entry.skill {
+                    BuiltinSkillRef::Normal(crate::namerena::TRAP_SKILL_KEY) => self.trap_skill_id,
+                    BuiltinSkillRef::Normal(crate::namerena::WITHER_SKILL_KEY) => self.wither_skill_id,
                     BuiltinSkillRef::Normal(kind_key) => self.plain_by_legacy_key.get(kind_key).copied().flatten(),
                     BuiltinSkillRef::SummonFire => self.special_skill_ids[0],
                     BuiltinSkillRef::SummonExplode => self.special_skill_ids[1],

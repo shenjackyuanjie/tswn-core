@@ -111,6 +111,18 @@ impl CombatRuntime {
         caster: EntityIdx,
         updates: &mut RunUpdates,
     ) {
+        self.drain_plain_summon_share_damage_with_trap_into(summoned, level, damage, caster, true, updates);
+    }
+
+    pub fn drain_plain_summon_share_damage_with_trap_into(
+        &mut self,
+        summoned: EntityIdx,
+        level: u32,
+        damage: i32,
+        caster: EntityIdx,
+        triggers_trap: bool,
+        updates: &mut RunUpdates,
+    ) {
         if level == 0 {
             return;
         }
@@ -124,7 +136,7 @@ impl CombatRuntime {
             return;
         }
         let shared_damage = damage / 2;
-        let killed = {
+        let (killed, trap_amount) = {
             let owner_entity = self
                 .entities
                 .get_mut(owner)
@@ -132,15 +144,21 @@ impl CombatRuntime {
             // 饥饿退场的一拳不在名单里，但对象仍存活，血祭分摊仍可真正击倒他。
             let object_alive = owner_entity.runtime.alive
                 || (owner_entity.runtime.hp > 0 && owner_entity.states.entry(PLAIN_SAITAMA_BOSS_STATE_KEY).is_some());
+            let trap_amount = if triggers_trap {
+                Self::trap_hit_amount(caster, owner, owner_entity, shared_damage)
+            } else {
+                0
+            };
             owner_entity.runtime.hp = (owner_entity.runtime.hp - shared_damage).max(0);
-            owner_entity.runtime.hp == 0 && object_alive
+            (owner_entity.runtime.hp == 0 && object_alive, trap_amount)
         };
         updates.add(RuntimeFrame::legacy_damage_update(
             caster.0 as usize,
             owner.0 as usize,
             shared_damage,
         ));
-        self.drain_plain_post_damage_skill_chain_into(owner, shared_damage, caster, updates);
+        self.drain_plain_post_damage_skill_chain_with_share_into(owner, shared_damage, caster, triggers_trap, updates);
+        self.settle_trap_after_hit_into(caster, owner, trap_amount, killed, updates);
         if !killed {
             return;
         }
@@ -152,9 +170,13 @@ impl CombatRuntime {
             .map(|entity| (entity.runtime.hp, entity.runtime.team))
             .unwrap_or_else(|| panic!("runtime summon share owner disappeared after die hooks: {}", owner.0));
         if hp > 0 {
+            self.resolve_lethal_trap_into(owner, updates);
             return;
         }
-        self.entities.get_mut(owner).unwrap().runtime.alive = false;
+        let dead_owner = &mut self.entities.get_mut(owner).unwrap().runtime;
+        dead_owner.alive = false;
+        dead_owner.trap_durability = 0;
+        dead_owner.wither_actions = 0;
         if let Some(entity) = self.entities.get_mut(summoned)
             && entity.runtime.alive
             && entity.runtime.hp > 0
@@ -165,6 +187,18 @@ impl CombatRuntime {
         self.world.mark_dead(owner, team);
         if self.should_run_kill_hooks(caster, owner) {
             self.drain_kill_hooks_into(caster, owner, updates);
+        }
+        if self
+            .entities
+            .get(summoned)
+            .is_some_and(|entity| entity.runtime.alive && entity.runtime.hp == 0)
+        {
+            // 当前使魔由外层伤害处理完成退场，终局需要等它一起判定。
+            for hit in updates.lethal_traps.iter_mut().filter(|hit| hit.wait_for_death == owner) {
+                hit.wait_for_death = summoned;
+            }
+        } else {
+            self.resolve_lethal_trap_into(owner, updates);
         }
     }
 

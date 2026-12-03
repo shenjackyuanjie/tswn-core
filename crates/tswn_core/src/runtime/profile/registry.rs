@@ -301,6 +301,16 @@ pub fn default_custom_runtime_import_config() -> Result<CustomRuntimeImportConfi
             SkillPriority(builtin_skill.legacy_key() as i32),
         )?;
     }
+    for skill in [BuiltinActiveSkill::Trap, BuiltinActiveSkill::Wither] {
+        builder.register_skill_with_hooks(
+            "core",
+            skill.local_name(),
+            skill.export_name(),
+            ProcMask::NONE,
+            skill.target_policy(),
+            SkillPriority(skill.legacy_key() as i32),
+        )?;
+    }
     builder.reserve_entity_slot("core", "shadow-blueprint", DEFAULT_CORE_SHADOW_BLUEPRINT_ENTITY_EXPORT)?;
     builder.reserve_entity_slot("core", "summon-blueprint", DEFAULT_CORE_SUMMON_BLUEPRINT_ENTITY_EXPORT)?;
     builder.reserve_entity_slot("core", "zombie-blueprint", DEFAULT_CORE_ZOMBIE_BLUEPRINT_ENTITY_EXPORT)?;

@@ -8,7 +8,7 @@
 计费口径与 `docs/design/feature-encoder-spec.md` 第 4 节一致：
 
     V_required = lane_lists + W + 3*s + P + I + ice + deferred + e
-    X_required = clone_plan + P + assassinate + slot_ref + raw
+    X_required = clone_plan + P + assassinate + skill_state_total + slot_ref + raw
     raw        = 8*e + 10*h + 3*s + 2*q + 2
 
 用法（从仓库根目录）：
@@ -153,6 +153,14 @@ def measure_batch(state, stats):
     assassinate = runtime.field("assassinate")
     assassinate_count = pc.is_valid(assassinate.field("target")).to_numpy(zero_copy_only=False).astype(np.int64)
     assassinate_total = group_sum(entity_parent, assassinate_count, rows)
+    def has_runtime_field(name):
+        if runtime.type.get_field_index(name) < 0:
+            return np.zeros(len(runtime), dtype=bool)
+        return pc.is_valid(runtime.field(name)).to_numpy(zero_copy_only=False)
+
+    has_trap = has_runtime_field("trap_durability") | has_runtime_field("trap_actions")
+    skill_state_count = has_trap.astype(np.int64) + has_runtime_field("wither_actions")
+    skill_state_total = group_sum(entity_parent, skill_state_count, rows)
 
     slot_count = group_sum(entity_parent, list_lengths(entities.field("slots")), rows)
     slot_count += list_lengths(state.field("template_slots")) + list_lengths(state.field("battle_slots"))
@@ -188,7 +196,7 @@ def measure_batch(state, stats):
     stats["ice"].append(ice_events)
     stats["q"].append(slot_count)
     stats["v_required"].append(lane_lists + world_lists + 3 * states + protect + input_members + ice_events + deferred + e_counts)
-    stats["x_required"].append(x_clone + protect + assassinate_total + x_slot_ref + x_raw)
+    stats["x_required"].append(x_clone + protect + assassinate_total + skill_state_total + x_slot_ref + x_raw)
     stats["x_clone"].append(x_clone)
     stats["x_slot_ref"].append(x_slot_ref)
     stats["x_raw"].append(x_raw)

@@ -86,7 +86,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 补指令有两条路：
 
-- 交互逐手：对当前暂停者调 `submit_action(actor, skill, packed_mp)`，清掉暂停标记后继续 `next_frame`。`skill` 是公开主动技能编号（`0..24`，`255` 表示普通物理攻击）；`packed_mp` 低字节是这一手 MP 消耗（`0` 表示现场掷）、高字节是药水编号。
+- 交互逐手：对当前暂停者调 `submit_action(actor, skill, packed_mp)`，清掉暂停标记后继续 `next_frame`。`skill` 是公开主动技能编号（`0..24`，`49` 表示陷阱，`50` 表示衰亡，`255` 表示普通物理攻击）；`packed_mp` 低字节是这一手 MP 消耗（`0` 表示现场掷）、高字节是药水编号。
 - 脚本整场：`battle_replay_with_actions(raw, options, actions)`，或 `BattleSession::new_with_actions` / `queue_actions` 一次给足，受控单位用尽指令后再次暂停。
 
 `PlannedAction` 描述一手指令：`actor` 指明实体，`skill` 取 `PlannedSkill::Builtin(技能)` / `BasicAttack` / `MagicAttack`。前端 overlay 的技能编号由 `public_builtin_skill` 翻译成内置技能，不进机制层；`actor` 必须是本场已存在的实体，引用尚未生成的分身/召唤物时打开 `allow_future_actors`。

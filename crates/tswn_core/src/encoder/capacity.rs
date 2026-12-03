@@ -112,6 +112,7 @@ impl CapacityMeasure {
         let mut clone_leaves = 0usize;
         let mut protect = 0usize;
         let mut assassinate = 0usize;
+        let mut timed_markers = 0usize;
         for entity in &state.entities {
             let (entity_lanes, entity_lists, entity_deferred) = skill_counts(&entity.template.skills);
             lanes += entity_lanes;
@@ -133,6 +134,8 @@ impl CapacityMeasure {
             if entity.runtime.assassinate.is_some() {
                 assassinate += 1;
             }
+            timed_markers += usize::from(entity.runtime.trap_durability.is_some() || entity.runtime.trap_actions.is_some())
+                + usize::from(entity.runtime.wither_actions.is_some());
         }
         measure.q += state.template_slots.len() + state.battle_slots.len();
         for slot in state.template_slots.iter().chain(state.battle_slots.iter()) {
@@ -170,7 +173,7 @@ impl CapacityMeasure {
             2usize.saturating_mul(measure.q),
             2,
         ]);
-        measure.x = saturate(&[clone_leaves, protect, assassinate, measure.q, raw]);
+        measure.x = saturate(&[clone_leaves, protect, assassinate, timed_markers, measure.q, raw]);
         measure
     }
 }

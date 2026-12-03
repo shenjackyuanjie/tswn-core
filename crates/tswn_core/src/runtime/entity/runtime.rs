@@ -210,6 +210,12 @@ pub struct PlayerRuntime {
     pub charge: ChargeRuntime,
     pub accumulate: AccumulateRuntime,
     pub shield: i32,
+    /// 陷阱的剩余耐久，0 表示未布置。
+    #[serde(default, skip_serializing_if = "no_trap_durability")]
+    pub trap_durability: i32,
+    /// 衰亡标记的剩余自身行动次数，0 表示没有标记。
+    #[serde(default, skip_serializing_if = "no_remaining_actions")]
+    pub wither_actions: u8,
     pub protect_to: Option<EntityIdx>,
     pub protect_from: Vec<ProtectLinkRuntime>,
     pub protect_pre_defend_skill_count: Option<usize>,
@@ -236,6 +242,10 @@ pub struct PlayerRuntime {
     pub boss: Option<Box<BossRuntimeExt>>,
     pub corpse: RuntimeCorpseKind,
 }
+
+fn no_remaining_actions(actions: &u8) -> bool { *actions == 0 }
+
+fn no_trap_durability(durability: &i32) -> bool { *durability <= 0 }
 
 impl PlayerRuntime {
     /// 从模板构造初始运行态；Boss 与属性修改器身份会初始化专属字段。
@@ -285,6 +295,8 @@ impl PlayerRuntime {
             charge: ChargeRuntime::from_permanent(template.permanent_charge),
             accumulate: AccumulateRuntime::default(),
             shield: 0,
+            trap_durability: 0,
+            wither_actions: 0,
             protect_to: None,
             protect_from: Vec::new(),
             protect_pre_defend_skill_count: None,
@@ -407,6 +419,8 @@ impl PlayerRuntime {
         self.charge = prepared.charge;
         self.accumulate = prepared.accumulate;
         self.shield = prepared.shield;
+        self.trap_durability = prepared.trap_durability;
+        self.wither_actions = prepared.wither_actions;
         self.protect_to = prepared.protect_to;
         self.protect_from.clear();
         self.protect_from.extend_from_slice(&prepared.protect_from);
@@ -487,7 +501,22 @@ impl PlayerRuntime {
     }
 
     /// 魔法防御：抗性加 64。
-    pub fn magic_defense(&self) -> i32 { self.resistance + 64 }
+    pub fn magic_defense(&self) -> i32 { self.damage_defense(true) }
+
+    /// 衰亡将受伤结算使用的防御和抗性视为零，保留公式中的基础防御。
+    #[inline]
+    pub fn damage_defense(&self, use_magic: bool) -> i32 {
+        64 + if self.is_withered() {
+            0
+        } else if use_magic {
+            self.resistance
+        } else {
+            self.defense
+        }
+    }
+
+    #[inline]
+    pub fn is_withered(&self) -> bool { self.wither_actions > 0 }
 
     /// 魔法命中：魔法加敏捷。
     pub fn magic_accuracy(&self) -> i32 { self.magic + self.agility }

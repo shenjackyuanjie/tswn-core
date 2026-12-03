@@ -54,6 +54,8 @@ mod lifecycle;
 mod passive;
 mod round;
 mod skills;
+mod trap;
+mod wither;
 
 pub use skills::assassinate::PlainSkillPreActionOutcome;
 
@@ -102,6 +104,15 @@ pub struct PreparedBossSkillAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlainAttackOnDamage {
     None,
+    /// 陷阱伤害在反弹后保留来源，阻止直接相互触发。
+    Trap,
+    ReflectedTrap {
+        owner: EntityIdx,
+    },
+    GuardedTrap,
+    ReflectedGuardedTrap {
+        owner: EntityIdx,
+    },
     Absorb,
     Disperse,
     RosmonticBurn,
@@ -111,8 +122,13 @@ pub enum PlainAttackOnDamage {
     Fire(u32),
     Ice,
     Poison,
-    CovidDefaultSpread { mutation: i32 },
-    CovidSpread { boss: EntityIdx, mutation: i32 },
+    CovidDefaultSpread {
+        mutation: i32,
+    },
+    CovidSpread {
+        boss: EntityIdx,
+        mutation: i32,
+    },
     LazyDefaultSpread,
 }
 

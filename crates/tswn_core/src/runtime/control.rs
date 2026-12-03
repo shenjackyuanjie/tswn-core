@@ -237,7 +237,7 @@ impl fmt::Display for PlannedActionError {
 
 impl std::error::Error for PlannedActionError {}
 
-/// 卡牌前端使用的公开技能编号（overlay 里的 `0..24`）→ 引擎内置主动技能。
+/// 卡牌前端使用的公开技能编号（`0..24`、陷阱和衰亡）→ 引擎内置主动技能。
 ///
 /// `25..34` 是防御/触发类技能，不参与「主动出招」，返回 `None`。
 pub fn public_builtin_skill(id: u32) -> Option<BuiltinActiveSkill> {
@@ -267,6 +267,8 @@ pub fn public_builtin_skill(id: u32) -> Option<BuiltinActiveSkill> {
         22 => BuiltinActiveSkill::Summon,
         23 => BuiltinActiveSkill::Clone,
         24 => BuiltinActiveSkill::Shadow,
+        id if id as usize == BuiltinActiveSkill::Trap.legacy_key() => BuiltinActiveSkill::Trap,
+        id if id as usize == BuiltinActiveSkill::Wither.legacy_key() => BuiltinActiveSkill::Wither,
         _ => return None,
     })
 }
@@ -290,7 +292,8 @@ pub fn decode_actions(actions: &[u32]) -> Result<Vec<PlannedAction>, &'static st
                 PlannedSkill::BasicAttack
             } else {
                 PlannedSkill::Builtin(
-                    public_builtin_skill(triple[1]).ok_or("forced skill must be active id 0..24 or normal attack 255")?,
+                    public_builtin_skill(triple[1])
+                        .ok_or("forced skill must be active id 0..24, 49 or 50, or normal attack 255")?,
                 )
             };
             let potion = triple[2] >> 8;

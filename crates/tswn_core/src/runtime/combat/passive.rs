@@ -28,6 +28,17 @@ impl CombatRuntime {
         caster: EntityIdx,
         updates: &mut RunUpdates,
     ) {
+        self.drain_plain_post_damage_skill_chain_with_share_into(target, damage, caster, true, updates);
+    }
+
+    pub fn drain_plain_post_damage_skill_chain_with_share_into(
+        &mut self,
+        target: EntityIdx,
+        damage: i32,
+        caster: EntityIdx,
+        share_triggers_trap: bool,
+        updates: &mut RunUpdates,
+    ) {
         if damage <= 0 {
             return;
         }
@@ -121,7 +132,14 @@ impl CombatRuntime {
                         self.run_plain_assassinate_post_damage_into(target, damage, updates);
                     }
                     BuiltinPostDamageSkill::SummonShareDamage => {
-                        self.drain_plain_summon_share_damage_into(target, level, damage, caster, updates);
+                        self.drain_plain_summon_share_damage_with_trap_into(
+                            target,
+                            level,
+                            damage,
+                            caster,
+                            share_triggers_trap,
+                            updates,
+                        );
                     }
                     BuiltinPostDamageSkill::WeaponDeathNote => {
                         self.run_plain_weapon_death_note_post_damage(target, damage, caster);

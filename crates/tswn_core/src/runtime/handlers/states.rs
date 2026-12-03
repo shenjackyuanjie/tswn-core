@@ -579,6 +579,9 @@ pub fn run_iron_post_defend_state(context: &mut StateContext<'_>, entry: &StateH
         run_iron_post_action_state(context, entry, protect, step);
         return;
     }
+    if context.owner().is_some_and(|owner| owner.runtime.is_withered()) {
+        return;
+    }
     if step <= 0 || protect <= 0 {
         return;
     }

@@ -6,6 +6,12 @@
 
 > 各 crate manifest 当前版本仍为 `tswn_core 0.8.0`、`tswn_capi 0.7.0`、`tswn_py 0.6.0`；`tswn_wasm` 在 `0.6.1` 之后另有下述未发布变更，其余 crate 维持 `v0.8.0` 封板版本且均尚未重新打 tag 发布。
 
+### DIY/OL 技能：陷阱与衰亡
+
+- DIY/OL 可用 `skltrap` 装备陷阱，用 `sklwither` 装备衰亡术。陷阱受伤后以强命回击，防御、护盾和铁壁照常结算，耐久按最终伤害扣除。衰亡标记持续到目标第四次行动结束，可由治愈提前解除。[技能配置与规则](docs/reference/diy-overlay.md#普通玩家技能)
+- 战斗模型快照和特征编码记录陷阱耐久与衰亡剩余行动数。旧快照中的陷阱行动数保留独立的编码字段。[核心更新日志](crates/tswn_core/CHANGELOG.md#陷阱与衰亡)
+- [从技能模板到战斗代码](docs/guides/battle-skill-implementation.md) 说明如何确认技能规格、接入 DIY、使用倍率与随机数并编写战报。
+
 ### 多方混战与对局边界采样
 
 - **多方混战名次概率表**：Rust（`cli_api::rank_distribution`、`RankDistributionSession`）、CLI（`tswn-cli bench rank-distribution`）、Python（`tswn_py.rank_distribution` / `RankDistribution`）、C ABI（`tswn_rank_distribution_json`、`tswn_rank_distribution_json_with_eval_rq`）及 WASM（`rank_distribution`、`RankDistributionSession`）现已统一支持在同一批混战中统计各输入队伍从第 1 名到末名的场数、百分比与未决场次；详情见 [公共接口说明](docs/reference/public-api.md#多方混战名次概率)。

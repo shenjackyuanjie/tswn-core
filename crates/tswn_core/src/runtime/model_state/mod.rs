@@ -296,10 +296,10 @@ impl BattleModelState {
 /// 模型状态格式版本；结构不兼容变更时递增。
 pub const MODEL_STATE_SCHEMA_VERSION: u32 = 1;
 
-/// 编号空间固定为 1–50；当前 47 个处理器沿用注册顺序，48–50 预留。
+/// 编号空间固定为 1–50；当前 49 个技能沿用注册顺序，50 预留。
 pub const MODEL_SKILL_ID_LIMIT: u32 = 50;
 /// 模型状态的稳定技能导出名表；数组顺序即 1-based skill_id。
-pub const MODEL_SKILL_EXPORTS: [&str; 47] = [
+pub const MODEL_SKILL_EXPORTS: [&str; 49] = [
     "custom.summon",
     "custom.summon.fire",
     "custom.summon.explode",
@@ -347,6 +347,8 @@ pub const MODEL_SKILL_EXPORTS: [&str; 47] = [
     "core.weapon.xuan-yue-counter",
     "core.weapon.rinick-ice-age",
     "core.weapon.rinick-yuri-control",
+    "core.skill.trap",
+    "core.skill.wither",
 ];
 
 /// 模型状态导出或校验失败的描述性错误。
@@ -858,6 +860,13 @@ pub struct ModelPlayerRuntime {
     pub charge: ChargeRuntime,
     pub accumulate: AccumulateRuntime,
     pub shield: i32,
+    /// 旧快照中的剩余行动数，新战斗只导出耐久。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trap_actions: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trap_durability: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wither_actions: Option<u8>,
     pub protect_to: Option<EntityIdx>,
     pub protect_from: Vec<ProtectLinkRuntime>,
     pub protect_pre_defend_skill_count: Option<usize>,
@@ -897,6 +906,9 @@ impl From<&PlayerRuntime> for ModelPlayerRuntime {
             charge: value.charge,
             accumulate: value.accumulate,
             shield: value.shield,
+            trap_actions: None,
+            trap_durability: (value.trap_durability > 0).then_some(value.trap_durability),
+            wither_actions: value.is_withered().then_some(value.wither_actions),
             protect_to: value.protect_to,
             protect_from: value.protect_from.clone(),
             protect_pre_defend_skill_count: value.protect_pre_defend_skill_count,

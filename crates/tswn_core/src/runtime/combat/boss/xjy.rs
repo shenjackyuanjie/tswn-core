@@ -234,7 +234,7 @@ impl CombatRuntime {
                 continue;
             }
             updates.add_newline();
-            if self.rng.next_u8() < 64 {
+            if !self.entities.get(target).unwrap().runtime.is_withered() && self.rng.next_u8() < 64 {
                 updates.add(RunUpdate::new("[1][回避]了攻击", actor.0 as usize, target.0 as usize, 0));
                 continue;
             }

@@ -319,6 +319,15 @@ fn status_labels(entity: &EntityRecord) -> Vec<String> {
     if entity.runtime.charge.active {
         push_status_label(&mut labels, format!("蓄力{}", step_suffix(entity.runtime.charge.step)));
     }
+    if entity.runtime.trap_durability > 0 {
+        push_status_label(&mut labels, format!("陷阱（耐久 {}）", entity.runtime.trap_durability));
+    }
+    if entity.runtime.is_withered() {
+        push_status_label(
+            &mut labels,
+            format!("衰亡{}", step_suffix(i32::from(entity.runtime.wither_actions))),
+        );
+    }
     if entity.runtime.hide.is_some() {
         push_status_label(&mut labels, "隐匿");
     }

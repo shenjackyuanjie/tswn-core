@@ -1,4 +1,5 @@
 use super::*;
+use crate::runtime::combat::PlainAttackOnDamage;
 
 /// 防御技能 POST_DEFEND：按等级概率发动，把本次伤害减半。
 pub fn run_defend_post_defend_skill(context: &mut SkillContext<'_>, entry: &SkillHookPlanEntry) {
@@ -32,6 +33,13 @@ pub fn run_reflect_pre_defend_skill(context: &mut SkillContext<'_>, entry: &Skil
 
     let caster = context.defend_caster().expect("runtime reflect skill must receive incoming caster");
     let reflect_atp = (context.owner_attack_power(true).expect("runtime reflect skill owner must exist") * 0.5).min(atp);
+    let on_damage = match context.defend_on_damage() {
+        PlainAttackOnDamage::Trap => {
+            context.add_update(RunUpdate::new("[0]的陷阱生效", caster.0 as usize, caster.0 as usize, 1));
+            PlainAttackOnDamage::ReflectedTrap { owner: caster }
+        }
+        on_damage => on_damage,
+    };
     let mut update =
         crate::runtime::update::RunUpdate::new("[0]使用[伤害反弹]", context.owner_idx().0 as usize, caster.0 as usize, 20);
     update.delay0 = 1500;
@@ -42,7 +50,7 @@ pub fn run_reflect_pre_defend_skill(context: &mut SkillContext<'_>, entry: &Skil
         target: caster,
         atp_bits: reflect_atp.to_bits(),
         kind: context.defend_kind().expect("runtime reflect skill must receive damage kind"),
-        on_damage: context.defend_on_damage(),
+        on_damage,
     });
 }
 
@@ -91,6 +99,9 @@ pub fn run_merge_kill_skill(context: &mut SkillContext<'_>, entry: &SkillHookPla
 
 /// 护身符 DIE：按等级概率抵挡死亡，按随机体力复活并播报两条消息。
 pub fn run_reraise_die_skill(context: &mut SkillContext<'_>, entry: &SkillHookPlanEntry) {
+    if context.owner().is_some_and(|owner| owner.runtime.is_withered()) {
+        return;
+    }
     let level = context.skill_level(entry);
     if !context.force_passive() && !context.roll_automatic_skill(level, 128) {
         return;

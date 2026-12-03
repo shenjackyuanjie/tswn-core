@@ -87,6 +87,17 @@ impl CombatRuntime {
     /// 按衍生物受到的伤害（而不是实际掉血）传导一半给本体；1 血吃 200 伤也会传导 100。
     #[inline]
     pub fn relay_quilt_damage(&mut self, caster: EntityIdx, target: EntityIdx, amount: i32, updates: &mut RunUpdates) {
+        self.relay_quilt_damage_with_trap(caster, target, amount, true, updates);
+    }
+
+    pub fn relay_quilt_damage_with_trap(
+        &mut self,
+        caster: EntityIdx,
+        target: EntityIdx,
+        amount: i32,
+        triggers_trap: bool,
+        updates: &mut RunUpdates,
+    ) {
         if !self.has_boss_entities {
             return;
         }
@@ -101,9 +112,16 @@ impl CombatRuntime {
         if !e.runtime.active() {
             return;
         }
+        let trap_amount = if triggers_trap {
+            Self::trap_hit_amount(caster, owner, e, shared)
+        } else {
+            0
+        };
         e.runtime.hp = (e.runtime.hp - shared).max(0);
+        let lethal = e.runtime.hp == 0;
         updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, owner.0 as usize, shared));
-        if e.runtime.hp == 0 {
+        self.settle_trap_after_hit_into(caster, owner, trap_amount, lethal, updates);
+        if lethal {
             self.drain_plain_lethal_damage_into(caster, owner, updates);
         }
     }

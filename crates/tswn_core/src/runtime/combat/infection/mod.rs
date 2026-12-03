@@ -485,6 +485,7 @@ impl CombatRuntime {
             .map(|entity| (entity.runtime.hp, entity.runtime.team))
             .unwrap_or_else(|| panic!("runtime lethal target disappeared: {}", target.0));
         if hp > 0 {
+            self.resolve_lethal_trap_into(target, updates);
             return;
         }
 
@@ -493,6 +494,7 @@ impl CombatRuntime {
         if self.should_run_kill_hooks(caster, target) {
             self.drain_kill_hooks_into(caster, target, updates);
         }
+        self.resolve_lethal_trap_into(target, updates);
     }
 
     /// 播报通用死亡消息；战斗已结束时抑制使魔自身的死亡日志。

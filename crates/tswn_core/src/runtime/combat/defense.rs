@@ -46,11 +46,14 @@ impl CombatRuntime {
     pub fn drain_lethal_damage_hooks_into(&mut self, caster: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
         self.drain_die_hooks_into(target, updates);
         if self.entities.get(target).is_some_and(|entity| entity.runtime.hp > 0) {
+            self.resolve_lethal_trap_into(target, updates);
             return;
         }
+        self.entities.get_mut(target).unwrap().runtime.wither_actions = 0;
         if self.should_run_kill_hooks(caster, target) {
             self.drain_kill_hooks_into(caster, target, updates);
         }
+        self.resolve_lethal_trap_into(target, updates);
     }
 
     /// 施法者是否仍有存活敌人，或队列中等待生成的敌方单位。
@@ -143,11 +146,16 @@ impl CombatRuntime {
     ) {
         if self.has_boss_entities {
             // 法术与专属攻击共用的前防御入口，禁止目盲攻击触发反击或命中回调。
-            if self.miss_squad_blinded_attack(defend_value.caster(), target, updates) {
+            if !matches!(on_damage, PlainAttackOnDamage::Trap | PlainAttackOnDamage::ReflectedTrap { .. })
+                && self.miss_squad_blinded_attack(defend_value.caster(), target, updates)
+            {
                 defend_value.set_atp(0.0);
                 return;
             }
-            self.remaining_pre_defend(target, defend_value, updates);
+            // 陷阱强制命中，不触发 Boss 在预防御阶段的回避和抵消。
+            if !matches!(on_damage, PlainAttackOnDamage::Trap | PlainAttackOnDamage::ReflectedTrap { .. }) {
+                self.remaining_pre_defend(target, defend_value, updates);
+            }
             self.pcb_letty_shield(target, updates);
             // 来源：KODU16。大妖精支付自己的反射消耗，成功后本次入射威力归零。
             if self.is_rosmontic_boss(target, "daiyousei")
@@ -393,17 +401,24 @@ impl CombatRuntime {
                     defend_value.set_atp(0.0);
                     return true;
                 }
+                let guarded_trap = match on_damage {
+                    PlainAttackOnDamage::Trap => Some(PlainAttackOnDamage::GuardedTrap),
+                    PlainAttackOnDamage::ReflectedTrap { owner } => Some(PlainAttackOnDamage::ReflectedGuardedTrap { owner }),
+                    _ => None,
+                };
+                if let Some(guard_origin) = guarded_trap {
+                    let guard_damage = (redirected_atp * 0.5).floor() as i32;
+                    self.settle_trap_damage_into(caster, link.owner, guard_damage, guard_origin, updates);
+                    defend_value.set_atp(0.0);
+                    return true;
+                }
 
                 let defense = {
                     let protector = self
                         .entities
                         .get(link.owner)
                         .unwrap_or_else(|| panic!("runtime protector disappeared: {}", link.owner.0));
-                    if is_magic {
-                        protector.runtime.resistance + 64
-                    } else {
-                        protector.runtime.defense + 64
-                    }
+                    protector.runtime.damage_defense(is_magic)
                 };
                 let redirected_damage = (redirected_atp * 0.5 / defense as f64).floor() as i32;
                 let mut redirected_damage_value = RuntimeDefendValue::Damage {
@@ -934,6 +949,7 @@ impl CombatRuntime {
             .entities
             .get_mut(target)
             .unwrap_or_else(|| panic!("unknown runtime plain legacy damage target entity: {}", target.0));
+        let trap_amount = Self::trap_hit_amount(caster, target, target_entity, amount);
         let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let was_alive = target_entity.runtime.alive;
@@ -953,11 +969,13 @@ impl CombatRuntime {
         if actual_damage > 0 && survived_hit && fire_state_key.is_some() {
             self.rc_thunder_on_attack(target, caster, updates);
         }
-        was_alive
+        let lethal = was_alive
             && self
                 .entities
                 .get(target)
-                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive)
+                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive);
+        self.settle_trap_after_hit_into(caster, target, trap_amount, lethal, updates);
+        lethal
     }
 
     /// 施加伤害并允许调用方自定义受击消息。
@@ -974,6 +992,7 @@ impl CombatRuntime {
         let Some(target_entity) = self.entities.get_mut(target) else {
             panic!("unknown runtime damage target entity: {}", target.0);
         };
+        let trap_amount = Self::trap_hit_amount(caster, target, target_entity, amount);
         let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let killed = target_entity.runtime.hp == 0 && target_entity.runtime.alive;
@@ -987,8 +1006,12 @@ impl CombatRuntime {
         self.relay_quilt_damage(caster, target, amount, updates);
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
         if killed {
-            self.mark_dead_with_linked_minions_into(target, team, updates);
+            // 通用伤害入口先登记退场，再由调用方处理 DIE 钩子。
+            // 衰亡要保留到护身符的判定结束。
+            self.entities.get_mut(target).unwrap().runtime.trap_durability = 0;
+            self.remove_dead_entity_and_linked_minions_into(target, team, updates);
         }
+        self.settle_trap_after_hit_into(caster, target, trap_amount, killed, updates);
         killed
     }
 
@@ -1006,6 +1029,7 @@ impl CombatRuntime {
             .entities
             .get_mut(target)
             .unwrap_or_else(|| panic!("unknown runtime poison target entity: {}", target.0));
+        let trap_amount = Self::trap_hit_amount(caster, target, target_entity, amount);
         let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let was_alive = target_entity.runtime.alive;
@@ -1014,11 +1038,13 @@ impl CombatRuntime {
         self.return_void_after_damage(caster, target, actual_damage, updates);
         self.relay_quilt_damage(caster, target, amount, updates);
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
-        was_alive
+        let lethal = was_alive
             && self
                 .entities
                 .get(target)
-                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive)
+                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive);
+        self.settle_trap_after_hit_into(caster, target, trap_amount, lethal, updates);
+        lethal
     }
 
     /// 施加驱散攻击伤害。
@@ -1042,6 +1068,7 @@ impl CombatRuntime {
         let Some(target_entity) = self.entities.get_mut(target) else {
             panic!("unknown runtime disperse damage target entity: {}", target.0);
         };
+        let trap_amount = Self::trap_hit_amount(caster, target, target_entity, amount);
         let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
         let was_alive = target_entity.runtime.alive;
@@ -1058,11 +1085,13 @@ impl CombatRuntime {
         if actual_damage > 0 && survived_hit {
             self.rc_thunder_on_attack(target, caster, updates);
         }
-        was_alive
+        let lethal = was_alive
             && self
                 .entities
                 .get(target)
-                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive)
+                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive);
+        self.settle_trap_after_hit_into(caster, target, trap_amount, lethal, updates);
+        lethal
     }
 
     /// 中毒层数被清零时播报解除消息。
@@ -1108,7 +1137,7 @@ impl CombatRuntime {
         unavoidable: bool,
         updates: &RunUpdates,
     ) {
-        if !self.control.passive_decision_mode() {
+        if !self.control.passive_decision_mode() || self.entities.get(target).is_some_and(|entity| entity.runtime.is_withered()) {
             return;
         }
         if self.control.damage_batch().and_then(|batch| batch.evade).is_some() {
@@ -1159,6 +1188,9 @@ impl CombatRuntime {
         unavoidable: bool,
         updates: Option<&RunUpdates>,
     ) -> bool {
+        if self.entities.get(target).is_some_and(|entity| entity.runtime.is_withered()) {
+            return false;
+        }
         if self.control.passive_decision_mode() {
             if let Some(decision) = self.control.take_evade_decision() {
                 return !decision.unavoidable && decision.activate && decision.success;
@@ -1314,6 +1346,13 @@ impl CombatRuntime {
 
     /// 标记目标死亡并清理链接使魔；有延迟自杀使魔时先移主后清使魔。
     pub fn mark_dead_with_linked_minions_into(&mut self, owner: EntityIdx, team: usize, updates: &mut RunUpdates) {
+        let runtime = &mut self.entities.get_mut(owner).unwrap().runtime;
+        runtime.trap_durability = 0;
+        runtime.wither_actions = 0;
+        self.remove_dead_entity_and_linked_minions_into(owner, team, updates);
+    }
+
+    fn remove_dead_entity_and_linked_minions_into(&mut self, owner: EntityIdx, team: usize, updates: &mut RunUpdates) {
         let has_deferred_self_death_minion = self.entities.iter().any(|(idx, entity)| {
             idx != owner
                 && entity.runtime.owner == owner
@@ -1401,6 +1440,8 @@ impl CombatRuntime {
             };
             minion_entity.runtime.hp = 0;
             minion_entity.runtime.alive = false;
+            minion_entity.runtime.trap_durability = 0;
+            minion_entity.runtime.wither_actions = 0;
             let team = minion_entity.runtime.team;
             self.world.mark_dead(minion, team);
             updates.add_newline();

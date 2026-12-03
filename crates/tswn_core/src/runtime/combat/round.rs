@@ -17,6 +17,7 @@ enum ActionRollRule {
     Charge,
     Absorb,
     Iron,
+    Trap,
     Accumulate,
     Assassinate,
     Summon,
@@ -33,6 +34,7 @@ impl ActionRollRule {
             BuiltinActiveSkill::Charge => Self::Charge,
             BuiltinActiveSkill::Absorb if smart => Self::Absorb,
             BuiltinActiveSkill::Iron => Self::Iron,
+            BuiltinActiveSkill::Trap => Self::Trap,
             BuiltinActiveSkill::Accumulate => Self::Accumulate,
             BuiltinActiveSkill::Assassinate if smart => Self::Assassinate,
             BuiltinActiveSkill::Summon => Self::Summon,
@@ -410,6 +412,7 @@ impl CombatRuntime {
                 updates.add_newline();
             }
             self.drain_post_action_chain_into(action.actor, &mut updates);
+            self.tick_wither_after_action_into(action.actor, &mut updates);
             if !BUILTIN_DUEL && self.has_boss_entities {
                 self.end_return_void_action(action.actor);
                 self.end_rosmontic_action(action.actor, &mut updates);
@@ -1172,6 +1175,12 @@ impl CombatRuntime {
                 })
             }
             PlannedSkill::Builtin(skill) => {
+                if skill == BuiltinActiveSkill::Trap && !self.plain_action_skill_allowed(actor, skill, 0, targeting.smart) {
+                    return Err(PlannedActionError::NoValidTarget {
+                        actor: actor_id,
+                        skill: planned.skill,
+                    });
+                }
                 let fixed_lane = self
                     .planned_skill_lane(actor, skill)
                     .ok_or(PlannedActionError::SkillNotEquipped { actor: actor_id, skill })?;
@@ -1225,6 +1234,7 @@ impl CombatRuntime {
                     | BuiltinActiveSkill::Revive
                     | BuiltinActiveSkill::Haste
                     | BuiltinActiveSkill::Iron
+                    | BuiltinActiveSkill::Trap
                     | BuiltinActiveSkill::Charge
                     | BuiltinActiveSkill::Accumulate
                     | BuiltinActiveSkill::Summon
@@ -1338,12 +1348,14 @@ impl CombatRuntime {
             BuiltinActiveSkill::Haste => self.select_plain_haste_targets(actor, smart),
             BuiltinActiveSkill::Heal => self.select_plain_heal_targets(actor, smart),
             BuiltinActiveSkill::Slow => self.select_plain_slow_targets(actor, smart),
+            BuiltinActiveSkill::Wither => self.select_plain_wither_targets(actor),
             BuiltinActiveSkill::Exchange => self.select_plain_exchange_targets(actor, smart),
             BuiltinActiveSkill::Revive => self.select_plain_revive_targets(actor, smart),
             BuiltinActiveSkill::Disperse => self.select_plain_disperse_targets(actor, smart),
             BuiltinActiveSkill::Assassinate => self.select_plain_assassinate_targets(actor, smart),
             BuiltinActiveSkill::Possess => self.select_plain_possess_targets(actor, smart),
             BuiltinActiveSkill::Iron
+            | BuiltinActiveSkill::Trap
             | BuiltinActiveSkill::Charge
             | BuiltinActiveSkill::Accumulate
             | BuiltinActiveSkill::Summon
@@ -1726,7 +1738,8 @@ impl CombatRuntime {
             BuiltinActiveSkill::Exchange => self.select_plain_exchange_targets(actor, smart),
             BuiltinActiveSkill::Revive => self.select_plain_revive_targets(actor, smart),
             BuiltinActiveSkill::Disperse => self.select_plain_disperse_targets(actor, smart),
-            BuiltinActiveSkill::Iron => smallvec::smallvec![actor],
+            BuiltinActiveSkill::Iron | BuiltinActiveSkill::Trap => smallvec::smallvec![actor],
+            BuiltinActiveSkill::Wither => self.select_plain_wither_targets(actor),
             BuiltinActiveSkill::Clone => smallvec::smallvec![actor],
             BuiltinActiveSkill::Charge => smallvec::smallvec![actor],
             BuiltinActiveSkill::Accumulate => smallvec::smallvec![actor],
@@ -2024,13 +2037,19 @@ impl CombatRuntime {
                 }
             }
             ActionRollRule::Iron => {
-                if self
-                    .entities
-                    .get(actor)
-                    .and_then(|entity| entity.states.entry(PLAIN_IRON_STATE_KEY))
-                    .and_then(StateEntry::iron_value)
-                    .is_some_and(|(protect, step)| protect > 0 && step > 0)
+                let entity = self.entities.get(actor).unwrap();
+                if (smart && entity.runtime.is_withered())
+                    || entity
+                        .states
+                        .entry(PLAIN_IRON_STATE_KEY)
+                        .and_then(StateEntry::iron_value)
+                        .is_some_and(|(protect, step)| protect > 0 && step > 0)
                 {
+                    return false;
+                }
+            }
+            ActionRollRule::Trap => {
+                if self.entities.get(actor).unwrap().runtime.trap_durability > 0 {
                     return false;
                 }
             }

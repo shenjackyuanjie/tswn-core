@@ -350,7 +350,9 @@ impl CombatRuntime {
             };
             let target = candidates[picked];
             let valid = self.entities.get(target).is_some_and(|entity| {
-                if smart {
+                if entity.runtime.is_withered() {
+                    true
+                } else if smart {
                     entity.runtime.hp + 80 < entity.template.max_hp
                 } else {
                     entity.runtime.hp < entity.template.max_hp
@@ -425,10 +427,14 @@ impl CombatRuntime {
                         | StatePayload::Slow { .. }
                 )
             })
-            .count() as i32;
+            .count() as i32
+            + i32::from(entity.runtime.is_withered());
         let damaged = (entity.template.max_hp - entity.runtime.hp).max(0) + negative_state_count * 64;
         damaged as f64 * entity.runtime.attr_sum.max(1) as f64
     }
+
+    /// 治愈魔法的基础回量，未按目标缺失体力截断。
+    pub fn plain_heal_amount_from_atp(atp: f64) -> i32 { ceil_damage_to_i32(atp / 60.0).max(1) }
 
     /// 治疗技能：按魔法威力回复体力，同时清除目标全部负面状态。
     pub fn drain_plain_heal_skill_into(
@@ -449,17 +455,24 @@ impl CombatRuntime {
             .unwrap_or_else(|| panic!("unknown runtime heal actor: {}", actor.0))
             .runtime
             .get_at(true, &mut self.rng);
-        let missing_hp = {
+        let (missing_hp, withered) = {
             let target_entity = self
                 .entities
                 .get(target)
                 .unwrap_or_else(|| panic!("unknown runtime heal target: {}", target.0));
-            (target_entity.template.max_hp - target_entity.runtime.hp).max(0)
+            (
+                (target_entity.template.max_hp - target_entity.runtime.hp).max(0),
+                target_entity.runtime.is_withered(),
+            )
         };
-        if missing_hp <= 0 {
+        if missing_hp == 0 && !withered {
             return;
         }
-        let heal = ((atp / 60.0).ceil() as i32).clamp(1, missing_hp);
+        let heal = if missing_hp > 0 {
+            Self::plain_heal_amount_from_atp(atp).min(missing_hp)
+        } else {
+            0
+        };
         if crate::debug::debug_heal() {
             let owner = self.entities.get(actor).expect("runtime heal owner should exist");
             let target_entity = self.entities.get(target).expect("runtime heal target should exist");
@@ -563,10 +576,12 @@ impl CombatRuntime {
             (had_berserk, had_charm, had_curse, had_ice, had_poison, had_slow)
         };
 
-        let mut recover_update =
-            crate::runtime::update::RunUpdate::new("[1]回复体力[2]点", actor.0 as usize, target.0 as usize, 0);
-        recover_update.param = Some(heal as u32);
-        updates.add(recover_update);
+        if heal > 0 {
+            let mut recover_update =
+                crate::runtime::update::RunUpdate::new("[1]回复体力[2]点", actor.0 as usize, target.0 as usize, 0);
+            recover_update.param = Some(heal as u32);
+            updates.add(recover_update);
+        }
 
         for (had_state, message) in [
             (had_berserk, "[1]从[狂暴]中解除"),
@@ -583,6 +598,9 @@ impl CombatRuntime {
                     self.quilt_thaw(target, updates);
                 }
             }
+        }
+        if withered {
+            self.clear_wither_into(target, updates);
         }
 
         let next_level = if current_level > 8 { current_level - 1 } else { current_level };

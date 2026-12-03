@@ -98,8 +98,8 @@ impl CombatRuntime {
             .unwrap_or_else(|| panic!("runtime half target disappeared: {}", target.0))
             .runtime
             .hp = new_hp;
-        self.relay_quilt_damage(actor, target, damage, updates);
-        self.drain_plain_post_damage_skill_chain_into(target, damage, actor, updates);
+        self.relay_quilt_damage_with_trap(actor, target, damage, false, updates);
+        self.drain_plain_post_damage_skill_chain_with_share_into(target, damage, actor, false, updates);
         // 瘟疫本身按百分比保底留下 1 HP，但 on_damaged 中的使魔分摊可能击倒 owner，
         // 并把当前活动使魔标记为 0 HP，等待外层伤害调用方完成致死链。
         let target_needs_lethal = self
@@ -662,8 +662,8 @@ impl CombatRuntime {
             ((target_hp - owner_hp) * 2).max(0) as u32,
         ));
         if target_hp > owner_hp {
-            self.relay_quilt_damage(actor, target, target_hp - owner_hp, updates);
-            self.drain_plain_post_damage_skill_chain_into(target, target_hp - owner_hp, actor, updates);
+            self.relay_quilt_damage_with_trap(actor, target, target_hp - owner_hp, false, updates);
+            self.drain_plain_post_damage_skill_chain_with_share_into(target, target_hp - owner_hp, actor, false, updates);
             // 生命之轮直接改写 HP 后仍会调用 legacy on_damaged；若伤害分摊等
             // post_damage 回调把目标压到 0 HP，必须在当前技能内完成死亡与 KILL 链。
             let target_needs_lethal = self

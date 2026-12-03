@@ -87,6 +87,10 @@ pub const WEAPON_XUAN_YUE_COUNTER_SKILL_KEY: usize = 46;
 pub const WEAPON_RINICK_ICE_AGE_SKILL_KEY: usize = 47;
 /// Rinick 身份分支的尤里控制追加技能键。
 pub const WEAPON_RINICK_YURI_CONTROL_SKILL_KEY: usize = 48;
+/// 仅显式配置的陷阱技能槽。
+pub const TRAP_SKILL_KEY: usize = 49;
+/// 仅显式配置的衰亡技能槽。
+pub const WITHER_SKILL_KEY: usize = 50;
 /// 召唤物普通技能键的基址；实际键为 `基址 + 技能 id`。
 pub const SUMMON_MINION_NORMAL_SKILL_KEY_BASE: usize = 80;
 /// 召唤物分担伤害在分类技能表中的键。
@@ -262,6 +266,13 @@ impl SkillLoadoutSpec {
                 skill_name_to_id(name)
             }
         };
+        for key in [TRAP_SKILL_KEY, WITHER_SKILL_KEY] {
+            if skills.iter().any(|(name, _)| key_for_name(name) == Some(key))
+                || effective_skills.into_iter().flatten().any(|(name, _)| key_for_name(name) == Some(key))
+            {
+                entries.push(empty_entry(key, BuiltinSkillRef::Normal(key)));
+            }
+        }
         for (name, boost) in skills {
             let Some(key) = key_for_name(name) else { continue };
             if active_order.contains(&key) {
@@ -322,6 +333,12 @@ impl SkillLoadoutSpec {
                 BuiltinSkillRef::Normal(id @ 0..=24) => {
                     let weight = remaining * level.min(128.0);
                     remaining *= 1.0 - EFFECTIVE_SKILL_CONSUMPTION[id] * level.min(128.0) / 128.0;
+                    weight
+                }
+                BuiltinSkillRef::Normal(TRAP_SKILL_KEY | WITHER_SKILL_KEY) => {
+                    let probability = level.min(128.0) / 128.0;
+                    let weight = remaining * level.min(128.0);
+                    remaining *= 1.0 - probability;
                     weight
                 }
                 BuiltinSkillRef::Normal(25..=34) => level,
@@ -649,6 +666,8 @@ pub fn skill_name_to_id(name: &str) -> Option<usize> {
         "upgrade" => Some(33),
         "hide" => Some(34),
         "none" => Some(35),
+        "trap" => Some(TRAP_SKILL_KEY),
+        "wither" => Some(WITHER_SKILL_KEY),
         _ => normalized.parse().ok().filter(|id| *id < 40),
     }
 }
@@ -657,6 +676,8 @@ pub fn skill_name_to_id(name: &str) -> Option<usize> {
 /// 命名表之外返回 `skill<id>`。
 pub fn skill_name_for_export(skill_id: usize) -> String {
     let name = match skill_id {
+        TRAP_SKILL_KEY => "trap",
+        WITHER_SKILL_KEY => "wither",
         0 => "fire",
         1 => "ice",
         2 => "thunder",

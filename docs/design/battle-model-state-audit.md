@@ -57,7 +57,9 @@
 
 ## 契约与校验
 
-技能映射由 `MODEL_SKILL_EXPORTS` 固定，当前 47 项占用约定的 1–50 空间中的 1–47（48–50 预留）。新增处理器、重排顺序或改变含义时，必须同时更新本审计、评估 `MODEL_STATE_SCHEMA_VERSION` 是否需要升级，并更新锁定映射的测试；不能静默重新解释已有数据。技能 ID、legacy key 与 fixed lane 是三个不同概念，不得互换。
+技能映射由 `MODEL_SKILL_EXPORTS` 固定，当前 49 项占用约定的 1–50 空间中的 1–49（50 预留）。新增处理器、重排顺序或改变含义时，必须同时更新本审计、评估 `MODEL_STATE_SCHEMA_VERSION` 是否需要升级，并更新锁定映射的测试；不能静默重新解释已有数据。技能 ID、legacy key 与 fixed lane 是三个不同概念，不得互换。
+
+陷阱和衰亡分别追加模型技能编号 48、49。实体运行态的可选字段 `trap_durability` 保存陷阱剩余耐久，`wither_actions` 保存衰亡剩余行动数。旧快照的 `trap_actions` 仍表示旧版陷阱剩余行动数，编码时独立于耐久表示。缺少对应字段时按状态不存在处理，沿用当前 schema 版本。
 
 `BattleModelState::validate` 检查实体 ID、空槽范围、输入队伍、世界顺序、owner/root_owner、保护链、暗杀/反击目标、毒/魅惑及感染/Boss 引用。Parquet 校验层另外检查对局行序、标签唯一性、样本轮数、终局排除、样本计数和集合隔离。
 
@@ -65,6 +67,6 @@
 
 ## 当前源码依据
 
-- [runtime/model_state.rs](../../crates/tswn_core/src/runtime/model_state/mod.rs)：状态投影、实体引用校验、schema 版本、47 项技能映射，以及压缩状态和 slot 的投影测试。
+- [runtime/model_state.rs](../../crates/tswn_core/src/runtime/model_state/mod.rs)：状态投影、实体引用校验、schema 版本、49 项技能映射，以及压缩状态和 slot 的投影测试。
 - [BattleModelSession](../../crates/tswn_core/src/cli_api/battle/model_session.rs)：复用 BattleDriver 的推进边界；同 seed 与回放逐边界一致、重复读取无副作用和 sticky failure 回归。
 - [generate.rs](../../crates/tswn_pwp/src/generate.rs)、[storage.rs](../../crates/tswn_pwp/src/storage.rs)、[validate.rs](../../crates/tswn_pwp/src/validate.rs)：两遍采样、Parquet 存储与数据集级校验。

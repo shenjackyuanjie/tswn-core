@@ -88,6 +88,12 @@ impl CombatRuntime {
             BuiltinActiveSkill::Iron => {
                 self.drain_plain_iron_skill_into(actor, updates);
             }
+            BuiltinActiveSkill::Trap => {
+                self.arm_trap_into(actor, updates);
+            }
+            BuiltinActiveSkill::Wither => {
+                self.drain_plain_wither_skill_into(actor, prepared.targets, updates);
+            }
             BuiltinActiveSkill::Clone => {
                 self.drain_plain_clone_skill_into(actor, prepared.selected.fixed_lane, updates);
             }
