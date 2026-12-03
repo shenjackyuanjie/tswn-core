@@ -53,7 +53,7 @@ export function buildPlayerDetailHtml(player, state, canEditNickname) {
   ].join("");
 
   return `
-    <div class="detail-name">${escapeHtml(displayName)}</div>
+    <div class="detail-name">${escapeHtml(displayName)}${source?.weapon_name ? `<span class="weapon-name">+${escapeHtml(source.weapon_name)}</span>` : ""}</div>
     <div class="detail-subtitle">${canEditNickname ? "昵称会按 ID 名持久化，并应用到当前及后续回放。" : source?.resource_mode === "none" ? "2.0角色当前状态。" : "召唤物或临时单位暂不支持保存昵称。"}</div>
     <dl class="detail-grid">${rows}</dl>
   `;

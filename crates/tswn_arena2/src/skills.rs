@@ -83,7 +83,9 @@ pub struct SkillSet {
 }
 impl SkillSet {
     /// 名字洗牌后仍取十六组四数最小值，沿用阈值、末位翻倍与槽位强化。
-    pub fn from_name(base: &[u8; 128], rng: &mut Random) -> Self {
+    pub fn from_name(base: &[u8; 128], rng: &mut Random) -> Self { Self::from_name_with_bonus(base, rng, None) }
+    /// 武器新增的技能先标记强化，再执行原有末位翻倍和槽位加成。
+    pub fn from_name_with_bonus(base: &[u8; 128], rng: &mut Random, bonus: Option<(usize, u32)>) -> Self {
         assert!(NAMES.len() <= SKILL_CAPACITY, "技能注册不能超过70项");
         let mut order: Vec<_> = (0..NAMES.len()).chain(SKILL_CAPACITY..SKILL_CAPACITY + 5).collect();
         rng.shuffle(&mut order);
@@ -95,6 +97,12 @@ impl SkillSet {
             if key < NAMES.len() && small > 10 {
                 levels[key] = u32::from(small - 10);
             }
+        }
+        if let Some((key, value)) = bonus.filter(|(key, _)| *key < NAMES.len()) {
+            if levels[key] == 0 {
+                boosted[key] = true;
+            }
+            levels[key] = levels[key].saturating_add(value);
         }
         for &key in order.iter().rev() {
             if key < NAMES.len() && is_active(key) && levels[key] > 0 {

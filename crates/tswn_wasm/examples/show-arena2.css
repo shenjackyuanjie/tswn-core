@@ -61,3 +61,14 @@
 @media(max-width:900px) {
  .arena2-active #settingsSidebar { position:absolute; inset:0 0 0 auto; width:min(360px,calc(100% - 20px)); }
 }
+/* 武器增减紧随装备后数值，使用较小字号并保持原属性行布局。 */
+.arena2-active .weapon-stat-value { color:#111; }
+.arena2-active .weapon-stat-delta { font-size:.85em; }
+.arena2-active .weapon-stat-delta.is-positive { color:#1769c2; }
+.arena2-active .weapon-stat-delta.is-negative { color:#c62828; }
+.arena2-active[data-theme="dark"] .weapon-stat-value { color:var(--ink); }
+.arena2-active[data-theme="dark"] .weapon-stat-delta.is-positive { color:#79b7ff; }
+.arena2-active[data-theme="dark"] .weapon-stat-delta.is-negative { color:#ff9090; }
+/* 装备后缀紧接名字，统一使用小一号蓝字。 */
+.arena2-active .weapon-name { color:#1769c2; font-size:.85em; font-weight:normal; }
+.arena2-active[data-theme="dark"] .weapon-name { color:#79b7ff; }

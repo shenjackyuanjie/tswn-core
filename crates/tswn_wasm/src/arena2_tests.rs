@@ -52,3 +52,18 @@ fn arena2_physical_attack_uses_original_random_power_formula() {
         }
     }
 }
+
+#[test]
+fn arena2_generic_weapon_attributes_match_original_without_builtin_overrides() {
+    for raw in ["alpha@red+saber@red", "名字@普通队+剑@普通队", "1@1+剑@1"] {
+        let input = NamerenaInput::parse(raw).unwrap();
+        let original = PreparedRoster::build(&input, tswn_core::namerena::eval_name::DEFAULT_EVAL_RQ).unwrap();
+        let next = Character::from_name(raw).unwrap();
+        assert_eq!(next.attrs[..7], original.players[0].attrs[..7], "{raw}");
+        assert_eq!(next.attrs[8], original.players[0].attrs[7], "{raw}");
+    }
+    assert_eq!(
+        crate::arena2_name_icon("1@1+剑@1".into()),
+        crate::arena2_name_icon("1@1".into())
+    );
+}

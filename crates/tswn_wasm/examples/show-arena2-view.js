@@ -2,10 +2,10 @@
 export function arena2States(snapshot) {
   return snapshot.members.map(({team_index,character:c,owner_id,minion_kind},id)=>({
     id,team_index,input_team_index:team_index,display_index:id,owner_id:owner_id??null,minion_kind:minion_kind??null,
-    id_name:c.name,display_name:c.name,_raw_display_name:c.raw,
+    id_name:c.name,display_name:c.weapon?c.raw.split('+')[0]:c.name,_raw_display_name:c.raw,weapon_name:c.weapon?.name??null,
     icon_class_id:1000000+arena2RootOwner(snapshot,id),player_type:'Normal',hp:c.hp,max_hp:c.attrs[8],alive:c.hp>0,
     attack:c.attrs[0],defense:c.attrs[1],speed:c.attrs[2]+160,agility:c.attrs[3],magic:c.attrs[4],resistance:c.attrs[5],wisdom:c.attrs[6],momentum:c.momentum,
-    resource_mode:'none',
+    resource_mode:'none',weapon_delta:c.weapon?.attr_delta??null,
     shield:c.positive.shield,max_shield:c.positive.shield,frozen:c.frozen_turns>0,
     status_labels:[...(c.frozen_turns?['冰冻 '+c.frozen_turns]:[]),...(c.positive.iron?['铁壁']:[]),...(c.positive.haste_turns?['加速 '+c.positive.haste_turns]:[]),...(c.positive.charge?['蓄力']:[]),...(c.positive.accumulate?['聚气']:[]),...(c.pending_backstab!=null?['潜行']:[]),...arena2NegativeLabels(c.negative)],
   }));

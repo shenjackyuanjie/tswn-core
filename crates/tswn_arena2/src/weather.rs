@@ -87,9 +87,9 @@ pub fn canonical_groups(mut groups: Vec<Vec<Character>>) -> Result<Vec<Vec<Chara
         return Err("初始角色最多256名".into());
     }
     for group in &mut groups {
-        group.sort_by(|a, b| (&a.name, &a.team).cmp(&(&b.name, &b.team)));
+        group.sort_by(|a, b| a.identity_key().cmp(&b.identity_key()));
     }
-    groups.sort_by(|a, b| a.iter().map(|p| (&p.name, &p.team)).cmp(b.iter().map(|p| (&p.name, &p.team))));
+    groups.sort_by(|a, b| a.iter().map(Character::identity_key).cmp(b.iter().map(Character::identity_key)));
     Ok(groups)
 }
 /// 编码层级和长度，避免用换行/@拼接造成不同分队碰撞。
@@ -104,7 +104,12 @@ pub fn battle_material(groups: &[Vec<Character>], seed: &str) -> Vec<u8> {
     for group in groups {
         bytes.extend_from_slice(&(group.len() as u32).to_le_bytes());
         for player in group {
-            append(player.name.as_bytes(), &mut bytes);
+            // 装备是完整参战身份的一部分；无武器名字的既有材料保持原样。
+            if let Some(weapon) = &player.weapon {
+                append(format!("{}+{}", player.name, weapon.name).as_bytes(), &mut bytes);
+            } else {
+                append(player.name.as_bytes(), &mut bytes);
+            }
             append(player.team.as_bytes(), &mut bytes);
         }
     }

@@ -1,7 +1,7 @@
-import { renderPlayers, statsPanelHtml, buildFrameRows } from "./show-render.js?v=20261203-weather-sp";
+import { renderPlayers, statsPanelHtml, buildFrameRows } from "./show-render.js?v=20261203-weapon-delta";
 import { buildIconClassCss } from "./show-utils.js?v=20261119-id-prefix";
-import { buildPlayerDetailHtml } from "./show-detail.js?v=20261203-weather-sp";
-import { arena2States, arena2Frame, arena2Weather } from "./show-arena2-view.js?v=20261203-skills-fix";
+import { buildPlayerDetailHtml } from "./show-detail.js?v=20261203-weapon-delta";
+import { arena2States, arena2Frame, arena2Weather } from "./show-arena2-view.js?v=20261203-weapon-delta";
 
 /** 复用原版输入、状态表和结构化日志，2.0只拥有独立战斗状态。 */
 export function createArena2Workspace({host,loadApi,input,inputPanel,inputStatus,start,pause,normal,fast,turbo,refresh}) {

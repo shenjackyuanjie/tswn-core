@@ -42,6 +42,10 @@ import {
   renderIconSprite,
 } from "./show-utils.js?v=20261119-id-prefix";
 
+/** 武器名字已由引擎规范化，单独着色并转义，不参与角色编号。 */
+export function weaponNameHtml(player){
+  return player?.weapon_name?'<span class="weapon-name">+'+escapeHtml(player.weapon_name)+'</span>':'';
+}
 function playerIconClassId(player) {
   return player?.icon_class_id ?? player?.id;
 }
@@ -97,7 +101,7 @@ export function actorToken(player, state, previousState, update, { showHp = true
   const nameClass = `actor-name${isKnockout ? " namedie" : ""}`;
   const vitals = hpBar || shieldBar ? `<span class="actor-vitals">${hpBar}${shieldBar}</span>` : "";
 
-  return `<span class="actor-token${hpClass}${shieldClass}" data-player-id="${player.id}"><span class="actor-avatar-wrap">${renderIconSprite(playerIconClassId(player), "msg-avatar icon-sprite")}</span><span class="${nameClass}">${vitals}${escapeHtml(replayDisplayName(player, player.id))}</span></span>`;
+  return `<span class="actor-token${hpClass}${shieldClass}" data-player-id="${player.id}"><span class="actor-avatar-wrap">${renderIconSprite(playerIconClassId(player), "msg-avatar icon-sprite")}</span><span class="${nameClass}">${vitals}${escapeHtml(replayDisplayName(player, player.id))}${weaponNameHtml(player)}</span></span>`;
 }
 
 /**
@@ -457,7 +461,7 @@ export function renderPlayers(
                             <td class="player-name-cell">
                                 <div class="player-name-wrap">
                                     ${renderIconSprite(playerIconClassId(player), "sgl icon-sprite")}
-                                    <span class="${nameClass}">${escapeHtml(replayDisplayName(state, player.id))}</span>
+                                    <span class="${nameClass}">${escapeHtml(replayDisplayName(state, player.id))}${weaponNameHtml(state)}</span>
                                     <button type="button" class="detail-btn" data-player-detail-id="${player.id}" title="打开角色详情" aria-label="打开角色详情">i</button>
                                 </div>
                                 <div class="hpwrap compact" style="width:${totalWidth}px">
@@ -594,7 +598,7 @@ export function renderPlayers(
       const nameEl = row.querySelector(".player-name-wrap .name, .player-name-wrap .namedie");
       if (nameEl) {
         nameEl.className = nameClass;
-        nameEl.textContent = replayDisplayName(state, player.id);
+        nameEl.innerHTML = escapeHtml(replayDisplayName(state, player.id)) + weaponNameHtml(state);
       }
 
       const hpwrapEl = row.querySelector(".hpwrap");
@@ -778,7 +782,7 @@ function structuredClipHtml(clip, playersById) {
       const source = stateMap.get(part.player_id) ?? previousStateMap.get(part.player_id)
         ?? playersById.get(part.player_id) ?? { id: part.player_id, display_name: part.text };
       return escapeHtml(replayDisplayName(part.display_label != null
-        ? { ...source, display_label: part.display_label } : source, part.player_id));
+        ? { ...source, display_label: part.display_label } : source, part.player_id)) + weaponNameHtml(source);
     }).join("");
     return `<span class="winner-row">${text}</span>`;
   }
@@ -891,6 +895,16 @@ function isMd5Boss(state) {
   return state?.player_type === "Boss" && identity === "md5";
 }
 
+/** 仅有装备数据的角色显示武器差值，普通回放保留原来的数字结构。 */
+export function weaponStatHtml(value,state,index){
+  const text=escapeHtml(value);
+  if(!Array.isArray(state?.weapon_delta))return text;
+  const delta=state.weapon_delta[index];
+  const main='<span class="weapon-stat-value">'+text+'</span>';
+  if(!Number.isFinite(delta)||delta===0)return main;
+  const signed=(delta>0?'+':'')+delta;
+  return main+'<span class="weapon-stat-delta '+(delta>0?'is-positive':'is-negative')+'" title="武器变化 '+signed+'">'+escapeHtml(signed)+'</span>';
+}
 /** 战斗属性表：每个角色一行，全部保留并由容器限制可见行数。 */
 export function statsPanelHtml(states) {
   if (!Array.isArray(states) || !states.length) {
@@ -910,12 +924,12 @@ export function statsPanelHtml(states) {
         }
         const attrs = isMd5Boss(s)
           ? `<span>攻 ${MD5_DISPLAY_STATS.attack}</span><span>防 ${MD5_DISPLAY_STATS.defense}</span><span>速 ${MD5_DISPLAY_STATS.speed}</span><span>技 ${MD5_DISPLAY_STATS.skill}</span><span>运 ${MD5_DISPLAY_STATS.luck}</span>`
-          : `<span>攻 ${displayBattleAttribute(s.attack, "attack", s)}</span><span>防 ${displayBattleAttribute(s.defense, "defense", s)}</span><span>速 ${displayBattleAttribute(s.speed, "speed", s)}</span><span>敏 ${displayBattleAttribute(s.agility, "agility", s)}</span><span>魔 ${displayBattleAttribute(s.magic, "magic", s)}</span><span>抗 ${displayBattleAttribute(s.resistance, "resistance", s)}</span><span>智 ${displayBattleAttribute(s.wisdom, "wisdom", s)}</span>`;
+          : [["攻","attack",0],["防","defense",1],["速","speed",2],["敏","agility",3],["魔","magic",4],["抗","resistance",5],["智","wisdom",6]].map(([label,key,index])=>`<span>${label} ${weaponStatHtml(displayBattleAttribute(s[key],key,s),s,index)}</span>`).join("");
         return `<div class="battle-stat-row${alive ? "" : " is-dead"}">
       <span class="battle-stat-icon">${icon}</span>
-      <span class="battle-stat-name">${escapeHtml(s.display_name ?? s.id_name ?? String(s.id))}</span>
-      <span class="battle-stat-hp">HP ${hp}/${maxHp}</span>
-      ${attrs}${Number.isFinite(s.momentum) ? `<span>势 ${s.momentum}</span>` : ""}
+      <span class="battle-stat-name">${escapeHtml(s.display_name ?? s.id_name ?? String(s.id))}${weaponNameHtml(s)}</span>
+      <span class="battle-stat-hp">HP ${hp}/${weaponStatHtml(maxHp,s,8)}</span>
+      ${attrs}${Number.isFinite(s.momentum) ? `<span>势 ${weaponStatHtml(s.momentum,s,7)}</span>` : ""}
     </div>`;
       })
       .join("");

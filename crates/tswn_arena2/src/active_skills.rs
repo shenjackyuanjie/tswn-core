@@ -301,16 +301,18 @@ impl Battle {
         let index = self.members.len();
         child.name = format!("{}?{}", child.name, index);
         child.raw = format!("{}@{}", child.name, child.team);
+        if let Some(weapon) = &child.weapon {
+            child.raw.push('+');
+            child.raw.push_str(&weapon.name);
+        }
         child.positive = PositiveEffects::default();
         child.negative = NegativeEffects::default();
         child.pending_backstab = None;
         child.frozen_turns = 0;
         let kind = match id {
             22 => {
-                for value in &mut child.attrs[..7] {
-                    *value = (*value / 2).max(1);
-                }
-                child.attrs[8] = (child.attrs[8] / 2).max(1);
+                child.scale_combat_attrs(1, 2);
+                child.scale_max_hp(1, 2);
                 child.hp = child.attrs[8] as i32;
                 for skill in 0..skills::SKILL_CAPACITY {
                     child.skills.set_level(skill, 0);
@@ -322,10 +324,9 @@ impl Battle {
                 if !charge {
                     let owner = &mut self.members[a].character;
                     owner.hp = (owner.hp + 1) / 2;
-                    for value in &mut owner.attrs[..7] {
-                        *value = (*value * 3 / 4).max(1);
-                    }
+                    owner.scale_combat_attrs(3, 4);
                     child.attrs = owner.attrs;
+                    child.weapon = owner.weapon.clone();
                     child.hp = owner.hp;
                 }
                 let level = self.members[a].character.skills.level(id).unwrap_or(1);
@@ -337,6 +338,10 @@ impl Battle {
             }
             _ => {
                 child.attrs[8] = 1;
+                if let Some(weapon) = &mut child.weapon {
+                    weapon.base_attrs[8] = 1;
+                    weapon.refresh_delta(&child.attrs);
+                }
                 child.hp = 1;
                 for skill in 0..skills::SKILL_CAPACITY {
                     child.skills.set_level(skill, 0);

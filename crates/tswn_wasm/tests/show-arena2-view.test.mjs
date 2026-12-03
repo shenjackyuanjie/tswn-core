@@ -57,3 +57,27 @@ test('多段技能使用明确的事件主体与逐段HP，召唤物沿用本体
  const html=buildFrameRows(view,2,arena2States(snapshot),new Map(view.states.map(s=>[s.id,s]))).map(c=>c.html).join('');
  assert.match(html,/skill-token[^>]*>火球术/);assert.match(html,/child/);assert.doesNotMatch(html,/<script>/);
 });
+
+test('顶栏显示装备后数字并将正负差值分为独立的小字节点',()=>{
+ const state={...arena2States(snapshot)[0],attack:39,defense:14,weapon_delta:[25,-10,0,0,0,0,0,0,20]};
+ const html=statsPanelHtml([state]);
+ assert.match(html,/weapon-stat-value">75<\/span><span class="weapon-stat-delta is-positive"[^>]*>\+25/);
+ assert.match(html,/weapon-stat-value">50<\/span><span class="weapon-stat-delta is-negative"[^>]*>-10/);
+ assert.doesNotMatch(html,/>\+0</);assert.match(html,/HP 100\/<span class="weapon-stat-value">100/);
+ const equipped=structuredClone(snapshot);equipped.members[0].character.weapon={attr_delta:state.weapon_delta};
+ assert.deepEqual(arena2States(equipped)[0].weapon_delta,state.weapon_delta);
+ assert.doesNotMatch(statsPanelHtml(arena2States(snapshot)),/weapon-stat-/);
+});
+
+test('规范武器名以独立蓝字后缀出现在顶栏、名单和日志中且安全转义',()=>{
+ const equipped=structuredClone(snapshot);const c=equipped.members[0].character;
+ c.name='1';c.raw='1@1+剑@1';c.weapon={name:'剑@1',attr_delta:Array(9).fill(0)};
+ const states=arena2States(equipped),byId=new Map(states.map(s=>[s.id,s]));
+ assert.equal(states[0].display_name,'1@1');assert.equal(states[0].weapon_name,'剑@1');
+ const header=statsPanelHtml(states);assert.match(header,/1@1<span class="weapon-name">\+剑@1/);assert.doesNotMatch(header,/剑@2/);
+ const list={dataset:{},querySelectorAll:()=>[],innerHTML:''};renderPlayers(states,states,states,null,list,byId,{showMp:false,showSp:false});
+ assert.match(list.innerHTML,/#0 1@1<span class="weapon-name">\+剑@1/);
+ const frame={round:1,weather:null,snapshot:equipped,skill:null,events:[{caster:0,target:1,subject:0,text:'1@1+剑@1发起攻击'}]};
+ const html=buildFrameRows(arena2Frame(frame,states,[]),1,states,byId).map(c=>c.html).join('');assert.match(html,/#0 1@1<span class="weapon-name">\+剑@1/);
+ states[0].weapon_name='<img src=x onerror=1>';assert.doesNotMatch(statsPanelHtml(states),/<img/);assert.match(statsPanelHtml(states),/&lt;img/);
+});

@@ -144,7 +144,9 @@ pub fn name_to_png_base64(name: String) -> String {
 /// 2.0只生成普通名字徽章，不识别原版Boss图标。
 #[wasm_bindgen]
 pub fn arena2_name_icon(name: String) -> String {
-    let icon = tswn_core::namerena::icon::icon_from_raw_name(&name);
+    // 装备不改变名字或战队原本的普通徽章。
+    let identity = name.split_once('+').map_or(name.as_str(), |(identity, _)| identity);
+    let icon = tswn_core::namerena::icon::icon_from_raw_name(identity);
     tswn_core::namerena::icon_render::render_icon_b64(&icon)
 }
 
