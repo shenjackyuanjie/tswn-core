@@ -6,16 +6,16 @@
 >
 > 状态：fixed30 与 CQP/CQD 已达到既定目标；普通 score 正确性通过，但性能仍未达到 legacy 硬目标
 
-这份记录把当前 Runtime 速度固定为后续回归基线，同时把普通 score 的同口径 legacy 速度固定为必须追赶的验收线。机器可读数据见 [`runtime_0.4.0_baseline.json`](../runtime_0.4.0_baseline.json)。
+这份记录把当前 Runtime 速度固定为后续回归基线，同时把相同测试条件下普通 score 的 legacy 速度固定为必须追赶的验收线。机器可读数据见 [`runtime_0.4.0_baseline.json`](../runtime_0.4.0_baseline.json)。
 
-## 1. 环境与计时口径
+## 1. 环境与计时方式
 
 - 机器：AMD Ryzen 7 5800X，8 核 16 逻辑处理器，Windows x86_64-pc-windows-msvc；
 - Rust：`rustc 1.99.0-nightly (f10db292a 2026-07-07)`，Cargo `1.99.0-nightly (2f0e7011e 2026-07-05)`；
 - 构建：workspace release profile、`no_debug`，默认 feature 保持开启，因此原生使用 mimalloc；
 - Rust 别名模型：workspace 默认 `-Z mutable-noalias=yes`；
 - fixed30：每个 case 13000 场，单线程取 3 次独立运行中位数，自动线程取 5 次独立运行中位数；
-- score：固定单线程，每个输入组 1000 场；仅 `mario` 为了兼容历史口径执行 13000 场。每组 runtime/legacy 共做 5 次独立运行，并交替先跑的 runtime；
+- score：固定单线程，每个输入组 1000 场；仅 `mario` 为了沿用历史测试规模执行 13000 场。每组 runtime/legacy 共做 5 次独立运行，并交替先跑的 runtime；
 - score 裸时间：从 core batch 调用外层计时，排除编译、进程启动、输入读取与报告序列化；
 - win-rate：CLI 单线程 13000 场，5 次独立运行中位数；CLI 只输出到毫秒，因此此项保留毫秒精度；
 - 自动线程报告中的 init/fight 是各 worker 的累计 CPU 时间，不能相加得到墙钟；自动线程的主指标只看 wall；
@@ -88,17 +88,17 @@ overall 的五次 wall 原始样本为 `5.851348 / 5.863159 / 5.889122 / 5.88598
 | CQP 单人 | 3.604636 / 3.602382 / 3.647778 / 3.607791 / 3.666674 s | 1.279524 / 1.290375 / 1.286895 / 1.286418 / 1.292669 s |
 | CQP 双人 | 5.613838 / 5.630758 / 5.610015 / 5.610190 / 5.612802 s | 2.141044 / 2.151737 / 2.166061 / 2.165950 / 2.175110 s |
 
-score 的验收规则固定为：相同输入、相同场数、单线程且结果完全一致时，Runtime 的整批 wall 必须不高于同一工具测得的 legacy wall。当前 runtime 数值作为回归基线；性能任务的完成以后续优化测量为准。历史 CLI/probe 的 mario legacy `1.113 s` 属于不同计时边界，仅作历史参考；本轮的裸时间目标为 `0.819091 s`。
+score 的验收规则固定为：相同输入、相同场数、单线程且结果完全一致时，Runtime 的整批 wall 必须不高于同一工具测得的 legacy wall。当前 runtime 数值作为回归基线，是否达标以后续优化后的实测为准。历史 CLI/probe 的 mario legacy `1.113 s` 属于不同计时边界，仅作历史参考；当前的裸时间目标为 `0.819091 s`。
 
 从分项可见，三组 score 的 fight 已接近 legacy，双人 fight 甚至快约 12.8%；主要差距集中在每轮动态 profile/roster 初始化。后续优化应优先减少完整冷身份复位、profile 派生数据重建和临时分配，同时继续保持逐组结果对账为 0 差异。
 
-本轮 CQP 单人第 13 组还发现了“聚气触发时没有刷新待生效疾走倍率”的真实正确性问题，已由提交 `5067a97` 修复并增加精确回归。修复后上述三种输入各重复 5 次，所有 runtime/legacy 结果均一致。
+测试 CQP 单人第 13 组时还发现了“聚气触发时没有刷新待生效疾走倍率”的真实正确性问题，已由提交 `5067a97` 修复并增加精确回归。修复后上述三种输入各重复 5 次，所有 runtime/legacy 结果均一致。
 
 ## 5. win-rate 与 CQP/CQD 自动调度
 
-win-rate 使用 `left@red` 对 `right@blue`，单线程 13000 场。Runtime 五次 wall 为 `0.183 / 0.184 / 0.185 / 0.183 / 0.184 s`，中位数 `0.184 s`；init/fight 中位数分别为 `0.040 / 0.142 s`，结果始终为 `7077/13000`。历史同口径 legacy 中位数为 wall `0.2177835 s`、init `0.046990 s`、fight `0.152587 s`，当前 runtime wall 快约 15.51%。
+win-rate 使用 `left@red` 对 `right@blue`，单线程 13000 场。Runtime 五次 wall 为 `0.183 / 0.184 / 0.185 / 0.183 / 0.184 s`，中位数 `0.184 s`；init/fight 中位数分别为 `0.040 / 0.142 s`，结果始终为 `7077/13000`。同条件下的历史 legacy 中位数为 wall `0.2177835 s`、init `0.046990 s`、fight `0.152587 s`，当前 runtime wall 快约 15.51%。
 
-CQP/CQD 自动调度六档沿用已正式留档的同机结果，完整输入、目标号库、线程策略和逐轮口径见 [`cqp-runtime-baseline.md`](cqp-runtime-baseline.md)：
+CQP/CQD 自动调度六档沿用已正式留档的同机结果，完整输入、目标号库、线程策略和逐轮测试细节见 [`cqp-runtime-baseline.md`](cqp-runtime-baseline.md)：
 
 | 输入 | 精度 | legacy Runtime | Runtime | 提升 |
 | --- | ---: | ---: | ---: | ---: |

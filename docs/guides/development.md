@@ -2,7 +2,7 @@
 
 [返回使用指南](README.md)
 
-命令默认从仓库根目录执行。成员与依赖以根 [Cargo.toml](../../Cargo.toml) 为准；各工具的参数和发布边界见对应 crate README，不在本页重复维护。
+命令默认从仓库根目录执行。成员与依赖以根 [Cargo.toml](../../Cargo.toml) 为准；各工具的参数和发布说明见对应 crate README，这里不再重复列出。
 
 ## 代码放在哪里
 
@@ -31,7 +31,7 @@ git diff --check
 
 Rust 格式化必须使用 nightly；非测试源文件接近 1000 行时按职责拆分。模块拆分保留入口和行为，不顺带改变协议、数值基线或随机调用顺序。
 
-发布前的 release/no_debug 回归与性能口径见 [性能准则](../perf/guides/performance.md)：
+发布前的 release/no_debug 回归测试和性能标准见 [性能准则](../perf/guides/performance.md)：
 
 ```powershell
 python scripts/check_runtime_release.py --corpus
@@ -45,17 +45,17 @@ node --test crates/tswn_wasm/tests/show-*.test.mjs
 uv run --no-project --python 3.12 --with numpy python -m unittest discover -s scripts -p 'test_*.py'
 ```
 
-真实 C/Python/WASM 调用、文档示例执行和页面 DOM 验收需先准备对应产物或依赖，见 [脚本索引](../../scripts/README.md#battlesession-验收)。Openbox/WASM 可见界面改动还需截图或录屏；只拆分测试文件不属于界面改动。
+真实 C/Python/WASM 调用、文档示例执行和页面 DOM 验证需先准备对应产物或依赖，见 [脚本索引](../../scripts/README.md#battlesession-验收)。Openbox 或 WASM 的可见界面如有改动，需附带截图或录屏；仅拆分测试文件不算界面改动。
 
 ## 测试与文档各管什么
 
-- 测试验证实际输入输出、状态、边界、错误传播、资源释放及公共契约；重复实现对比和 golden 有各自的行为证据，不按文件大小或断言数量机械删除。
-- 源码目录、已删除入口、固定默认配置和架构选择留在文档，不用字符串扫描、源码正则或常量清单测试阻止未来修改。
-- 新增字段时同步映射说明，并验证实际值/presence/引用；只把字段名登记进静态名单不算编码覆盖。
-- 不重生成 `tswn_test/cases`、性能原始 JSON 或历史报告来让本次结构整理通过。
+- 编写测试应聚焦真实的输入输出、状态变化、边界条件、错误传播、资源释放与公共接口约定；不要仅凭文件大小或断言数量去机械删减已有的对比测试和 golden 用例。
+- 目录结构、已移除的旧入口、默认配置和架构决策在文档中写明即可，不要用扫描源码字符串、正则匹配或写死常量清单的测试去卡住后续重构。
+- 新增字段时要同步更新映射说明，并测试它的实际取值、存在性与引用关系；只把字段名塞进静态名单不算有效覆盖。
+- 做结构重构时，不要靠重生成 `tswn_test/cases`、性能原始 JSON 或历史报告来“凑”通过。
 
 ## 产物与提交
 
-构建、差分和一次性诊断输出留在 `target/` 或对应 `dist/`，不混入源码提交。原有本地输入、虚拟环境和配置不属于可随手删除的“仓库垃圾”。测试新生成的配置仅在确认来源与内容后清理，不使用 `git clean -fdx` 清空本地资产。
+构建产物、差分文件和临时诊断输出留在 `target/` 或对应的 `dist/` 下，不要混进源码提交。仓库里原有的本地输入、虚拟环境和个人配置不要随手删掉；测试新生成的临时配置请在确认来源和内容后再清理，切勿用 `git clean -fdx` 一把清空。
 
 按文档、行为变更、内部重构等主题分块提交，提交信息用中文 Conventional Commit。推送规则见 [AGENTS.md](../../AGENTS.md#远程仓库与推送)：同一分支/tag 必须推到 `github` 和 `gitea` 两端。

@@ -175,17 +175,17 @@ show 页面已有原生明暗主题。页面使用 `color-scheme` 元数据同�
 
 若插件仍在本页启用 Dynamic 深色转换，页面根据它写入的 `data-darkreader-mode` / `data-darkreader-scheme` 显示提醒，关闭转换后自动收起；这些标记的来源见 [官方 Dynamic 引擎](https://github.com/darkreader/darkreader/blob/main/src/inject/dynamic-theme/index.ts)。
 
-**识别边界**：插件被 lock 成功跳过本站时不会写入启用标记，网页也无法知道它是否在其他站点或全局开启。当前提醒针对带有这些标记的 Dynamic 模式，不承诺识别所有旧版本、Filter/Static 模式或其他深色插件。遇到文字重影，应先关闭本站的插件转换，再核对原生主题。
+**识别边界**：插件被 lock 成功跳过本站时不会写入启用标记，网页也无法知道它是否在其他站点或全局开启。当前提醒针对带有这些标记的 Dynamic 模式，无法保证能识别所有旧版本、Filter/Static 模式或其他深色插件。遇到文字重影，应先关闭本站的插件转换，再核对原生主题。
 
 ## 外观验收截图
 
-2026-10-17 使用隔离 Edge、release WASM `0.5.11` 和真实 `seed:7@!` 护盾帧验收。正文同时覆盖生成盾值和破盾后的 HP 变化；只有护盾变化时只画 2px 盾条并占用体力条槽位，两条同时变化时盾条叠在体力条正上方（左端对齐、紧贴不重叠），80 熟练度对应 20px 底轨。详情图来自页面实际步进后的当前快照，状态中的护盾与侧栏一致。未改原始状态、护盾计量或回放规则。
+2026-10-17 使用隔离 Edge、release WASM `0.5.11` 和真实 `seed:7@!` 护盾帧验收。正文同时覆盖生成盾值和破盾后的 HP 变化；只有护盾变化时只画 2px 盾条并占用体力条槽位，两条同时变化时盾条叠在体力条正上方（左端对齐、紧贴不重叠），80 熟练度对应 20px 底轨。详情图来自页面实际步进后的当前快照，状态中的护盾与侧栏一致。这批截图未改动原始状态、护盾计算或回放规则。
 
 - [深色盾条](../../../docs/images/wasm-show/shield-dark.png)
 - [浅色盾条](../../../docs/images/wasm-show/shield-light.png)
 - [当前快照的护盾详情](../../../docs/images/wasm-show/shield-details.png)
 - [移动布局与提醒](../../../docs/images/wasm-show/shield-mobile.png)：提醒由注入标记模拟触发。
-- [真实 Dynamic 引擎提醒](../../../docs/images/wasm-show/darkreader-notice.png)：隔离页加载官方 `4.9.133` npm API；先验证 lock 生效，再仅在验收页移除 lock 触发转换，最后 disable 验证提醒消失。没有向用户的 Edge 安装或修改扩展。
+- [真实 Dynamic 引擎提醒](../../../docs/images/wasm-show/darkreader-notice.png)：隔离页加载官方 `4.9.133` npm API；先验证 lock 生效，再仅在验收页移除 lock 触发转换，最后 disable 验证提醒消失。测试未向本机 Edge 安装或修改扩展。
 
 
 ## 全局实体编号验收

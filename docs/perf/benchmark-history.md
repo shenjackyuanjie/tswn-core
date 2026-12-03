@@ -2,7 +2,7 @@
 
 专项记录：[无武器路径成本简报与主线同步（2026-10-29）](reports/performance-branch-2026-10-29.md)。历史优化数字采集于合入新战斗逻辑之前的代码，当前收益需要按最新代码重新测量。
 
-本文用于长期记录 `tswn_core` 在 `tswn-cli bench win-rate` 路径上的性能结果，方便横向比较：
+这里长期记录 `tswn_core` 在 `tswn-cli bench win-rate` 路径上的性能数据，方便不同版本横向对比：
 
 - Bun / JS 历史参考
 - `0.2.12`
@@ -13,20 +13,20 @@
 - `0.3.2`
 - `0.4.0` Runtime
 
-本文按版本记录历史测量结果；当前版本性能以第 2 节复测命令的测量为准，性能约束见 [性能准则](guides/performance.md)。历史记录重点对应：
+下面按版本记录历史测量结果；当前版本的性能以第 2 节复测命令的实测为准，性能要求见 [性能准则](guides/performance.md)。各版本的关注重点如下：
 
-- `0.2.20` 在一轮结果一致性 / SBY diff 收口后，继续回收 `pre_action` / `Hide` / alive-group 热路径的性能回退
-- `0.3.1` 在补齐 WASM 查询接口后，按同口径补跑 benchmark，确认当时版本没有新异常，但相较 `0.2.20` 有一小段性能回退
-- `0.3.2` 新增 DIY / overlay 覆盖系统，按同口径补跑确认非 DIY 通路无性能回退
+- `0.2.20` 在结果一致性 / SBY diff 告一段落后，继续回收 `pre_action` / `Hide` / alive-group 热路径上的性能回退
+- `0.3.1` 补齐 WASM 查询接口后，按相同配置补跑了 benchmark，确认当时没有新的异常波动，但相比 `0.2.20` 有一小段性能回退
+- `0.3.2` 新增 DIY / overlay 覆盖系统，按相同配置补跑确认非 DIY 通路没有性能回退
 - 历史表格记录至 `0.3.2` 的稳定重跑结果，可直接和 `0.3.1`、`0.2.20`、`0.2.14` 做横向比较
 - `0.4.0` 的 fixed30、score、win-rate 与 CQP/CQD 统一结果另见 `docs/perf/reports/runtime-0.4.0-baseline.md`
 - `0.5.0` 主 Runtime 独立化后的完整发版结果与 0.4.3 同机交替 A/B 见 `docs/perf/reports/runtime-0.5.0-749fcd1-release-benchmark.md`
 
 ---
 
-## 1. 口径
+## 1. 测试配置
 
-- 编译参数：正式留档使用 `--release --features no_debug`；日常快速试跑可用 `--profile release-fast --features no_debug`；长期表格统一收录 `--release --features no_debug` 口径。`0.4.0` 起原生默认 feature 包含 `mimalloc_alloc`；旧版本未启用 allocator 的历史数据保留原口径，不反向改写。
+- 编译参数：正式留档使用 `--release --features no_debug`；日常快速试跑可用 `--profile release-fast --features no_debug`；长期对比表统一只收录 `--release --features no_debug` 的数据。`0.4.0` 起原生默认 feature 已包含 `mimalloc_alloc`，旧版本未启用该分配器的历史数据保留原貌，不再反向重测改写。
 - CLI：`tswn-cli bench win-rate ... --perf`
 - 单线程：追加 `--single-thread`
 - 多线程：直接使用 CLI 默认线程策略
@@ -37,14 +37,14 @@
 说明：
 
 - Runtime `0.4.0` 的历史回归基线与 legacy score 硬目标见 [`runtime-0.4.0-baseline.md`](reports/runtime-0.4.0-baseline.md)；
-- Runtime `0.5.0` 的发版基准与 3% 回退门禁见 [`runtime-0.5.0-749fcd1-release-benchmark.md`](reports/runtime-0.5.0-749fcd1-release-benchmark.md)；
+- Runtime `0.5.0` 的发版基准与 3% 回退限制见 [`runtime-0.5.0-749fcd1-release-benchmark.md`](reports/runtime-0.5.0-749fcd1-release-benchmark.md)；
 - Runtime `0.7.0` fixed30 的常规留档（20 轮、单线程与自动线程各 10 轮）见 [`runtime-0.7.0-9888bebc-fixed30-benchmark.md`](reports/runtime-0.7.0-9888bebc-fixed30-benchmark.md)，不含同会话 A/B；
 
 - `Bun` 与 `0.2.12` 的数据来自 `docs/releases/0.2.12.md` 中的同机历史记录；
 - `0.2.13` 数据来自 detached worktree：`f9b0e3c`；
 - `0.2.14` 数据来自当时主线；
-- `0.2.20` 数据来自当时工作树（已步进版本号并继续回收本轮性能回退）；
-- `0.3.1` 数据来自当时工作树（2026-05-10 按同口径补跑）；
+- `0.2.20` 数据来自当时工作树（已更新版本号并继续回收性能回退）；
+- `0.3.1` 数据来自当时工作树（2026-05-10 按相同配置补跑）；
 - `100k` 更适合做快速横向参考；
 - `1M` 更适合做当前版本之间的稳定吞吐比较。
 
@@ -60,7 +60,7 @@
 构建后未保留源码。被测提交、输入哈希、逐轮中位数和同机 A/B 结果见
 [`runtime-0.5.0-749fcd1-release-benchmark.md`](reports/runtime-0.5.0-749fcd1-release-benchmark.md)。
 固定输入与 0.4.x 的旧工具输出格式说明继续保存在
-[`fixed30-benchmark.md`](guides/fixed30-benchmark.md)，仅作为历史口径。
+[`fixed30-benchmark.md`](guides/fixed30-benchmark.md)，仅作历史参考。
 
 当前仓库可直接复测的入口包括 `tswn-cli bench win-rate --perf`、OpenBox
 `openbox_mem_probe` 和只依赖公开主 Runtime API 的 `perf_runtime` example；命令和发布要求见
@@ -79,9 +79,7 @@ target\release\examples\perf_runtime.exe --mode score -i docs\perf\cqp\sqp6000_f
 采样。score 模式对文件中按 namerena 规则拆出的每组分别评分，`-n` 是每组的场数，
 默认对手修饰符为 `!`。比较候选改动仍需同会话至少五轮交替 A/B，并检查胜场、errors 和 guard。
 
-管理员态的函数级 CPU 归因统一使用 AMD uProf CLI；其 `report.csv` 可供自动化 agent 读取，
-而 `samply` 仅作为人工查看火焰图和时间线的补充。采集命令、报告结构和 A/B 判读约束见
-[`amd-uprof.md`](guides/amd-uprof.md)。
+管理员权限下的函数级 CPU 归因统一使用 AMD uProf CLI；其 `report.csv` 适合脚本或分析工具直接读取，而 `samply` 仅作为人工查看火焰图和时间线的补充。采集命令、报告结构和 A/B 判读要求见 [`amd-uprof.md`](guides/amd-uprof.md)。
 
 2026-09-05 当时版本的 uProf 调查、RC4 实验及受伤被动计划优化的完整 A/B 结果见
 [`rc4-profile-2026-09-05.md`](reports/rc4-profile-2026-09-05.md)。
@@ -137,9 +135,9 @@ target\release\examples\perf_runtime.exe --mode score -i docs\perf\cqp\sqp6000_f
 
 ## 6. 结论
 
-- **`0.3.2` vs `0.3.1`**：四项 1M 偏差均在 ±3% 以内，属于同机重跑的正常波动。DIY overlay 的修改**没有造成非 DIY 通路的性能回退** —— 所有新增判断都是对 `Option<PlayerOverlay>`（`None`）的指针判空，分支预测器稳定命中，热路径无变化。
-- 相较 `0.2.20`，`0.3.2` 在 1M 口径下：
+- **`0.3.2` vs `0.3.1`**：四项 1M 偏差均在 ±3% 以内，属于同机重跑的正常波动。DIY overlay 的修改**没有造成非 DIY 通路的性能回退**：所有新增判断都是对 `Option<PlayerOverlay>`（`None`）的指针判空，分支预测器稳定命中，热路径没有变化。
+- 相较 `0.2.20`，`0.3.2` 在 1M 局测试下：
   - 单线程慢约 `3.3%~4.9%`
   - 多线程慢约 `0.6%~3.6%`
-- 相较 `0.2.14` 基线仍有一定回退（与 `0.3.1` 基本一致），这部分回退来自 `0.3.0` 引入的 WASM 相关接口层展开，非本次改动引入。
+- 相较 `0.2.14` 基线仍有一定回退（与 `0.3.1` 基本一致），这部分回退来自 `0.3.0` 引入的 WASM 相关接口层展开，不是这次改动引入的。
 - 综合来看：**`0.3.2` = `0.3.1` 的性能 + overlay 新功能，无额外性能代价。**

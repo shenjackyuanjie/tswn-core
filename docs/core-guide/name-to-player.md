@@ -78,7 +78,7 @@ flowchart TD
 | 普通 fight / BattleSession | `DEFAULT_EVAL_RQ = 4.0` |
 | 默认胜率评估 | `WIN_RATE_EVAL_RQ = 6.0` |
 
-这是角色构建参数。同一个 `PreparedRunner` 会保存所用口径；换口径时重新准备阵容，就能得到一致的构建结果。
+这是角色构建参数。同一个 `PreparedRunner` 会保存所用的配置；调整 `eval_rq` 时重新准备阵容，就能得到一致的构建结果。
 
 ## 用 OL 显式观察机制
 
@@ -95,11 +95,11 @@ seed:7@!
 | --- | --- |
 | `attrs` | 指定 `[atk, def, spd, agi, mag, res, wis, maxhp]` |
 | `skills` | 指定有序的技能等级/强化列表 |
-| `name_factor_enabled` | 选择名字系数缩放口径 |
+| `name_factor_enabled` | 选择名字系数缩放规则 |
 | `shadow` / `summon` / `zombie` | 分别指定幻影、使魔与丧尸的蓝图覆盖 |
-| `weapon` | 在普通名字推导口径下覆盖武器 |
+| `weapon` | 在普通名字推导模式下覆盖武器 |
 
-带属性或技能覆盖的 DIY 口径使用专门的武器处理规则。`diy[...]` 和 OL 的前七围都按 `(value - 36).max(0)` 解码，HP 保持原值；导出时按相应编码还原。完整字段和往返示例见 [DIY / OL 参考](../reference/diy-overlay.md)。
+带属性或技能覆盖的 DIY 配置使用专门的武器处理规则。`diy[...]` 和 OL 的前七围都按 `(value - 36).max(0)` 解码，HP 保持原值；导出时按相应编码还原。完整字段和往返示例见 [DIY / OL 参考](../reference/diy-overlay.md)。
 
 ## Boss、特殊名字与蓝图
 

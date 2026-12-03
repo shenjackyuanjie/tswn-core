@@ -43,7 +43,7 @@ target/        Cargo 输出和本地差分产物
 
 ## 主要命令
 
-构建前准备 Rust/Cargo、Python 3.12+ 和对应平台工具链。当前全功能 workspace 的依赖要求 Rust 至少 1.95；本轮使用 Rust 1.99，未单独验证 1.95 的完整构建。Python wheel、WASM CLI 版本匹配和 GUI 系统依赖见 [全量构建指南](docs/guides/build-all.md#1-构建范围与前提)。
+构建前请先准备 Rust/Cargo、Python 3.12+ 以及对应平台的工具链。目前全功能 workspace 的依赖要求 Rust 至少 1.95；最近一次完整验证使用的是 Rust 1.99，尚未在 1.95 上单独跑过全量构建。Python wheel、WASM CLI 版本匹配和 GUI 系统依赖见 [全量构建指南](docs/guides/build-all.md#1-构建范围与前提)。
 
 构建和检查：
 
@@ -56,11 +56,9 @@ cargo +nightly fmt --check
 cargo build -p tswn_core --bin tswn-cli --release --features "no_debug,mimalloc_alloc"
 ```
 
-说明：`debug` / `release-fast` 只用于本地开发与测试；线上统一
-`--release` 且启用 `no_debug,mimalloc_alloc`。`tswn_core` 默认 feature 已包含
-`mimalloc_alloc`，但命令里仍显式写出，避免默认 feature 变化时口径漂移。
+说明：`debug` / `release-fast` 只用于本地开发与测试；线上发布统一使用 `--release` 并启用 `no_debug,mimalloc_alloc`。`tswn_core` 的默认 feature 已包含 `mimalloc_alloc`，但命令里仍建议显式写出，以免日后默认 feature 调整导致构建配置不一致。
 
-## 编译口径（部署/线上）
+## 线上发布构建
 
 所有部署到服务器的 tswn-core 产物必须用 `--release`，并启用
 `no_debug,mimalloc_alloc`：
@@ -109,7 +107,7 @@ python scripts/check_runtime_release.py --corpus
 ## 文档入口
 
 - [全仓库更新日志](CHANGELOG.md)：跨组件更新汇总，各 crate 继续维护自身历史。
-- [2026-10 维护报告](docs/maintenance-2026-10.md)：本轮审查覆盖、实现与统一验收；[文档专项全量清单](docs/reviews/2026-10-maintenance-doc-audit.md) 列出 148 份原 Markdown 和脚本覆盖。
+- [2026-10 维护报告](docs/maintenance-2026-10.md)：2026 年 10 月的源码、依赖与文档审查记录及验收结果；[文档专项全量清单](docs/reviews/2026-10-maintenance-doc-audit.md) 列出了 148 份原 Markdown 文档与脚本的检查情况。
 
 - [项目与 core 原理指南](docs/core-guide/README.md)：面向熟悉 namerena 的读者，图文介绍角色构建、Runtime、hook、状态、语言接口及全项目工具链。
 - [Cargo doc 阅读入口](docs/core-guide/README.md#在本机看-api-文档)：按类型、方法和字段浏览 API，并运行文档示例。
@@ -124,7 +122,7 @@ python scripts/check_runtime_release.py --corpus
 - [`docs/guides/diy-validation.md`](docs/guides/diy-validation.md): DIY 验证流程。
 - [`docs/guides/build-all.md`](docs/guides/build-all.md): 多产物构建说明。
 - [`docs/perf/benchmark-history.md`](docs/perf/benchmark-history.md): 性能追踪。
-- [`docs/perf/guides/fixed30-benchmark.md`](docs/perf/guides/fixed30-benchmark.md): 固定 30-case 性能回归口径。
+- [`docs/perf/guides/fixed30-benchmark.md`](docs/perf/guides/fixed30-benchmark.md): 固定 30-case 性能回归标准。
 - [`docs/perf/guides/amd-uprof.md`](docs/perf/guides/amd-uprof.md): Windows / Zen CPU 函数级采样与 agent 报告读取。
 - [`crates/tswn_core/README.md`](crates/tswn_core/README.md): core crate 说明。
 - [`crates/tswn_py/README.md`](crates/tswn_py/README.md): Python 绑定说明。

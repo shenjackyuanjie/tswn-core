@@ -4,7 +4,7 @@
 
 - bun 侧：对官方 `md5.js::ProfileWinChance` 做最小补丁，只把 callback 粒度从 100 场改成 1 场，不改胜负逻辑。
 - tswn 侧：使用 `bench auto --buckets-step 1` 输出每局累计胜场。
-- 对比方式：逐 round 比较 team1 是否获胜，据此得到真实分叉 round。
+- 对比方式：逐 round 比较 team1 是否获胜，借此找出真实分叉的 round。
 - seed 规则：第 1 局无 seed；第 N 局（N>1）对应 `seed:` + (33554431 + N - 1)。
 
 ## 汇总

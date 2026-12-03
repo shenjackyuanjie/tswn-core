@@ -31,7 +31,7 @@
 - 释放：`tswn_str_t` 用 `tswn_str_free()`，`tswn_bytes_t` 用 `tswn_bytes_free()`，句柄用各自的 `*_free`。
 - 禁止：`free()` / `delete` / 其他分配器 / 另一份 tswn 制品的 `*_free`。错分配器释放会破坏堆并**直接终止调用方进程**，不会以 `tswn_status_t` 或 last_error 的形式失败。
 - 输入：库只在调用期间借用调用方内存，不接管所有权；需要长期持有时由调用方自己复制。
-- 多制品共存：同一进程可以同时装载 `tswn_capi.dll` 与 `tswn_py` 扩展（`scripts/verify_battle_cross_binding.py` 就是这么用的），但**资源不得跨制品转移**——由 A 创建的句柄或缓冲不能交给 B 释放。两份制品各持有一份 mimalloc，互不感知对方的堆。
+- 多制品共存：同一进程可以同时装载 `tswn_capi.dll` 与 `tswn_py` 扩展（`scripts/verify_battle_cross_binding.py` 就是这么用的），但**资源不得跨制品转移**：由 A 创建的句柄或缓冲不能交给 B 释放。两份制品各持有一份 mimalloc，互不感知对方的堆。
 
 Rust 嵌入方注意：`mimalloc_alloc` 在**同一个 crate graph 内**会让 rustc 直接拒绝第二个
 `#[global_allocator]` 并指出冲突的 crate，所以静态链接场景有编译期保护；**动态库边界没有这种
@@ -53,11 +53,11 @@ uv run scripts/build_capi.py --release --with-example-build
 
 ## BattleSession（ABI 4）
 
-Runtime error 后会话进入 sticky failure（poisoned）：`is_failed() = true`，`is_done() = false`，`result()` 与 `stop_reason()` 为 None / null，`status()` 仍为 running，不是 truncated。`is_done()` 只表示已产生正常 terminal BattleResult；后续 `next_frame()` 返回同一错误 code 和 message。调用方应停止推进并释放 session；`is_failed()` 是查询方法，不增加 DTO 字段或 BattleStatus 枚举值。 C 使用 `tswn_battle_session_is_failed()` 返回 uint8_t（0/1），NULL 返回 0 且不修改 last_error；result 的 has=0，stop_reason=TSWN_BATTLE_STOP_NONE。
+发生 Runtime error 后，会话进入 sticky failure（poisoned）状态：`is_failed()` 为 `true`，`is_done()` 为 `false`，`result()` 与 `stop_reason()` 为空，`status()` 仍保持 `running`（不会变为 `truncated`）。`is_done()` 仅在产生正常的终局 `BattleResult` 时为 `true`；后续再调用 `next_frame()` 会返回同样的错误 code 和 message。此时调用方应停止推进并释放 session；`is_failed()` 只是查询方法，不增加 DTO 字段或 `BattleStatus` 枚举值。C 接口 `tswn_battle_session_is_failed()` 返回 `uint8_t`（`0`/`1`），传入 `NULL` 时返回 `0` 且不修改 `last_error`；此时 `result` 的 `has=0`，`stop_reason=TSWN_BATTLE_STOP_NONE`。
 
 `tswn_battle_options_default()` 初始化包含 `struct_size` 的 options，默认 include_icons=0、max_rounds=20,000。`tswn_battle_session_new()` 也接受 NULL options。尺寸小于永久冻结的 V1 最小尺寸、零轮数、非有限 eval_rq 或非 0/1 图标开关会拒绝。
 
-V1 prefix 永久兼容，旧 caller -> 新 library 继续可用：未提供的新尾字段使用 core 默认值，未知尾部由旧 library 忽略。实现只读取冻结的 `BattleOptionsV1`，不能随 public struct 的尺寸增长提高最小要求。
+V1 prefix 永久兼容，旧调用方搭配新库时仍可正常使用：未提供的新尾字段使用 core 默认值，未知尾部由旧库忽略。实现只读取冻结的 `BattleOptionsV1`，不能随 public struct 的尺寸增长提高最小要求。
 
 未来演进必须遵循：
 
@@ -67,9 +67,9 @@ V1 prefix 永久兼容，旧 caller -> 新 library 继续可用：未提供的�
 
 用 `initial_states_json()` 读取初始状态，反复 `next_frame_json()` 消费 frame，最后 `result_json()` 读取结果。后两者使用 `has` 标志，没有值时输出空字符串结构 `{NULL,0}`。状态/原因可以用 `status()` / `stop_reason()` 查询；计数、赢家与最终状态都包含在结果 JSON 中。所有函数名以 `tswn_battle_session_` 开头。
 
-字符串使用 `tswn_str_free()`，会话使用 `tswn_battle_session_free()` 释放。终止后 next_frame 幂等，错误不冒充 truncated。参见 [完整 C 示例](examples/battle_session.c) 与 [跨语言 contract](../../docs/reference/public-api.md)。
+字符串使用 `tswn_str_free()`，会话使用 `tswn_battle_session_free()` 释放。终止后重复调用 `next_frame` 保持幂等，出错时也不会伪装成 `truncated`。参见 [完整 C 示例](examples/battle_session.c) 与 [跨语言 contract](../../docs/reference/public-api.md)。
 
-`tswn_battle_options_default()` 永久只写入 V1 并将 `struct_size` 设置为 V1_SIZE，避免新 library 覆盖旧 caller 的小缓冲区。未来扩展选项需另增带容量参数的初始化接口；不能扩大此历史函数的写入范围。
+`tswn_battle_options_default()` 永久只写入 V1 并将 `struct_size` 设置为 `V1_SIZE`，避免新库覆盖旧调用方的小缓冲区。未来扩展选项需另增带容量参数的初始化接口，不能扩大这个历史函数的写入范围。
 
 ## 版本与快照字段
 

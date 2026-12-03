@@ -2,14 +2,14 @@
 
 [返回文档中心](../README.md)
 
-报告中的数字按采样时的版本、提交与机器环境解读，不同口径之间不能直接横向比较。旧执行器与临时 harness 的命令可能已不可用，当前发布约束见 [性能准则](guides/performance.md)。
+报告中的数据需要结合采样时的版本、提交和机器环境来看，不同测试配置和统计方式下的数据不能直接横向比较。旧执行器与临时 harness 的命令可能已经失效，当前的发布约束见 [性能准则](guides/performance.md)。
 
 ## 方法与追踪
 
-- [性能优化与验证准则](guides/performance.md)：构建口径、行为回归、同机 A/B、PGO 与采样。
+- [性能优化与验证准则](guides/performance.md)：构建配置、行为回归、同机 A/B、PGO 与采样。
 - [性能追踪与历史比较](benchmark-history.md)：含当前 `perf_runtime` 复测入口。
 - [AMD uProf 采样指南](guides/amd-uprof.md)。
-- [fixed30 固定输入与历史工具口径](guides/fixed30-benchmark.md)。
+- [fixed30 固定输入与历史工具说明](guides/fixed30-benchmark.md)。
 - [OpenBox pair 并行基准（`openbox_pair_probe`）](guides/openbox-pair-probe.md)：
   headless 复测 OpenBox `pair` 后端的入口、参数、输出约定与同机 A/B 流程。
 
@@ -22,7 +22,7 @@
 - [可见战斗片段的侧栏快照优化（2026-11-23）](reports/replay-sidebar-2026-11-23.md)：快照去重、会话端到端配对基准和逐帧对拍。
 - [无武器路径成本简报与主线同步（2026-10-29）](reports/performance-branch-2026-10-29.md)：保留核心优化结论、边界、验证及复现入口，不在分支顶层堆积逐轮数据。
 
-- [维护前后完整性能与正确性复测（2026-10-24）](reports/maintenance-2026-10-24.md)：34配置五轮A/B、三组七轮独立确认、绑定长尾与17项正确性门禁；明确记录PWP真实校准缺口。
+- [维护前后完整性能与正确性复测（2026-10-24）](reports/maintenance-2026-10-24.md)：34 配置五轮 A/B、三组七轮独立确认、绑定长尾与 17 项正确性检查，并记录了 PWP 真实校准缺口。
 - [Openbox 实时通路基线（2026-09-29）](reports/openbox-live-2026-09-29.md)：LiveFeed、首条结果延迟与实时输出。
 - [Openbox 全面检查报告（2026-09-29）](reports/openbox-review-2026-09-29.md)：缓存、文件排序、矩阵有界窗口与 GUI 通路。
 

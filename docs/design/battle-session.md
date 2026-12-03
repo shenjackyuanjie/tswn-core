@@ -68,4 +68,4 @@ flowchart TD
 
 ## 历史来源
 
-本页合并已完成的重构与加固设计，只保留现行结构和决策理由。原阶段的逐条实施清单、代码草图、提交建议与当时验收记录可通过 Git 历史查阅：[原重构计划](https://github.com/shenjackyuanjie/tswn-core/blob/821e3d47439983099e256bc2a07898a8b999bef8/docs/design/battle-session-plan.md)、[原加固提案](https://github.com/shenjackyuanjie/tswn-core/blob/821e3d47439983099e256bc2a07898a8b999bef8/docs/design/battle-session-hardening.md)。
+这里汇总了已完成的重构与加固设计，只保留现行结构和决策理由。此前的逐条实施清单、代码草图、提交建议与验收记录可以通过 Git 历史查阅：[原重构计划](https://github.com/shenjackyuanjie/tswn-core/blob/821e3d47439983099e256bc2a07898a8b999bef8/docs/design/battle-session-plan.md)、[原加固提案](https://github.com/shenjackyuanjie/tswn-core/blob/821e3d47439983099e256bc2a07898a8b999bef8/docs/design/battle-session-hardening.md)。

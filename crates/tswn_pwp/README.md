@@ -135,7 +135,7 @@ target/release/tswn-pwp.exe calibrate --out target/winprob-100k --json-out targe
 
 `calibrate` 输出的是校准报告，**不是** `encode --manifest` 要求的完整 EncoderManifest。
 使用 `build-manifest` 将有标签 `train` 报告组装为 `baseline-64` 完整契约，填写契约摘要并通过
-核心 `FeatureEncoder::new` 门禁后才写入文件。缺少任何必需字段时明确报 `MissingCalibration`，
+核心 `FeatureEncoder::new` 校验后才写入文件。缺少任何必需字段时明确报 `MissingCalibration`，
 应补足训练数据中的机制观测并重新校准，不使用人工默认常数。组装、词表和编码仍只在核心实现。
 
 从已生成的数据集开始，先校验，再校准、发布契约和编码：
@@ -168,13 +168,13 @@ python scripts/read_encoded_batches.py target/winprob-encoded
 临时包保留供诊断；再次运行不覆盖旧临时包，可换输出目录，或人工检查现场后清理。编码目前不支持 `--resume`。
 
 预算按完整固定容量的 69 个张量和两个标签文件计算，在写入前打印并检查可用空间。
-`baseline-64` 约 4.2 MiB/样本；该预算**不包含 JSON、文件系统分配及其他进程后续写入**，不能视为绝对磁盘保证。
+`baseline-64` 约 4.2 MiB/样本；该预算**不包含 JSON、文件系统分配及其他进程后续写入**，实际所需磁盘空间可能高于该值。
 张量仍为未压缩小端 `.bin`，流式读取只降低内存，不降低整库磁盘占用；首次验证请先用小数据集。
 
 安装 NumPy 后，训练侧可使用 `scripts/read_encoded_batches.py` 的 `iter_encoded_batches(root)`：
 逐批返回只读内存映射的 `features` 和 `labels`，无需 PyArrow；需要关系计算旁路时显式传入
 `include_exact=True`。该读取器只加载已编码数组，不重写 bit、引用或归一化逻辑。
-示例名字池不保证观测到所有罕见机制，因此可能不足以发布完整契约；生成器能保存的 Boss 专属载荷
+示例名字池未必能覆盖所有罕见机制，因此不一定足以生成完整契约；生成器能保存的 Boss 专属载荷
 超出当前 encoder 的支持范围，详见契约的 `support` 声明。
 
 ## Python 读取

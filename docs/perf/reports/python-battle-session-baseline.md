@@ -2,9 +2,9 @@
 
 2026-09-08，代码基于 `4d8fd62a`，测量脚本随本报告提交。四类 frozen fixture 各测量两轮，每轮先预热 10 场，再测量 100 场；Python 与 WASM 各计入 800 场。两轮均未触发可测的优化门槛 A、B，保留 `serde_json::to_string() -> json.loads()`。
 
-当前不是优先瓶颈，暂不优化。这个结论限于本机、当前输入规模和调用方式；ffa_8 接近 1 ms 门槛，应在下一阶段真实采集任务中继续观察。门槛 C 所需的实际任务 CPU profiling 尚未进行，不能据此推断 DTO 的 CPU 占比低于 25%。
+这里暂时还不是优先瓶颈，先不做优化。不过结论受限于当前机器、输入规模和调用方式；考虑到 ffa_8 已经接近 1 ms 门槛，后续在真实采集任务里还得继续观察。另外，门槛 C 对应的真实任务 CPU profiling 还没有跑，暂时没法判断 DTO 转换的 CPU 占比是否低于 25%。
 
-## 环境与口径
+## 环境与测试方法
 
 - Windows 10 22H2（10.0.19045），AMD Ryzen 7 5800X，CPython 3.12.10 x64，rustc 1.98.0，tswn_py 0.5.2 / core 0.5.3。
 - Python：`cargo build -p tswn_py --release`，沿用 workspace 的 release 配置（fat LTO、1 个 codegen unit、保留调试信息）。脚本每次构建后从独立目录导入本地扩展，不使用已安装 wheel。
@@ -37,10 +37,10 @@
 | 3v3v3 | 0.7580 | 0.7577 | 0.5435 | 1.394 |
 
 - A（Python next_frame p95 >= 1.0 ms）：两轮均未触发。单次 max 超过 1 ms 不等于 p95 达标；ffa_8 距门槛较近，机器负载或输入变化可能改变结论。
-- B（Python p95 >= 同环境 WASM p95 的 4 倍）：两轮均未触发。首轮比值 0.901–1.431，复测 0.886–1.442。本次采用同机 Node WASM 的相同构造/逐帧循环口径，不套用旧浏览器报告的时间。
+- B（Python p95 >= 同环境 WASM p95 的 4 倍）：两轮均未触发。首轮比值 0.901–1.431，复测 0.886–1.442。这次对比采用同机 Node WASM 的相同构造和逐帧循环方式，未沿用旧浏览器报告的数据。
 - C（实际下一阶段采集任务中 DTO conversion >= 总 CPU 时间的 25%）：尚无对应采集任务的 profiling，记录为未测，不能视为已通过或已失败。
 
-本轮不重写 DTO conversion，也不增加转换依赖。以后若 A/B 实测越过门槛，或真实任务触发 C，另开独立优化任务：保持 dict/list shape、TypedDict 和跨绑定 parity，在同 fixture 上比较优化前后的数据。
+现阶段暂不重写 DTO conversion，也不引入额外的转换依赖。以后若 A/B 实测越过门槛，或真实任务触发 C，另开独立优化任务：保持 dict/list shape、TypedDict 和跨绑定 parity，在同 fixture 上比较优化前后的数据。
 
 ## 固定输入
 

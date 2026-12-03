@@ -11,7 +11,7 @@
 | Rust 固定张量编码与容量/词表/数值/引用校验 | [encoder/encode.rs](../../crates/tswn_core/src/encoder/encode/mod.rs)（主路径与 `encode/` 各族写入器）；[张量注册表](../../crates/tswn_core/src/encoder/batch/mod.rs#L115-L546)；[编码器复核测试](../../crates/tswn_core/src/encoder/encode/tests/review.rs) |
 | 校准、完整契约发布与训练包导出 | [命令注册](../../crates/tswn_pwp/src/lib.rs)；[calibrate.rs](../../crates/tswn_pwp/src/calibrate.rs)；[manifest.rs](../../crates/tswn_pwp/src/manifest.rs)；[encode.rs](../../crates/tswn_pwp/src/encode/mod.rs) |
 
-**落地边界：** `calibrate` 输出标量校准报告，`build-manifest` 发布通过核心门禁的完整契约；版本 2 的 `encode` 流式导出小端张量、标签、精确旁路和源行审计关联，默认过滤空标签，并通过源数据共享锁、空间预算、摘要回读和临时目录提交保障完整性。模型训练、推理、Python/WASM 编码/机制状态查询接口和胜率 UI 仍是后续工作，见 [FeatureEncoder 接口边界](feature-encoder-spec.md#14-接口边界)。
+**当前进度：** `calibrate` 输出标量校准报告，`build-manifest` 通过核心校验后发布完整契约；版本 2 的 `encode` 流式导出小端张量、标签、精确旁路和源行审计关联，默认过滤空标签，并通过源数据共享锁、空间预算、摘要回读和临时目录提交保障完整性。模型训练、推理、Python/WASM 编码与机制状态查询接口以及胜率 UI 仍属于后续工作，见 [FeatureEncoder 接口边界](feature-encoder-spec.md#14-接口边界)。
 
 ## 目标与边界
 
@@ -45,7 +45,7 @@
 
 技能编号空间固定为 1–50。当前默认注册表实际有 47 项，按现有顺序映射到 1–47，48–50 预留；`MODEL_SKILL_EXPORTS` 与测试锁定映射。技能 ID、legacy key 和 fixed lane 是不同概念，不能互换。
 
-`BattleSession` 和 `BattleModelSession` 共用逐回合驱动。胜者优先于轮数保护，无进展上限仍为当前实体数量（至少 1）乘 16。回放会话在空回合后也更新差分快照；无展示会话仅返回可见帧末的边界元数据，不构造展示 DTO。底层 Runtime 更新仍用于判断可见帧。
+`BattleSession` 和 `BattleModelSession` 共用逐回合驱动。胜者优先于轮数保护，无进展上限固定为当前实体数量（至少 1）乘 16。回放会话在空回合后也更新差分快照；无展示会话仅返回可见帧末的边界元数据，不构造展示 DTO。底层 Runtime 更新仍用于判断可见帧。
 
 ## 两遍运行与分层抽样
 
@@ -94,11 +94,11 @@ Runtime 错误、panic、导出错误、胜者不能唯一映射或两遍运行�
 
 ## 后续训练和网页约束
 
-张量化与训练数据通道已落地：**encoder 只在 Rust 实现一次，离线导出由 `tswn-pwp encode` 调用**。原始 `state` 仍是唯一事实来源，Parquet 格式不变。WASM/Python 编码绑定和推理接口是后续工作，均应复用同一个 encoder；Python 读取已编码数组，只负责训练、评估与指标，不再实现另一套 bit、引用或归一化转换，以保持训练与推理数值语义一致。
+张量化与训练数据导出已经实现：**encoder 只在 Rust 实现一次，离线导出由 `tswn-pwp encode` 调用**。原始 `state` 仍是唯一事实来源，Parquet 格式不变。WASM/Python 编码绑定和推理接口是后续工作，均应复用同一个 encoder；Python 读取已编码数组，只负责训练、评估与指标，不再实现另一套 bit、引用或归一化转换，以保持训练与推理数值语义一致。
 
 先用已决训练集建立 HP 等简单基线，再评估实体/队伍聚合模型。队伍独立评分后直接 softmax 无法充分表达第三队对前两队相对胜率的影响，应加入全局或对手上下文。获胜资格已按引擎语义固定：只有恰好一个队伍仍有存活实体才判胜，全部阵亡也不判胜；复活是内置主动技能，因此“某帧该队 0 存活”不等于出局，不能按本体存活屏蔽队伍，也不能用 `alive_group_count` 当 mask。定义、源码定位与实测分布见 [判胜语义](../mechanics/winner.md)。
 
-除按阵容哈希切分的 matchup-disjoint 训练/验证/测试外，还需要第二套 **actor/name-disjoint 评估**：让部分角色的机制指纹只出现在测试集合，用来区分“模型从局面泛化”与“模型记住角色机制”。这不是数据泄漏修复，而是泛化能力评估；它要求生成侧在 audit metadata 里额外记录输入行的角色标识（该标识不得进入 `state`），评估侧据此分组。当前数据集与 `stats` 还没有这一维度。
+除按阵容哈希切分的 matchup-disjoint 训练/验证/测试外，还需要第二套 **actor/name-disjoint 评估**：让部分角色的机制指纹只出现在测试集合，用来区分“模型从局面泛化”与“模型记住角色机制”。这并不是修补数据泄漏，而是为了评估泛化能力；它要求生成侧在 audit metadata 里额外记录输入行的角色标识（该标识不得进入 `state`），评估时按它分组。当前数据集与 `stats` 还没有这一维度。
 
 模型规模与指标：第一版控制在 50K–150K 参数、优先实体/队伍聚合结构（DeepSets 形态）。评估同时报告 Log Loss、Brier 与 ECE／校准曲线，`progress` 只用于分桶分析、不能进入特征。部署优先 Rust 手写 inference（WASM 体积小、启动快、数值容易对齐），在结构稳定前不引入 ONNX Runtime／Candle／Burn／tract。
 

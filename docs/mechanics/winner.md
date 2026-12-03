@@ -2,8 +2,8 @@
 
 [返回机制索引](README.md)
 
-本文固定“一场对局何时分出胜负”的语义，以及 `alive_group_count` 在这个问题上的边界。
-除下述新增 Boss 的特例外，结论同时适用于 Rust 主 Runtime 与 legacy `md5.js`，并给出两者的对照证据。
+这里明确“一场对局何时分出胜负”的判定规则，以及 `alive_group_count` 在其中的边界。
+除下面提到的新增 Boss 特例外，这些规则同时适用于 Rust 主 Runtime 与 legacy `md5.js`，后文会给出两者的对照证据。
 
 结论先行：
 
@@ -80,7 +80,7 @@ self.winner_team = if alive_groups == 1 { winner } else { None };
 
 ## 2. legacy 侧定义（`md5.js`）
 
-legacy 只在 `T.Grp.prototype.dj`（把实体移出存活视图）里判胜（行内注释为本文所加）。本节函数名与行号来自历史外部 `md5.js` 版本，用于保存对齐分析；该文件不在本仓库，行号不是当前源码定位：
+legacy 只在 `T.Grp.prototype.dj`（把实体移出存活视图）里判胜（代码块里的注释为说明所加）。本节函数名与行号来自历史外部 `md5.js` 版本，仅作对齐记录；该文件不在本仓库，行号不对应当前源码：
 
 ```js
 dj(a) {
@@ -128,7 +128,7 @@ legacy `Engine.y.a.Q` 与 Rust `WorldArena.alive_group_count` 语义一致：
 
 **判胜不属于它的合法用途。** 需要“当前存活队伍”时，用 `team_alive` 的非空槽位或实体表 `runtime.alive`。
 
-另有一处相关用法：[post-action 状态循环](../../crates/tswn_core/src/runtime/combat/round.rs#L329) 在行动者已死亡且 `alive_group_count() <= 1` 时提前跳出。那是对 legacy 行为的有意对齐，与判胜无关，本文不改动；修改它需要先拿到能区分 legacy 行为的用例。
+另有一处相关用法：[post-action 状态循环](../../crates/tswn_core/src/runtime/combat/round.rs#L329) 在行动者已死亡且 `alive_group_count() <= 1` 时提前跳出。那是为了对齐 legacy 行为有意保留的，与判胜无关，这里保持该逻辑不动；如果要修改，需要先找到能区分 legacy 行为的用例。
 
 ## 4. 历史缺陷与修复
 
@@ -146,7 +146,7 @@ legacy `Engine.y.a.Q` 与 Rust `WorldArena.alive_group_count` 语义一致：
 并把标签记成未完成。修复（`fix(runtime): 修正批量判胜在队伍复活后误判胜者`）把判据换成 `team_alive` 非空槽位计数，
 `alive_group_count` 的 legacy 语义保持不动（技能目标选择依赖它）。
 
-历史修复时的观测记录（本地名字池 `tests/sqp5900.txt` 的 2v2v2 抽样，3 队；该名字池未纳入版本库）。这些数字用于解释缺陷，对应修复前的观测；当前测试规模与重新执行的结果以新一轮测量为准：
+当时修复前后的对照观测如下（基于本地未入库的名字池 `tests/sqp5900.txt` 抽样 2v2v2 三队对局，仅用于说明该问题）：
 
 | 样本 | 规模 | 复活 | 计数残留 | 判胜分歧 |
 | --- | --- | --- | --- | --- |
@@ -168,8 +168,7 @@ legacy 侧同样出现计数残留，甚至出现一次“`Q == 1` 但两队存�
 - 召唤、僵尸化、幻影等也会通过 `add_spawned_alive` / `revive_alive` 把实体放回存活视图。
 
 所以“某一帧该队伍 0 存活”**不等于**“该队伍已经出局”，判胜也因此不能退化成“按本体是否存活屏蔽队伍”。
-历史数据集观测：100k 数据集前 5 个分片、4 万个样本中，标签队伍在采样帧上 0 存活的比例是 `0 / 40000`
-——这份池子里从未发生，但这是经验事实，不是引擎保证或当前门禁。
+在历史 100k 数据集前 5 个分片、共 4 万个样本中，标签队伍在采样帧上 0 存活的比例是 `0 / 40000`。在这批数据里虽然没遇到过，但这只是经验统计，并不是引擎保证或硬性约束。
 
 给张量化的直接结论：
 

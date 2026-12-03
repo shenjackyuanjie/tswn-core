@@ -2,9 +2,9 @@
 
 本目录是 `tswn_core` 的 Python 绑定（PyO3 扩展模块）。
 
-本文件描述对外分发的 **wheel** 构建方式。当前最低要求是 Python 3.12（见 [pyproject.toml](pyproject.toml)）；wheel 内的扩展模块文件名带有 Python/ABI/平台 tag（例如 `tswn_py.cp312-win_amd64.pyd`），可区分 cp312、cp313 等解释器环境。
+这里说明对外分发的 **wheel** 构建方式。当前最低要求是 Python 3.12（见 [pyproject.toml](pyproject.toml)）；wheel 内的扩展模块文件名带有 Python/ABI/平台 tag（例如 `tswn_py.cp312-win_amd64.pyd`），可区分 cp312、cp313 等解释器环境。
 
-> **线上/部署口径**：wheel 必须是 release 构建，且 `tswn_core` 启用
+> **线上发布配置**：wheel 必须使用 release 构建，且 `tswn_core` 启用
 > `no_debug,mimalloc_alloc`。`Cargo.toml` 已固定依赖的这两个 feature；
 > `build_dist.py` 现在默认 `--release --features "no_debug,mimalloc_alloc"`，
 > 只有本地开发才显式加 `--debug`。
@@ -150,6 +150,6 @@ wheel tag 只能保证“版本匹配”，不保证系统运行库齐全。
 
 ### 2) Debug/Release
 
-wheel 的构建默认应是 release 语义（以构建后端为准）。对外分发建议使用 release 产物。
+wheel 默认采用 release 构建（以构建后端为准），对外分发请务必使用 release 产物。
 
 ---

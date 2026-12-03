@@ -103,13 +103,13 @@ WASM 还提供 Node/Bun 行为测试、实际 wasm-bindgen 分发验证和 DOM �
 
 ## 性能改动的验证方式
 
-先固定构建 profile、allocator、输入、seed、机器与计时方式，再比较相同口径。可复用缓冲、缓存和 no-capture 路径常常能降低开销；数值、随机消费和阶段顺序由行为验证确认。
+先固定构建 profile、allocator、输入、seed、机器与计时方式，再在相同条件下做对比。可复用缓冲、缓存和 no-capture 路径常常能降低开销；数值、随机消费和阶段顺序由行为验证确认。
 
 性能方法与原始报告集中在 [性能索引](../perf/README.md)，已有报告保留当时 commit、样本和数值，新的实验单独记录。
 
 ## 提交与远端同步
 
-按独立职责提交：机制、绑定、展示、文档可以各自形成审阅单元。提交主题和正文用中文 Conventional Commit，验证结果写在提交说明或交付总结中。
+按独立职责拆分提交，比如把机制、绑定、展示和文档各自作为独立的审阅单元。提交标题和正文使用中文 Conventional Commit，把实测通过的检查项写在提交说明里。
 
 ```powershell
 git push github main

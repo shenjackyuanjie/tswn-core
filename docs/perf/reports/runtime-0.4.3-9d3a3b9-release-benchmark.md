@@ -6,11 +6,11 @@
 >
 > 范围：本机 Rust Runtime、默认 mimalloc；legacy 只作为 score 同轮对照，不运行独立 legacy Runtime、Node.js 或 Bun 完整性能套件
 >
-> 性质：0.4.3 正式多轮中位数发版存档；不重置 0.4.0 确立的半时硬目标
+> 性质：0.4.3 正式多轮中位数发版存档；不改变 0.4.0 确立的半时硬目标
 
 机器可读结果见 [`runtime_0.4.3_9d3a3b9_release_benchmark.json`](../runtime_0.4.3_9d3a3b9_release_benchmark.json)。fixed30 与 score 的工具原始 JSON 位于本机 `target/full_bench_0.4.3_9d3a3b9/`，该目录不纳入 Git；OpenBox 与 win-rate 的逐轮值已完整写入机器可读结果。
 
-## 1. 环境与测量口径
+## 1. 环境与测量方式
 
 - 机器：AMD Ryzen 7 5800X，8 核 16 逻辑处理器；
 - 系统：Windows 10 专业版 22H2，build 19045，`x86_64-pc-windows-msvc`；
@@ -49,7 +49,7 @@
 
 0.4.3 的正式中位数在全部主要指标上都优于已保存的 0.4.2 mimalloc 单次快照。score 三类输入均明显超过“Runtime 吞吐至少为同轮 legacy 的 1.5 倍”硬线，五轮逐组对账全部为零差异。其余旧 runtime 半时线仍未完成，最接近的是普通 win-rate，按 CLI 毫秒精度还需约 6.12%；这些硬线继续保留到后续版本。
 
-0.4.2 参考值来自 `runtime_0.4.2_1ed1258_allocator_snapshot` 的单次采样，而本页为多轮中位数；“相对变化”用于版本方向判断，不冒充同轮交替 A/B。0.4.3 每个局部优化的严格 A/B 仍以更新日志中对应提交的交替轮次为准。
+0.4.2 参考值来自 `runtime_0.4.2_1ed1258_allocator_snapshot` 的单次采样，而这里的数据是多轮中位数，因此“相对变化”仅用于观察版本趋势，并非同批交替的 A/B 对比。0.4.3 每个局部优化的严格 A/B 仍以更新日志中对应提交的交替轮次为准。
 
 ## 3. fixed30
 
@@ -112,15 +112,15 @@
 
 30 次正式运行均完成 `700/700` 或 `1312/1312` matchup，没有任务失败。短档固有抖动较大，因此只用五轮中位数判断；完整逐轮 wall 与 RSS 见机器可读结果。
 
-## 7. 正确性与发版门禁
+## 7. 正确性与发布验证
 
 被测代码提交 `9d3a3b9` 在 benchmark 前已通过：
 
 - `cargo test -p tswn_core`：核心库 596 通过、2 忽略；CLI 59、runtime trace 3、engine 集成 29 均通过；
-- `no_debug` 核心库：589 通过、2 忽略；其余 CLI、runtime trace 与 engine 集成门禁通过；
+- `no_debug` 核心库：589 通过、2 忽略；其余 CLI、runtime trace 与 engine 集成测试通过；
 - release Runtime corpus：124/124；
 - 固定 SBY 12000-case：TS/Rust 执行失败、空输出与 diff 均为 0；
-- 本轮 fixed30 所有正式轮次赢家聚合一致，三组 score 共 15 次 legacy/runtime 完整对账均为 0 差异，OpenBox 30 次正式运行全部完成。
+- 这次测试中，fixed30 所有正式轮次的胜场汇总完全一致，三组 score 共 15 次 legacy/runtime 完整对账均为 0 差异，OpenBox 30 次正式运行也全部完成。
 
 ## 8. 复测命令
 

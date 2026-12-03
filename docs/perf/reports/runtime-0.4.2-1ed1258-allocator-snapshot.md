@@ -6,17 +6,17 @@
 >
 > 范围：仅测试本机 Rust Runtime；分别使用 mimalloc 与 Windows 系统分配器，不运行 legacy Runtime、Node.js 或 Bun 性能测试
 >
-> 性质：每种 allocator 各一次完整阶段采样；用于修复后留档，不替代正式多轮中位数验收，也不重置既定半时硬线
+> 性质：每种 allocator 各跑一次完整采样，用于修复后留档；不替代正式多轮中位数验收，也不改变既定的半时硬线
 
 机器可读结果见 [`runtime_0.4.2_1ed1258_allocator_snapshot.json`](../runtime_0.4.2_1ed1258_allocator_snapshot.json)。工具生成的原始 fixed30 JSON、score JSON 和 OpenBox 日志保存在本机 `target/full_bench_1ed1258_20260716/`，不纳入 Git。
 
-## 1. 环境与口径
+## 1. 环境与测试方式
 
 - 机器：AMD Ryzen 7 5800X，8 核 16 逻辑处理器；
 - 系统：Windows 10 专业版 22H2，build 19045；
 - Rust：`rustc 1.99.0-nightly (da80ed070 2026-07-14)`；
 - Cargo：`cargo 1.99.0-nightly (59800466c 2026-07-07)`；
-- 构建：workspace release profile、`no_debug`；当前 rustc 已移除 `mutable-noalias`，本轮未使用该参数；
+- 构建：workspace release profile、`no_debug`；当前 rustc 已移除 `mutable-noalias`，此次构建未使用该参数；
 - mimalloc 组：保留 `tswn_core` / `tswn_openbox` 默认 `mimalloc_alloc` feature；
 - 系统分配器组：core 使用 `--no-default-features --features "no_debug aux_bins png_render"`，OpenBox 使用 `--no-default-features`，两组产物位于独立 target 目录；
 - 每套二进制在正式计时前分别预热 fixed、score、win-rate 和 OpenBox CQP；
@@ -53,9 +53,9 @@
 
 结论：
 
-- mimalloc 在本轮所有正式指标上都更快，墙钟优势为 8.55%～25.41%；继续作为原生默认 allocator 是合理的；
+- mimalloc 在这次测试的所有正式指标上都更快，墙钟优势为 8.55%～25.41%；继续作为原生默认 allocator 是合理的；
 - mimalloc 的 OpenBox CQP/CQD 结束 RSS 为约 13.1～29.2 MiB，系统分配器约 7.8～9.8 MiB。系统分配器更省常驻内存，但吞吐明显较低；
-- fixed30、自动线程、win-rate 与 CQP/CQD 的中长档较 `d813e5f` 继续提升；CQP 单人 1% 受短任务固定开销影响，本轮单样本慢 11.45%；
+- fixed30、自动线程、win-rate 与 CQP/CQD 的中长档较 `d813e5f` 继续提升；CQP 单人 1% 受短任务固定开销影响，这次单次采样慢 11.45%；
 - score 三组较 `d813e5f` 回退 1.00%～10.72%，但相对已保存 legacy 墙钟仍达到 `1.566x / 1.680x / 1.998x`，没有跌破 `1.5x legacy` 硬线；
 - 所有“旧 runtime 半时线”仍未完成。当前最接近的是 win-rate，还需压缩约 14.02%；其余主要指标仍需约 22%～36%。
 
@@ -120,11 +120,11 @@ mimalloc 墙钟快 8.55%。相对 `d813e5f` 的 0.117 s 也快 8.55%，但距离
 
 所有运行均完成 `700/700` 或 `1312/1312` matchup，没有任务失败或保护上限异常。
 
-## 7. 正确性插曲与最终门禁
+## 7. 正确性插曲与最终验证
 
 第一次 benchmark 在提交 `6ae9c86` 上发现 mario score 变为 `4170/13000`。定点对账定位到 round 11350：首次施加冰冻没有复刻 legacy `set_state → update_states`，导致待生效强化疾走仍按旧倍率递减冰冻步数。`out_md5.ts` 与 legacy 一致。
 
-该问题由提交 `1ed1258` 修复，并将原始输入以可逆 `\x02` 转义归档到 `crates/tswn_test/cases/runtime_stress/score-mario-r11350.txt`。最终门禁：
+该问题由提交 `1ed1258` 修复，并将原始输入以可逆 `\x02` 转义归档到 `crates/tswn_test/cases/runtime_stress/score-mario-r11350.txt`。最终验证结果：
 
 - `cargo test -p tswn_core`：核心库 596 通过、2 忽略；CLI 59、runtime trace 3、engine 集成 29 均通过；
 - release `no_debug` Runtime 库测试：429 通过、2 忽略；

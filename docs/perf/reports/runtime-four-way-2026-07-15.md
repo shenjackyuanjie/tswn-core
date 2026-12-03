@@ -16,7 +16,7 @@
 
 ## 1. 总结
 
-Runtime 相对当前 legacy Runtime 的主指标全部超过“节省 30% wall time”的目标：本轮最小提升是普通 win-rate 的 **40.54%**，最大提升是 CQP 双人 score 的 **55.52%**。与 Bun 相比，runtime 在单线程公开接口上快 **10.54～18.85 倍**，在自动多线程 CQP/CQD 矩阵上快 **25.69～127.46 倍**。
+Runtime 相对当前 legacy Runtime 的主指标全部超过“节省 30% wall time”的目标：最小提升是普通 win-rate 的 **40.54%**，最大提升是 CQP 双人 score 的 **55.52%**。与 Bun 相比，runtime 在单线程公开接口上快 **10.54～18.85 倍**，在自动多线程 CQP/CQD 矩阵上快 **25.69～127.46 倍**。
 
 | 工作负载 | 规模与计时单位 | Node.js | Bun | legacy Runtime | Runtime | runtime / Node | runtime / Bun | runtime / legacy | runtime 相对 legacy 节省 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -35,9 +35,9 @@ Runtime 相对当前 legacy Runtime 的主指标全部超过“节省 30% wall t
 需要同时注意两点：
 
 - Bun 的单线程执行始终比 Node.js 快，但 Bun 的 `worker_threads` 动态矩阵明显比 Node.js 慢；1% 短任务尤其容易被线程通信和任务领取成本放大。
-- score、普通 win-rate 和 CQP 单人结果完全一致；CQD 双人在大样本下发现少量逐 matchup 差异，100% 档还有 1 场触发 runtime 的行动保护上限。因此本报告支持“性能目标已达”，但不能据此写成“所有四方结果完全一致”。
+- score、普通 win-rate 和 CQP 单人结果完全一致；CQD 双人在大样本下发现少量逐 matchup 差异，100% 档还有 1 场触发 runtime 的行动保护上限。因此这组结果只证明“性能目标已达”，还不能得出“四方结果完全一致”的结论。
 
-## 2. 环境与计时口径
+## 2. 环境与计时方式
 
 | 项目 | 值 |
 | --- | --- |
@@ -49,7 +49,7 @@ Runtime 相对当前 legacy Runtime 的主指标全部超过“节省 30% wall t
 | Cargo | `1.99.0-nightly (59800466c 2026-07-07)` |
 | sccache | `0.15.0`；只影响编译，不进入运行计时 |
 | Rust 构建 | workspace release profile、`no_debug`、原生默认 mimalloc |
-| Rust noalias | 新 nightly 已移除 `-Z mutable-noalias`，本轮没有该参数 |
+| Rust noalias | 新 nightly 已移除 `-Z mutable-noalias`，本次构建未传入该参数 |
 | CQP 自动 worker | 每 matchup 100 场使用 24 worker；1000/10000 场使用 32 worker |
 
 计时边界如下：
@@ -106,7 +106,7 @@ Runtime 相对当前 legacy Runtime 的主指标全部超过“节省 30% wall t
 
 ### 3.4 与历史 `0.3.10` 的近似比较
 
-历史值来自 [`fixed_cases_30_results/perf_cases_0.3.10.md`](../fixed_cases_30_results/perf_cases_0.3.10.md)，不是本轮同进程 A/B，Rust 工具链与代码基线也不同，只能作为版本级近似参考。
+历史值来自 [`fixed_cases_30_results/perf_cases_0.3.10.md`](../fixed_cases_30_results/perf_cases_0.3.10.md)，不是同一进程下的 A/B 测试，Rust 工具链与代码基线也不同，只能作为版本级近似参考。
 
 | 分组 | 0.3.10 µs/场 | 当前 runtime µs/场 | 约快 | wall 约节省 |
 | --- | ---: | ---: | ---: | ---: |
@@ -188,7 +188,7 @@ CQD 10% 的四个 JS/runtime 差异为：
 | 21 | 39 | 532 | 532 | 533 |
 | 28 | 26 | 501 | 501 | 502 |
 
-为排除 `rq=6` 与 `rq=4` 的影响，基准工具通过临时 `md5.js` 副本把这四组定点复测为 `rq=4`，结果仍与表中相同，说明这四处不是 rq 口径造成的。100% 档共有 26 个 JS/runtime 差异；其中上述四处已完成 rq 对齐确认，其余 22 处尚未逐个做 rq=4 定点诊断。
+为排除 `rq=6` 与 `rq=4` 的影响，基准工具通过临时 `md5.js` 副本把这四组定点复测为 `rq=4`，结果仍与表中相同，说明这四处差异不是 rq 设置不同造成的。100% 档共有 26 个 JS/runtime 差异；其中上述四处已完成 rq 对齐确认，其余 22 处尚未逐个做 rq=4 定点诊断。
 
 因此，正确的结论是：
 
@@ -196,9 +196,9 @@ CQD 10% 的四个 JS/runtime 差异为：
 - CQD 双人的 runtime 已明显比 legacy 更接近官方 JS，但仍存在边界语义差异和一个极长对局保护上限；
 - 在这些差异归零或被明确批准为语义变更前，不应把四方结果描述成“完全正确、逐场等价”。
 
-## 6. 测试门禁
+## 6. 回归测试
 
-本轮报告完成后运行：
+性能采集完成后运行：
 
 ```powershell
 cargo test -p tswn_core --features no_debug
@@ -212,7 +212,7 @@ cargo test -p tswn_core --features no_debug
 - engine 集成：29 通过；
 - doctest：2 通过，13 忽略。
 
-`track_cqp_perf` 自身的 2 个单元测试也通过。上述门禁能确认代码级回归，但 CQD 的四方差异仍按第 5.2 节保留，不能被 `cargo test` 的通过状态覆盖。
+`track_cqp_perf` 自身的 2 个单元测试也通过。这些测试能确认代码层面没有回归，但 CQD 的四方结果差异仍以第 5.2 节记录为准，不会因为 `cargo test` 全绿而被掩盖。
 
 ## 7. 复测入口
 
@@ -249,6 +249,6 @@ node scripts\benchmark_md5_runtime.cjs `
 
 ## 8. 最终判断
 
-从性能验收看，当前 runtime 已经稳定越过相对当前 legacy 快 30% 的要求，并且不是只在某一个输入上达标：fixed 单线程、stress_multi、自动线程、普通 win-rate、三种 score，以及 CQP/CQD 六个精度档全部达标。与 Node.js/Bun 相比则已经不是小幅领先，而是一个数量级到两个数量级的差距。
+从性能来看，当前 runtime 已经稳定越过相对当前 legacy 快 30% 的要求，并且不是只在某一个输入上达标：fixed 单线程、stress_multi、自动线程、普通 win-rate、三种 score，以及 CQP/CQD 六个精度档全部达标。与 Node.js/Bun 相比则已经不是小幅领先，而是一个数量级到两个数量级的差距。
 
-从正确性验收看，普通 score、普通 win-rate、fixed 双队的 runtime 与 JS、CQP 单人均已对齐；CQD 大样本仍留下 26 个汇总差异 matchup 和 1 场行动保护上限。后续如果继续优化，性能侧应把本报告作为新基线，正确性侧则优先固化并缩小这批 CQD 边界 case。
+从正确性来看，普通 score、普通 win-rate、fixed 双队的 runtime 与 JS、CQP 单人均已对齐；CQD 大样本仍留下 26 个汇总差异 matchup 和 1 场行动保护上限。后续如果继续优化，性能方面可以以这份数据作为新基线，正确性方面则应优先把这批 CQD 边界 case 固定下来并逐步排查缩小。

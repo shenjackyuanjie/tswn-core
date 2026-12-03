@@ -8,7 +8,7 @@
 
 - OS：Windows 11，AMD Ryzen 7 5800X（8C/16T）
 - rustc 1.98.0（LLVM 22.1.8），`--release --features no_debug`（fat LTO / codegen-units=1 / mimalloc）
-- 口径：`tswn-cli bench win-rate -f <input> -n <N> -s`，**同一会话内交替顺序**跑各个二进制，取中位数
+- 测试方法：`tswn-cli bench win-rate -f <input> -n <N> -s`，**同一会话内交替顺序**跑各个二进制，取中位数
 - 样本：
   - `aaa` vs `bbb`（简单 1v1）
   - `喘际瞬爆@昀澤` vs `蕾蒂·怀特洛可-65HEZHB264LFPFQ@Squall`（复杂 1v1）
@@ -28,7 +28,7 @@
 
 ### 1.2 ⚠️ 噪声带：本机 ±1.5%，不同会话之间可差 3%
 
-这一轮最重要的教训。同一个二进制、同一条命令：
+这是整个排查过程里最重要的教训。同一个二进制、同一条命令：
 
 - 会话 A（`--perf`）：`5.266 / 5.303 / 5.398` s
 - 会话 B（无 `--perf`，计算路径完全相同）：`5.103 / 5.141 / 5.226` s
@@ -49,8 +49,8 @@
 三个构建，同会话交替顺序，3 轮取中位数，计的是整进程 wall clock（含启动与解析，
 因此百分比会比纯 fight 略被稀释）：
 
-- `base` = `d83a1d7`（本轮改动之前）
-- `head` = `a23f417`（本轮运行时改动，未开 PGO）
+- `base` = `d83a1d7`（改动之前）
+- `head` = `a23f417`（0.5.3 运行时优化后，未开 PGO）
 - `head+PGO` = 同一份源码 + `scripts/pgo_build.py`
 
 | benchmark 入口 | 规模 | 是否在 PGO 训练集内 | base | head | head+PGO |
@@ -239,7 +239,7 @@ extend 两次 + `sort_by_key` + `Vec::contains` 去重。绝大多数防御只�
 哨兵值，`StatePayload` 能压到 ~24B、`StateEntry` 到 ~48B、`StateStore` 到 ~500B，
 每场的状态扫描和 `reset_battle_state_from` 拷贝量都会明显下降。
 
-（本轮已经用 `StatePayloadKind` 位图拿掉了「扫描本身」，装箱只影响命中后的遍历成本，
+（0.5.3 已经用 `StatePayloadKind` 位图拿掉了「扫描本身」，装箱只影响命中后的遍历成本，
 所以优先级降低了。）
 
 ### 5.5 190 处 `unwrap_or_else(|| panic!(...))`
@@ -271,11 +271,11 @@ extend 两次 + `sort_by_key` + `Vec::contains` 去重。绝大多数防御只�
 | 复杂 1v1 | `8.086s` | `8.223s`（+1.7%） |
 | 2v2 | `3.997s` | `4.005s`（±0） |
 
-没有稳定收益，主口径上甚至更慢。效果队列每场只 drain 17 次、元素个数很少，
+没有稳定收益，在常规测试场景下甚至更慢。效果队列每场只 drain 17 次、元素个数很少，
 1264B×少量元素仍然待在 L1 里；换来的是多一次间接寻址和潜在分配。
 
 > 补丁在 `target/exp1_boxed_spawn.patch`（`target` 不入库，需要时重做即可），
 > 后续如果要在召唤密集场景重新评估可以参考。
 
-**结论：本仓库已经把明显的算法/分配问题清理得差不多了，「结构体太大」「有额外拷贝」
+**结论：代码里明显的算法和分配问题已经清理得差不多了，「结构体太大」「有额外拷贝」
 都不构成充分理由，剩下的候选必须一条条交替 A/B 实测。**

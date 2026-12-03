@@ -1,19 +1,19 @@
 # 东方 Boss 第一批移植计划
 
-本批以主线 `2391ee49`（core 0.8.0）为基线，从本地 `kodu16/main`（`cf460c84`）提取实现和测试，再接到现有战斗阶段。Rosmontic 是参考版本与共享模块名，不是第五个 Boss。
+第一批移植以主线 `2391ee49`（core 0.8.0）为基线，从本地 `kodu16/main`（`cf460c84`）提取实现和测试，再接到现有战斗阶段。Rosmontic 是参考版本与共享模块名，不是第五个 Boss。
 
 ## 来源与行为
 
 下表的 fork 路径相对 `crates/tswn_core/src/runtime/`，行号对应 `cf460c84`。移植时保留 KODU16 的注释并标注来源；冴月麟的防御使用该分支已包含的 `118f45e3` 修正。
 
-| Boss | 标识 | fork 源码 | 本批行为 |
+| Boss | 标识 | fork 源码 | 行为概述 |
 | --- | --- | --- | --- |
 | 琪露诺 | `cirno@!` | `combat/boss/cirno.rs:1–183` | 冰属性连招，绝对零度改变自身魔力、智慧和发动概率；只免冰伤，仍可被冻结。 |
 | 冴月麟 | `rin@!` | `combat/boss/rosmontic.rs:15–35`；`118f45e3:combat/defense.rs` | 固定有符号攻魔；第八次行动退场；在伤害换算后的 `POST_DEFEND` 归零，覆盖跳过回避的攻击。 |
 | megia | `megia@!` | `combat/boss/rosmontic.rs:47–135` | 高体力阶段开始的蓄力会被实际伤害打断，即使该击跨过 199 HP 阈值；首次致死恢复 199 HP，第二次正常死亡。 |
 | 露米娅 | `rumia@!` | `combat/boss/rumia.rs:1–127` | 黑雾从跳过回避的入口反击；月影双防和毁灭模式会在面板重算时恢复。 |
 
-运行态来自 fork 的 `entity/cirno.rs:1–9` 和 `entity/rosmontic.rs:1–79`，后者只提取本批使用的字段。测试来自 `combat/boss/cirno_tests.rs:1–80` 和 `combat/boss/rosmontic_tests.rs:1–125`，共 11 个用例。
+运行态来自 fork 的 `entity/cirno.rs:1–9` 和 `entity/rosmontic.rs:1–79`，后者只提取第一批用到的字段。测试来自 `combat/boss/cirno_tests.rs:1–80` 和 `combat/boss/rosmontic_tests.rs:1–125`，共 11 个用例。
 
 ## 主线插入位置
 
@@ -21,7 +21,7 @@
 
 | 文件 | 位置与理由 |
 | --- | --- |
-| [`namerena/rules.rs`](../../crates/tswn_core/src/namerena/rules.rs) | 名单、显示名、`BossActionSkill` 与状态免疫表注册四个身份。伤害免疫留在防御阶段，不与状态免疫共用。 |
+| [`namerena/rules.rs`](../../crates/tswn_core/src/namerena/rules.rs) | 在名单、显示名、`BossActionSkill` 与状态免疫表中注册四个身份。伤害免疫留在防御阶段，不与状态免疫共用。 |
 | [`namerena/build.rs`](../../crates/tswn_core/src/namerena/build.rs) | `PlayerBuild::finish` 的固定面板段写四套八围与实战速度，负攻魔只写入冴月麟的有符号面板。 |
 | [`runtime/entity/mod.rs`](../../crates/tswn_core/src/runtime/entity/mod.rs) | 在普通构造器旁新增 `allows_signed_namerena_stats` / `from_namerena_base`，并声明与导出两种运行态。 |
 | [`runtime/profile/import.rs`](../../crates/tswn_core/src/runtime/profile/import.rs) | 混合 roster 的名竞分支先校验面板，再调用共享构造入口；临时模板的 Boss 标记来源于解析分类。保留临时模板的默认 kind，供原生初始化替换。 |
@@ -59,4 +59,4 @@
 2. `cargo test -p tswn_test --features runtime-corpus` 冻结语料保持 126/126，不更新语料基线。
 3. `cargo +nightly fmt --check` 无输出；`cargo check --workspace --all-targets` 和同命令加 `--features no_debug` 均通过。
 4. `cargo clippy -p tswn_core --all-targets` 不超过基线：库 27 条，库测试 42 条（含重复）。
-5. 验收后提交中文 Conventional Commit，推送 `github` 和 `gitea`，用 `git ls-remote` 核对两边提交一致。`kodu16` 保持只读。
+5. 验收通过后以中文 Conventional Commit 提交，并同步推送至 `github` 与 `gitea`（保持 `kodu16` 只读）。

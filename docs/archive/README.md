@@ -2,7 +2,7 @@
 
 [返回文档中心](../README.md)
 
-本目录保留具有独立阅读价值的项目背景、原始实现研究和排查结论。历史材料按注明的基线阅读；现行 Rust 架构见 [core 原理指南](../core-guide/README.md)，调用契约见 [公共 API](../reference/public-api.md)。
+这个目录保留项目背景、原始实现研究和历史排查结论。阅读这些材料时需要注意各篇标注的源码基线；现行 Rust 架构见 [core 原理指南](../core-guide/README.md)，调用方式见 [公共 API](../reference/public-api.md)。
 
 ## 项目背景
 

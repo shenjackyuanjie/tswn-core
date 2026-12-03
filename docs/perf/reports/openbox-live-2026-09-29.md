@@ -1,6 +1,6 @@
 # Openbox 实时结果通路验证（2026-09-29）
 
-基线为 `9473188c`，候选为本次工作区实现。机器为 Windows / Ryzen 7 5800X，
+基线为 `9473188c`，候选为当时工作区的新实现。机器为 Windows / Ryzen 7 5800X，
 使用 workspace `release` 配置（fat LTO），8 个计算线程，开启全部明细。
 每项预热一次，随后旧版、新版兼容入口、新版实时入口交替执行三轮，取耗时中位数。
 
@@ -15,7 +15,7 @@
 | cqd/cqp 常规 | 20 × 41，100 场 | 0.120636 | 0.114032 | 0.113070 | -6.27% |
 | cqd/cqp 长任务 | 2 × 2，10000 场 | 0.100735 | 0.101332 | 0.101054 | +0.32% |
 
-本次样本未出现超过 3% 的回退。短时运行存在系统噪声，负差异不作为加速承诺。
+这组样本中没有出现超过 3% 的回退；短时运行本身容易受系统调度噪声影响，这里的负差异也不算作稳定加速。
 实时入口包括结构化结果生成、有界 `LiveFeed` 和每 100ms 的消费者，不包含 GPU 呈现。
 `elapsed_s` 排除最后一次收件等待；`first_ms` 从任务开始计时，不等于结果产生后的显示延迟。
 原始各轮耗时、首条结果时间、裁剪数和 RSS 见 [JSON](openbox-live-2026-09-29.json)。
@@ -58,7 +58,7 @@ cargo run -p tswn_openbox --bin tswn_openbox --features ui_capture -- --capture-
 执行 `cargo test -p tswn_core`、`cargo test`、
 `cargo test -p tswn_openbox --features ui_capture`、
 `cargo clippy --workspace --all-targets --features tswn_openbox/ui_capture` 和
-`cargo +nightly fmt --check`。Clippy 保留仓库已有警告，不修改无关代码。
+`cargo +nightly fmt --check`。Clippy 保留了仓库里既有的警告。
 
 本机默认临时目录不可写，验证进程将 `TEMP` / `TMP` 指向工作区 `target/test-tmp`；
 开发测试使用 `CARGO_PROFILE_DEV_DEBUG=0`、`CARGO_PROFILE_TEST_DEBUG=0`，避开最初的 MSVC 调试记录错误。

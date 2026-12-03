@@ -16,9 +16,9 @@ cargo run -p tswn_lane_ranker
 
 ## 校准与靶子生成
 
-Rust 侧负责读取已保存结果、补算缺失胜率、调用 Python 求解器并保存审计结果。嵌入的 [严格校准器](tools/strict_python_calibrator.py) 和 [靶子求解器](tools/target_milp_solver.py) 在独立工作目录执行，需要可用的 Python 环境与 NumPy、pandas、SciPy、scikit-learn；普通 Rust 单元测试不代表这两条完整数值流程已验收。
+Rust 侧负责读取已保存结果、补算缺失胜率、调用 Python 求解器并保存审计结果。嵌入的 [严格校准器](tools/strict_python_calibrator.py) 和 [靶子求解器](tools/target_milp_solver.py) 在独立工作目录执行，需要可用的 Python 环境与 NumPy、pandas、SciPy、scikit-learn；普通的 Rust 单元测试只覆盖基本逻辑，并不能替代这两条完整数值流程的端到端验收。
 
-当前默认 Raw 校准池阈值为：单人 lane `48.0`，多人 lane `48.7`；Correct 假设替换槽位为：单人 `10`，多人 `5`。这些属于可调整的默认策略；维护时同步实际调用方和页面说明，对应测试验证调用方的实际行为，不比较返回常量。
+当前默认 Raw 校准池阈值为：单人 lane `48.0`，多人 lane `48.7`；Correct 假设替换槽位为：单人 `10`，多人 `5`。这些默认策略均可按需调整，修改时注意同步更新调用方和页面说明，测试也应验证调用方的实际行为，而非写死常量对比。
 
 ## 内部结构
 

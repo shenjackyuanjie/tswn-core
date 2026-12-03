@@ -1,6 +1,6 @@
 # DIY / OL Overlay 说明
 
-本文档描述当前 `tswn-core` 中已经落地的 DIY/OL overlay 行为。它面向两类使用场景：
+这里介绍 `tswn-core` 目前支持的 DIY / OL overlay 格式与行为，主要涵盖两类用法：
 
 - 手写 `+diy[...]` / `+ol:{...}` 覆盖玩家、幻影、使魔、丧尸的属性和技能。
 - 使用 `tswn-cli to-diy` 把普通名字导出为可回读的 overlay，再继续调整。
@@ -14,7 +14,7 @@
 - [minions.rs](../../crates/tswn_core/src/runtime/handlers/minions.rs)、[skills/summon.rs](../../crates/tswn_core/src/runtime/combat/skills/summon.rs)：使魔／召唤物的运行期行为。
 - [skills/control.rs](../../crates/tswn_core/src/runtime/combat/skills/control.rs)、[skill_loadout.rs](../../crates/tswn_core/src/runtime/entity/skill_loadout.rs)：幻影等分身技能的构造与技能表重建。
 
-（旧 `crates/tswn_core/src/player/**` 是 0.x 时期布局，已随旧执行器一并删除。）
+旧的 `crates/tswn_core/src/player/**` 目录属于 0.x 时期结构，已随旧执行器一并移除。
 
 ## 基本格式
 
@@ -124,7 +124,7 @@ cargo build --profile release-fast -p tswn_core --features no_debug --bin tswn-c
 python scripts/construct_effective_skills.py names.txt effective-names.txt --features effective-features.jsonl
 ```
 
-名单每行一个名字。`effective-names.txt` 可直接用于对局。`--features` 只调用 `to-diy` 构建并导出两张特征表，不运行对局或读取评分。若需将自动构造的特征展平成向量，按技能 ID 输出 35 项，再按上述固定顺序输出 10 项。`name` 和固定的 `effective_skill_redistribution` 为元数据。手工指定双参数时可为任意普通主动技添加占用率，解析器最多接受十项。
+名单文件每行写一个名字，生成的 `effective-names.txt` 可直接用于对局。加上 `--features` 时只调用 `to-diy` 构建并导出两张特征表，不跑对局也不读取评分。如果需要把自动构造的特征展平成向量，可按技能 ID 输出 35 项，再按上述固定顺序输出 10 项；`name` 和固定的 `effective_skill_redistribution` 为元数据。手工指定双参数时，可为任意普通主动技添加占用率，解析器最多接受十项。
 
 用同一组训练特征跑多项评分时，先逐号冻结成显式 DIY，例如 `target/release-fast/tswn-cli to-diy -f effective-names.txt -o frozen-names.txt --no-details`。显式 DIY 与训练特征来自单名字构建。把带 `effective_skills:true` 的输入直接加入队伍时，引擎从当局构建出的技能组计算权重，同公会队友的组队加成可能改变结果。
 
@@ -446,7 +446,7 @@ cargo run -p tswn_core --bin tswn-cli -- to-diy -f names.txt --minions -o diy.tx
 
 `--minions` 只支持 `+ol` 输出，不能和 `--old` 同时使用。生成的模板会省略 0 熟练度技能；回读时缺失技能会按固定槽位补齐为 0。
 
-机器回读应使用 `-o/--out-file` 保存转换正文：`to-diy` 的 stdout 仍有 CLI 欢迎 banner，`--no-details` 只关闭额外属性详情，不关闭 banner。文件输出只写转换结果，见 [to_diy.rs](../../crates/tswn_core/src/bin/tswn_cli/to_diy.rs#L10-L28)。
+机器回读应使用 `-o/--out-file` 保存转换正文：`to-diy` 的 stdout 仍然带有 CLI 欢迎 banner，`--no-details` 只关闭额外属性详情，不关闭 banner；文件输出则只写转换结果，见 [to_diy.rs](../../crates/tswn_core/src/bin/tswn_cli/to_diy.rs#L10-L28)。
 
 ## 验证
 
@@ -466,4 +466,4 @@ cargo test -p tswn_core runtime::tests::custom_runner_import_tests --lib -- --te
 cargo test -p tswn_core --lib -- --test-threads=1
 ```
 
-往返和对战过程见 [DIY 往返验证](../guides/diy-validation.md)：集中维护 JSONL 采样、差异分级、历史工具状态与运行记录。
+往返一致性与对战验证流程见 [DIY 往返验证](../guides/diy-validation.md)，里面整理了 JSONL 采样方法、差异分级、旧脚本状态以及历史记录。

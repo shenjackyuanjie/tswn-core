@@ -1,6 +1,6 @@
 # 脚本与验证入口
 
-本目录维护组件构建、数据集分析、差分辅助与跨语言验证脚本。下面的命令默认从仓库根目录执行；各脚本的额外依赖和输入分别准备。
+`scripts/` 目录存放组件构建、数据集分析、差分辅助与跨语言验证脚本。下面所有命令默认在仓库根目录执行，各脚本所需的额外依赖和输入文件需单独准备。
 
 从仓库根目录运行时，推荐命令形式为 `uv run scripts/<name>.py ...`（Windows 侧使用 `uv` 管理环境），
 也可用 `python scripts/<name>.py ...`（需确保已激活虚拟环境）。
@@ -317,7 +317,7 @@ Bun 脚本，用于对 tswn-md5 模块进行 profile trace。
 
 ## 性能测量与 PGO 工具
 
-下列脚本在固定输入下做同机交替 A/B，或生成 PGO 训练矩阵；都不改变默认源码构建，也不按测量结果筛选输入。测量方法、历史结果与复现口径见 [性能索引](../docs/perf/README.md)。
+下面这些脚本用于在固定输入下做同机交替 A/B 测试，或生成 PGO 训练矩阵，不会改动默认源码构建，也不会根据测量结果反向筛选输入。测量方法、历史数据与复现步骤见 [性能索引](../docs/perf/README.md)。
 
 - `generate_perf_matrix.py`：生成固定评估矩阵与独立 PGO 训练矩阵；输出目录必须不存在，不覆盖既有数据。
 - `generate_hook_perf_matrix.py`：生成与主矩阵分离的恢复轮普通/Boss 留出集。
@@ -325,12 +325,12 @@ Bun 脚本，用于对 tswn-md5 模块进行 profile trace。
 - `compare_perf_runtime.py`：逐输入串行配对，记录 API 内部耗时；固定顺序，不与其他性能测试并行。
 - `benchmark_namer_pf.py` / `benchmark_namer_pf_confirm.py`：namer-pf 四项 CLI 端到端串行交替配对；`confirm` 版使用预先收窄的候选集。
 - `benchmark_maintenance.py`：以隔离的预构建产物运行维护前后同机交替 A/B，测量过程不构建或安装依赖。
-- `summarize_perf_comparison.py`：汇总严格配对的耗时并保留逐轮数值；不删离群值，不把 MAD 当置信区间。
+- `summarize_perf_comparison.py`：汇总严格配对的耗时并保留逐轮数值；不剔除离群值，MAD 也不等同于置信区间。
 - `test_perf_tools.py` / `test_perf_summary.py` / `test_hook_perf_matrix.py`：上述工具的纯逻辑回归，不编译、不启动基准二进制。
 
 ## 其他差分与测量脚本
 
-- `benchmark_md5_runtime.cjs`：使用外部 `md5.js` 测量 fixed/win-rate/score/matrix；参数由脚本解析，不提供 `--help`。固定输入、线程和 `eval_rq` 后再比较，历史口径见 [四方报告](../docs/perf/reports/runtime-four-way-2026-07-15.md)。
+- `benchmark_md5_runtime.cjs`：使用外部 `md5.js` 测量 fixed/win-rate/score/matrix；参数由脚本解析，不提供 `--help`。比较前需先固定输入、线程数和 `eval_rq`，历史测试条件见 [四方报告](../docs/perf/reports/runtime-four-way-2026-07-15.md)。
 - `bun_score_trace.js`：与 `bun_profile_trace.js` 一样接收 `--input-file`、`--rounds`、`--md5`，但采集 score 的逐轮结果；补丁依赖外部 JS 产物的源码形态，不是通用 JS 调试器。
 - `ohos-env.ps1` / `ohos-env.sh`：由当前 shell 点导入以设置交叉编译环境；需要已有 SDK，不是自动安装器，见 [OpenHarmony 指南](../docs/guides/openharmony.md)。
 - `test_build_all.py` / `test_read_encoded_batches.py`：脚本单元测试，覆盖打包内容与真实编码文件读取；NumPy 数组测试需要 NumPy。运行方式见 [开发指南](../docs/guides/development.md#验证怎么选)。
@@ -352,7 +352,7 @@ Bun 脚本，用于对 tswn-md5 模块进行 profile trace。
 - `verify_battle_cross_binding.py`：真实 Rust CLI / Python / C / WASM 的完整 payload 精确对比；调用 `dump_battle_wasm.mjs` 读取 Node WASM 输出。
 - `verify_web_playback.mjs`：真实页面模块与 DOM 的延迟 source 测试，需 `--experimental-vm-modules` 和 target/web-test-tools 下的 linkedom。
 - `benchmark_web_streaming.mjs`：独立桌面浏览器四组各 20 次性能测试，生成 timing JSON、表格和截图。
-- `benchmark_py_battle_session.py`：构建本地 release Python 扩展，测量 `BattleSession.next_frame()` 的端到端 DTO 开销；传入 Node WASM 包时同时按相同输入比较两端结果。基线与复现口径见 [Python BattleSession DTO 转换基线](../docs/perf/reports/python-battle-session-baseline.md)。
+- `benchmark_py_battle_session.py`：构建本地 release Python 扩展，测量 `BattleSession.next_frame()` 的端到端 DTO 开销；传入 Node WASM 包时同时按相同输入比较两端结果。基线数据与复现步骤见 [Python BattleSession DTO 转换基线](../docs/perf/reports/python-battle-session-baseline.md)。
 - `verify_battle_docs.py`：从公共 API 文档提取 Rust / Python / WASM 示例并实际运行。
 
 这些验证脚本不统一提供命令行帮助：`verify_battle_docs.py`、`verify_battle_cross_binding.py` 直接执行验证，不接受 `--help`；`dump_battle_wasm.mjs` 与 `benchmark_wasm_battle_session.mjs` 从 stdin 接收 JSON，供上游脚本调用。Node 包默认位于 `target/battle_wasm_node/`，跨绑定桥接还支持 `TSWN_WASM_NODE_PACKAGE` 指定包文件。跨绑定脚本当前只自动定位 Windows DLL 和 Linux SO，macOS 的动态库路径需要适配。

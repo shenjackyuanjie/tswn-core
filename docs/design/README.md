@@ -13,7 +13,7 @@
 | [BattleModelState Runtime 审计](battle-model-state-audit.md) | 每类机制字段从哪里导出，身份如何派生，机制状态与存档/缓存各有什么用途 |
 | [FeatureEncoder 设计规格](feature-encoder-spec.md) | 状态如何映射到固定张量，容量、引用、数值、标签与审计通道如何约定 |
 | [等效熟练度实验（2026-11-19）](effective-skill-experiment-2026-11-19.md) | 发动门槛与目标失败如何折减，45 维预算与评分环境分组如何验证 |
-| [Runtime 架构评估（未实施提案）](runtime-redesign-assessment.md) | 基于文中提交的执行内核评估与候选重构路线；不是当前 API 或已经完成的实施说明 |
+| [Runtime 架构评估（未实施提案）](runtime-redesign-assessment.md) | 基于特定提交的执行内核评估与候选重构路线（仅作方案参考，尚未实施） |
 
 ## 阅读关系
 

@@ -14,7 +14,7 @@ pip install tswn_py
 python -m pip install crates/tswn_py/dist/<匹配当前解释器和平台的-wheel-文件名>.whl
 ```
 
-## 构建（线上口径）
+## 构建（发布配置）
 
 ```bash
 cargo build --release -p tswn_py --features "no_debug,mimalloc_alloc"
@@ -27,7 +27,7 @@ cargo build --release -p tswn_py --features "no_debug,mimalloc_alloc"
 ## 分配器与跨制品指针
 
 扩展的 `tswn_core` 固定启用 `mimalloc_alloc`，所以本模块内部用 mimalloc，而 Python 对象由
-CPython 的分配器管理——两者不共享堆。正常通过 PyO3 接口使用不会有跨堆问题：`bytes` / `str`
+CPython 的分配器管理，两者不共享堆。正常通过 PyO3 接口使用不会有跨堆问题：`bytes` / `str`
 返回值都是复制到 Python 内存里的，本模块也不导出裸指针或 buffer protocol。
 
 需要注意的只有跨制品场景：如果同一进程同时用 `ctypes` 装载了 `tswn_capi.dll`，**不要把任何一方
@@ -61,7 +61,7 @@ rate = prepared.win_rate(1000)
 
 ## BattleSession
 
-Runtime error 后会话进入 sticky failure（poisoned）：`is_failed() = true`，`is_done() = false`，`result()` 与 `stop_reason()` 为 None / null，`status()` 仍为 running，不是 truncated。`is_done()` 只表示已产生正常 terminal BattleResult；后续 `next_frame()` 返回同一错误 code 和 message。调用方应停止推进并释放 session；`is_failed()` 是查询方法，不增加 DTO 字段或 BattleStatus 枚举值。
+发生 Runtime error 后，会话会进入 sticky failure（poisoned）状态：`is_failed()` 返回 `True`，`is_done()` 为 `False`，`result()` 与 `stop_reason()` 均为 `None`，`status()` 保持为 `running`（不会变为 `truncated`）。`is_done()` 仅在产生正常的终局 `BattleResult` 时为 `True`；后续再调用 `next_frame()` 会抛出同样的错误码和错误信息。此时调用方应停止推进并释放 session；`is_failed()` 只是查询方法，不会增加 DTO 字段或 `BattleStatus` 枚举值。
 
 `BattleSession(raw, eval_rq=None, include_icons=False, max_rounds=None)` 支持迭代器和 `next_frame()`；初始/当前快照用 `initial_states()` / `current_states()` 获取。`status()`、`stop_reason()`、完成标记、轮次/帧计数和 `result()` 与 [公共 API](../../docs/reference/public-api.md) 一致。终止后 `next_frame()` 返回 None；运行中没有 result。
 
@@ -179,7 +179,7 @@ timeline = tswn_py.compute_show_timeline(updates, player_count=len(states))
 
 Boss 台词使用 `tone="dialogue"`。完整回放中，Core 已将台词放在单独一行，渲染器可沿用 `rows[].clips[]` 的顺序和角色引用。
 
-`Runner.build_replay(limit=None)` 从 runner 的当前位置推进，不重新开局。`limit` 按可见事件数计量，不是帧数；`frames` 总是收录完整回合，所以同一末回合的帧内容可能比已截断的扁平 `events` 多。无论是否显式传入 limit，仍受 20,000 主回合与无进展保护；规范的停止原因与粘性错误查询应使用 `BattleSession` / `battle_replay`。
+`Runner.build_replay(limit=None)` 从 runner 的当前位置推进，不重新开局。`limit` 按可见事件数计量，不是帧数；`frames` 总是收录完整回合，所以同一末回合的帧内容可能比已截断的扁平 `events` 多。无论是否显式传入 limit，仍受 20,000 主回合与无进展保护；如需查询标准的停止原因和粘性错误状态，请使用 `BattleSession` 或 `battle_replay`。
 
 玩家快照中的 `display_index` 用于展示同名分身序号：本体为 `0`，后续分身为 `1`、`2`……。
 replay view 中的玩家文本会使用该序号，而唯一对象编号仍保留在 `id` 字段中。

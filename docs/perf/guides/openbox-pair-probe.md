@@ -49,7 +49,7 @@ cargo build --release -p tswn_openbox --bin openbox_pair_probe
 - `--threads auto` 与 `openbox_mem_probe --threads 0` 同义；自动线程按逻辑核数取 1.5 倍
   （`--count <= 100`）或 2 倍（其它档），本机 16 逻辑核即 24 / 32 个 worker。
   注意 CLI 的 `-t 0` 是非法参数，两边别混用。
-- `keep_rq` 固定 `true`，与 `openbox_mem_probe` 的批量口径一致，用于和历史数据对齐。
+- `keep_rq` 固定为 `true`，与 `openbox_mem_probe` 的批量设置一致，以便和历史数据对齐。
 - `--detail every` 会打印每个队友组合的 cqp，输出量随队友数线性增长；只做计时时用
   `--detail none`，需要哈希对账时用默认的 `top`。
 
@@ -75,8 +75,7 @@ cargo build --release -p tswn_openbox --bin openbox_pair_probe
 
 ## 3. 输出约定
 
-- **stdout**：该路径产生的日志行，按原顺序逐行打印。屏幕日志不含耗时字段，因此同一份输入
-  在新旧提交上的 stdout 应当逐字节一致，可以直接取哈希做正确性门禁。
+- **stdout**：该路径产生的日志行，按原顺序逐行打印。屏幕日志不含耗时字段，因此同一份输入在新旧提交上的 stdout 应当逐字节一致，可以直接取哈希来校验正确性。
 - **语义变更会影响哈希**：`pair` 自 openbox `0.5.1` 起把队友也冻结成“单独构建”（与选手一致），
   输入里存在同公会（`@队名` 相同）的选手与队友时结果会与旧版本不同。带权队友那一档正是这种情况
   （`sqp6000_first20.txt` 的选手都是 `@Shabby_fish`，`teammate_fz.toml` 含同公会队友），

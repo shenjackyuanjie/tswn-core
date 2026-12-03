@@ -11,7 +11,7 @@
 | 数据集生成、训练样本导出（Experimental） | `cli_api::battle::BattleModelSession` | 生成器在 `PreparedRunner` 之上以相同 seed 两遍运行；`next_frame()` 给可见帧边界，`model_state()` 导出当前机制状态 |
 | 同一模板按 seed 大批量复用 | 根级 `PreparedRunner` | 批量热路径用 `run_to_completion_prevalidated`，跳过 immutable handler 就绪扫描 |
 
-`Advanced / Compatibility` 入口适合由调用方管理 seed 行格式、模板复用、生命周期与批量并行策略。根级 `Runner` / `PreparedRunner` 提供执行内核，CLI 战斗通过 `BattleSession` 消费它，胜率与评分直接复用它；数据集生成在 prepared 阵容之上，通过 `BattleModelSession` 驱动两遍运行和状态采样。分层理由见 [会话设计](../design/battle-session.md)，旧版本替代关系见 [Runtime 迁移指南](../guides/runtime-0.5-migration.md)。
+需要自行管理 seed 行格式、模板复用、生命周期或批量并行策略时，可以使用 `Advanced / Compatibility` 入口。根级 `Runner` / `PreparedRunner` 是底层的执行内核，CLI 战斗经由 `BattleSession` 调用它，胜率与评分接口则直接复用它；数据集生成会在 prepared 阵容上通过 `BattleModelSession` 执行两遍对局并采集状态。分层原因见 [会话设计](../design/battle-session.md)，旧版本替代关系见 [Runtime 迁移指南](../guides/runtime-0.5-migration.md)。
 
 两条执行路径的判胜实现不同：`run_until_winner` 走 `sync_winner`（全量扫描实体表），`run_to_completion` / `run_to_completion_prevalidated` 走 `sync_winner_from_alive_views`（只读存活视图）。两者结论必须一致；语义、历史缺陷与回归测试见[判胜语义](../mechanics/winner.md)。任何入口都不要用 `alive_group_count()` 判断胜负；它保留 legacy 计数语义，参与多人目标选择与死亡行动者的 post-action 提前退出。
 
@@ -32,7 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-三端方法保持一致：`initial_states()`、`current_states()`、`next_frame()`、`status()`、`stop_reason()`、`is_done()`、`is_failed()`、`is_finished()`、`is_truncated()`、`rounds_advanced()`、`frames_emitted()`、`result()`。C 通过对应 JSON / enum 输出参数提供这些状态；计数和完成标记包含在 result JSON 中。受控会话的进阶方法按绑定分别暴露：Rust 提供全集——`paused_actor()`、`paused_forced_action()`、`pending_passive()`、`pending_thunder()`、`peek_magic_cost()`、`preview_targets()`、`queue_actions()`、`submit_action()`、`set_initial_hp()` 与（`cards` feature）`set_abilities()`；WASM 有 `paused_actor()`、`submit_action()`、`set_initial_hp()` 与（`cards` feature）`set_abilities()`；Python 有 `queue_actions()`、`paused_actor()`、`paused_forced_action()`、`peek_magic_cost()`、`preview_targets()`、`pending_passive()` 与 `drain_frames()`。
+三端方法保持一致：`initial_states()`、`current_states()`、`next_frame()`、`status()`、`stop_reason()`、`is_done()`、`is_failed()`、`is_finished()`、`is_truncated()`、`rounds_advanced()`、`frames_emitted()`、`result()`。C 通过对应的 JSON / enum 输出参数提供这些状态；计数和完成标记包含在 result JSON 中。受控会话的进阶方法按绑定分别暴露：Rust 提供完整集合，包括 `paused_actor()`、`paused_forced_action()`、`pending_passive()`、`pending_thunder()`、`peek_magic_cost()`、`preview_targets()`、`queue_actions()`、`submit_action()`、`set_initial_hp()` 与（`cards` feature）`set_abilities()`；WASM 暴露 `paused_actor()`、`submit_action()`、`set_initial_hp()` 与（`cards` feature）`set_abilities()`；Python 暴露 `queue_actions()`、`paused_actor()`、`paused_forced_action()`、`peek_magic_cost()`、`preview_targets()`、`pending_passive()` 与 `drain_frames()`。
 
 | 参数 | 默认值 | 语义 |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `team_upgrades` | `true` | 同组同 clan 初始角色强化；关闭可复现旧构建 |
 | `max_rounds` | `20_000` | Runtime `main_round()` 的调用次数上限，必须大于零 |
 
-`next_frame()` 自动吸收空 round，返回下一可见 frame，或在正常终止后返回 `None` / `null`。空 round 也消耗 `max_rounds`。`frame_index` 与 `round_index` 都从 0 开始：前者连续编号可见帧，后者记录真实推进轮次，允许跳号。空 updates 的获胜轮仍生成包含 winner row 的末帧。
+`next_frame()` 会自动跳过空的 round，返回下一可见 frame，或在正常终止后返回 `None` / `null`。空 round 也会消耗 `max_rounds`。`frame_index` 与 `round_index` 都从 0 开始：前者连续编号可见帧，后者记录真实推进轮次，允许跳号。空 updates 的获胜轮仍会生成包含 winner row 的末帧。
 
 | status | stop_reason | finished | truncated | winner |
 | --- | --- | --- | --- | --- |
@@ -59,9 +59,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `truncated` | `max_rounds` / `no_progress` | false | true | 空数组 |
 | `running` | `paused` | false | false | 仅回放：受控单位在等外部指令 |
 
-优先级为 Runtime 错误、winner、max_rounds、no_progress。连续无可见进展的轮次达到 `max(1, 当前实体数) * 16` 时停止；该策略只在 core 实现。终止后重复 `next_frame()` 总是返回空；运行中 `result()` 为 null，终止后返回稳定的 `BattleResult`。Runtime 错误以异常/错误码返回，不伪装为截断结果。
+优先级为 Runtime 错误、winner、max_rounds、no_progress。连续无可见进展的轮次达到 `max(1, 当前实体数) * 16` 时停止；该策略只在 core 实现。终止后重复调用 `next_frame()` 总是返回空；运行中 `result()` 为 null，终止后返回稳定的 `BattleResult`。Runtime 错误以异常/错误码返回，不会当成截断结果。
 
-Runtime error 后会话进入 sticky failure（poisoned）：`is_failed() = true`，`is_done() = false`，`result()` 与 `stop_reason()` 为 None / null，`status()` 仍为 running，不是 truncated。`is_done()` 只表示已产生正常 terminal BattleResult；后续 `next_frame()` 返回同一错误 code 和 message。调用方应停止推进并释放 session；`is_failed()` 是查询方法，不增加 DTO 字段或 BattleStatus 枚举值。
+Runtime error 后会话进入 sticky failure（poisoned）：`is_failed() = true`，`is_done() = false`，`result()` 与 `stop_reason()` 为 None / null，`status()` 仍为 running，不是 truncated。`is_done()` 只表示已产生正常的 terminal BattleResult；后续再调 `next_frame()` 会返回同一错误 code 和 message。调用方应停止推进并释放 session；`is_failed()` 只是查询方法，不会增加 DTO 字段或改变 BattleStatus 枚举值。
 
 Rust 和 WASM 的 `BattleSession.current_win_rate_batch(start, count)` 提供可选的双队自动对战续局采样。可在开局或帧末重复查询，计数按输入顺序分为第一队胜、第二队胜、未决。每批使用相邻的 1～32 个样本编号，编号范围为 0～9,999。前端按播放游标另存结果，普通帧 DTO 沿用相同结构。接口与示例见 [WASM 说明](../../crates/tswn_wasm/README.md#battlesession正式对局-api)。
 
@@ -73,9 +73,9 @@ Rust 和 WASM 的 `BattleSession.current_win_rate_batch(start, count)` 提供可
 
 - `BattlePlayerState`：完整身份、归属、队伍、图标 key、属性、HP/MP/体力和状态标签；动态 clone/summon/shadow/zombie 也使用相同 schema。开启 `include_skills` 时另带技能熟练度 `skills`（见下）。
 - `BattleReplayFrame`：`frame_index`、`round_index`、`finished`、`winner_ids`、`updates`、`rows`、`states`、`total_delay`。
-- `rows[].clips[].parts[]`：文本、玩家、高亮、数值、HP before/after 和 death effect，展示语义由 core 提供。消费者不应再从消息模板或伤害值推断展示效果。
+- `rows[].clips[].parts[]`：文本、玩家、高亮、数值、HP before/after 和 death effect，展示语义由 core 提供。调用方无需再自己解析消息模板或伤害数值来反推展示效果。
 - `BattleResult`：`status`、`stop_reason`、`finished`、`truncated`、`rounds_advanced`、`frames_emitted`、`winner_ids`、`winner_team_indices`、`final_states`。
-- `BattleReplay`：保留 `initial_states`、`frames`、全部 result 字段和固定为 `round` 的 `state_granularity`。`collect(BattleSession)` 与 `battle_replay` 的帧和结果相同。受控单位逼停回放时另带 `paused_actor`（实体 id），其余情况该键不出现。Rust 的 `BattleReplayOptions` 是已弃用兼容别名。
+- `BattleReplay`：保留 `initial_states`、`frames`、全部 result 字段和固定为 `round` 的 `state_granularity`。`collect(BattleSession)` 与 `battle_replay` 的帧和结果相同。受控单位等待外部指令而暂停回放时，另带 `paused_actor`（实体 id），其余情况不带该键。Rust 的 `BattleReplayOptions` 是已弃用兼容别名。
 
 ## 外部行动脚本
 
@@ -92,7 +92,7 @@ Rust 和 WASM 的 `BattleSession.current_win_rate_batch(start, count)` 提供可
 - 引擎自身的强制动作（潜行→背刺第二段、狂暴）优先，这期间排好的指令留到该单位的下一次行动。
 - 指令无法执行（未装备该技能、MP 不足、选不出目标）会返回 `INVALID_ARGUMENT`，不会静默改成普攻。
 
-脚本用尽后，受控队伍里的本体与分身（不含幻影/使魔/丧尸，`controlled_minions` 打开时例外）逼停回放，返回 `paused_actor` 与 `stop_reason: "paused"`；`status` 仍是 `running`、`result()` 仍为 `null`。暂停时整个回合已回滚，行动条与随机流都不被消耗。暂停后续跑有两种方式：Rust/WASM 用同一会话的 `submit_action(actor, skill, packed)` 补交指令后继续 `next_frame()`；或带上新脚本重新调用 `battle_replay_with_actions` 从头重放（结果确定）。Python 没有 `submit_action`，`queue_actions()` 也不清除暂停标记，暂停后应重新创建会话并传入合并后的 `actions`。空脚本且未设 `controlled_team` 时，结果与 `battle_replay` 完全一致。
+脚本用尽后，受控队伍里的本体与分身（不含幻影/使魔/丧尸，`controlled_minions` 打开时例外）会暂停回放，返回 `paused_actor` 与 `stop_reason: "paused"`；`status` 仍是 `running`、`result()` 仍为 `null`。暂停时整个回合已回滚，行动条与随机流都不被消耗。暂停后续跑有两种方式：Rust/WASM 用同一会话的 `submit_action(actor, skill, packed)` 补交指令后继续 `next_frame()`；或带上新脚本重新调用 `battle_replay_with_actions` 从头重放（结果确定）。Python 没有 `submit_action`，`queue_actions()` 也不清除暂停标记，暂停后应重新创建会话并传入合并后的 `actions`。空脚本且未设 `controlled_team` 时，结果与 `battle_replay` 完全一致。
 
 ```text
 actions = []                         → paused_actor = 0（等玩家出牌）
@@ -107,7 +107,7 @@ actions = [0, 21, 0]                 → 玩家 0 用潜行；之后再次暂停
 
 启用 `cards` 时，受控队伍可以带一组独立乘区与 MP 减耗的能力卡：`set_abilities([skill_id, cost, power, ...])` 在开局（未推进、已设受控队伍）配置，`skill_id` 是 overlay 的能力编号，`power` 用万分数（`10000` = 1.0）。能力卡只影响受控队伍，敌方与召唤物读到的是原值；`battle_replay_forced` 等旧入口在关闭 feature 时整体不存在。
 
-调用方应保持 canonical snapshots 不变。昵称、图标 CSS 类、播放计划、检查点都是显示层数据。Python/WASM 的快照脱离会话持有的 Rust 内存，修改返回对象不会修改 Runtime。
+调用方应保持 canonical snapshots 不变。昵称、图标 CSS 类、播放计划、检查点都是显示层数据。Python/WASM 拿到的快照与会话持有的 Rust 内存是分离的，修改返回对象不会影响 Runtime 状态。
 
 稳定 TypeScript literal 类型：
 
@@ -188,7 +188,7 @@ cargo run -p tswn_core --bin tswn-cli -- runtime normalized-run -f input.txt --m
 
 ## 网页流式播放
 
-`createBattleStreamSource` 先返回 initial states，`BattleStreamController` 按需拉帧并保留历史，最多预取 2 帧。暂停停止补帧；回退/重播只消费历史；返回实时尾部后继续同一个 session。observer 提供 initial/frame/result/error/disposed，异步 source 接口可替换，当前不使用 Worker。
+`createBattleStreamSource` 先返回 initial states，`BattleStreamController` 按需拉帧并保留历史，最多预取 2 帧。暂停时停止预取；回退或重播只读取已有历史，切回最新位置后继续消费同一个 session。observer 提供 initial/frame/result/error/disposed，异步 source 接口可替换，当前不使用 Worker。
 
 `?perf=1` 在完整播放结束后打印 TTIS、TTFE、拉帧和渲染统计，不采集原始输入。参见 [浏览器性能基线](../perf/reports/web-streaming-baseline.md)。
 

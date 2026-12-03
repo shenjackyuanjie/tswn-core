@@ -2,9 +2,7 @@
 
 [返回使用指南](README.md)
 
-通过环境变量为本机构建提供 SDK 路径。先设置 `OHOS_NATIVE_SDK` 指向
-OpenHarmony native SDK 目录，也就是包含 `llvm/bin`、`sysroot` 和
-`build/cmake/ohos.toolchain.cmake` 的目录。
+构建前先通过环境变量指定 SDK 路径：将 `OHOS_NATIVE_SDK` 设为 OpenHarmony native SDK 目录（里面应包含 `llvm/bin`、`sysroot` 和 `build/cmake/ohos.toolchain.cmake`）。
 
 Windows PowerShell:
 
@@ -37,7 +35,7 @@ uv run scripts/build_all.py --release --clean --include-ohos-cli
 tswn-cli_alpha_<core版本，点替换为下划线>_aarch64_unknown_linux_ohos_unsigned.bin
 ```
 
-该文件是未签名 ELF 二进制；需要正式部署到受签名策略限制的位置时，仍需按目标环境要求另行签名。
+产出的是未签名 ELF 二进制文件；如果要部署到开启了签名校验的环境，仍需按目标环境要求自行签名。
 
 也可以构建 C-API：
 
@@ -45,7 +43,7 @@ tswn-cli_alpha_<core版本，点替换为下划线>_aarch64_unknown_linux_ohos_u
 cargo build --target aarch64-unknown-linux-ohos -p tswn_capi --release
 ```
 
-脚本会为 `aarch64-unknown-linux-ohos` 导出 Cargo target linker、`AR`、
+环境脚本会为 `aarch64-unknown-linux-ohos` 导出 Cargo target linker、`AR`、
 `CC`、`CXX`、`CFLAGS`、`CXXFLAGS`、`CARGO_ENCODED_RUSTFLAGS`、
 `CC_SHELL_ESCAPED_FLAGS` 和 CMake toolchain。`CARGO_ENCODED_RUSTFLAGS`
 包含目标、sysroot 和 MUSL 链接参数，并追加已有的同名环境变量内容。

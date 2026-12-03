@@ -9,13 +9,13 @@
 
 ## Release profile 选择
 
-- `--release`：正式 benchmark 和发布口径，使用 fat LTO、`codegen-units = 1` 与默认 mimalloc。
-- `--profile release-fast`：日常快速验证口径，使用 thin LTO 和更多 codegen units；正式性能表收录 `--release` 口径的结果。
+- `--release`：正式 benchmark 和发布配置，使用 fat LTO、`codegen-units = 1` 与默认 mimalloc。
+- `--profile release-fast`：日常快速验证配置，使用 thin LTO 和更多 codegen units；正式性能表只收录 `--release` 配置的结果。
 - `no_debug`：正式性能与发布构建必须启用，避免诊断逻辑进入热路径。
 
 ## 行为验证
 
-日常修改至少运行相关测试；准备发布时必须运行完整门禁：
+日常修改至少运行相关测试；准备发布时必须跑完以下全套检查：
 
 ```powershell
 cargo test --workspace
@@ -31,11 +31,11 @@ python scripts/verify_py_cli_api.py --release
 ```
 
 0.5.0 之前使用的 `tswn_case_miner`、`track_perf_cases`、`track_score_perf` 和
-legacy/runtime parity 工具已经随旧执行器删除，当前门禁以 [行为验证](#行为验证) 一节的命令为准。
+legacy/runtime parity 工具已经随旧执行器删除，当前的验证检查以 [行为验证](#行为验证) 一节的命令为准。
 
 ## Benchmark 方法
 
-当前仓库可直接复测的 core 单线程胜率口径：
+当前仓库可直接复测的 core 单线程胜率命令：
 
 ```powershell
 cargo run -p tswn_core --release --features no_debug --bin tswn-cli -- `
@@ -60,11 +60,11 @@ target\release\examples\perf_runtime.exe -n 13000 --threads 1 --timed
 target\release\examples\perf_runtime.exe --mode score -i docs\perf\score\mario.txt -n 13000 --timed
 ```
 
-输出字段、计时范围与自动线程口径见 [性能追踪](../benchmark-history.md#2-30-case-固定-benchmark)。
+输出字段、计时范围与自动线程说明见 [性能追踪](../benchmark-history.md#2-30-case-固定-benchmark)。
 0.5.0 的完整发版数据、环境和 A/B 判定见 [历史发版基准](../reports/runtime-0.5.0-749fcd1-release-benchmark.md)。
-该版本的 fixed30 与 score 使用临时外部 harness，现行 example 与那个历史工具是两套实现，结果按各自口径单独记录。
+该版本的 fixed30 与 score 使用的是临时外部 harness，现行 example 与那个历史工具属于两套不同实现，结果按各自配置单独记录。
 
-正式结果必须记录被测 commit、rustc/Cargo 版本、feature、输入哈希、线程口径和原始轮次；
+正式结果必须记录被测 commit、rustc/Cargo 版本、feature、输入哈希、线程配置和原始轮次；
 机器状态变化时，以同一会话中交替顺序的旧版/新版 A/B 为准。
 
 `--perf` 会打开逐场 init/fight 计时（四次 QPC/场）。不需要 init/fight 拆分时不要加
@@ -120,9 +120,7 @@ Openbox 的资源已迁到 `crates/tswn_openbox_backend/assets/`，但脚本的�
 
 ## 采样
 
-Windows 的管理员态主 CPU profiler 是 **AMD uProf CLI**（本机为 Zen 3）。它会把热点函数、
-调用栈和源码归因写入 CSV，适合让自动化 agent 直接读取；`samply` 保留为手动查看 Firefox
-火焰图 / 时间线的备选工具。完整流程见 [AMD uProf 采样指南](amd-uprof.md)。
+Windows 的管理员态主 CPU profiler 是 **AMD uProf CLI**（本机为 Zen 3）。它会把热点函数、调用栈和源码归因写入 CSV，适合让脚本或分析工具直接读取；`samply` 保留为手动查看 Firefox 火焰图 / 时间线的备选工具。完整流程见 [AMD uProf 采样指南](amd-uprof.md)。
 
 先用 Time-Based Profile（TBP）定位热函数。采样工作负载应至少运行约 15 秒，且不要追加
 CLI 的 `--perf`（它会改变热路径的计时开销）：
@@ -144,8 +142,7 @@ uProf 5.3 的 `report` 不接受旧版本文档中的 `-o`；它会自动在采�
 复跑。吞吐是否真正变好仍以本节上方规定的同会话交替 A/B benchmark 为准，不能以 profiler
 带来的 CPU_TIME 直接断言收益。
 
-AMD uProf 的 PMC / IBS 采样需要在已提权的终端（或已提权的 agent 会话）中执行。若没有
-管理员权限，改用 PGO instrumentation 拿函数级执行计数：
+AMD uProf 的 PMC / IBS 采样需要在已提权的管理员终端会话中执行。若没有管理员权限，改用 PGO instrumentation 拿函数级执行计数：
 
 ```powershell
 python scripts/pgo_build.py

@@ -4,7 +4,7 @@
 
 本文承接 [状态导出与数据生成契约](battle-analyze.md)，字段语义以 [BattleModelState Runtime 审计](battle-model-state-audit.md) 为准；生成器和 Parquet 文件说明见 [winprob 数据集 README](../../crates/tswn_pwp/README.md)。
 
-> 状态：Rust encoder 的全部八族张量、`baseline-64`、标量校准、完整契约发布与版本 2 流式训练包已落地；Python/WASM 编码绑定和模型训练/推理仍为后续工作。输入 schema v1，encoder 为 `encoder-v1`。本文是 **tswn-pwp（player winchance predictor）** 的特征编码层规格，不定义最终神经网络结构。
+> 状态：Rust encoder 的全部八族张量、`baseline-64`、标量校准、完整契约发布与版本 2 流式训练包均已实现；Python/WASM 编码绑定和模型训练/推理仍为后续工作。输入 schema v1，encoder 为 `encoder-v1`。本文是 **tswn-pwp（player winchance predictor）** 的特征编码层规格，不定义最终神经网络结构。
 
 ## 当前实现与验收边界
 
@@ -12,16 +12,16 @@
 | --- | --- |
 | 全部张量族 | global／entity／template／lane／state／slot／list／extra 的字段写入、presence、引用重映射和容量预检已实现；[encode.rs](../../crates/tswn_core/src/encoder/encode/mod.rs) 调用全部族的写入器。[TENSOR_SPECS](../../crates/tswn_core/src/encoder/batch/mod.rs#L115-L546) 登记 69 个张量，已不是早期三族 28 个。 |
 | 容量与运行配置 | [capacity.rs](../../crates/tswn_core/src/encoder/capacity.rs#L19-L65) 是 `BASELINE_64` 和计费式的唯一权威；[manifest.rs](../../crates/tswn_core/src/encoder/manifest.rs#L304-L400) 提供 manifest、摘要和校准报告组装，[FeatureEncoder::new](../../crates/tswn_core/src/encoder/encode/mod.rs) 交叉校验词表、数值槽与支持域。 |
-| 校准与契约发布 | [calibrate.rs](../../crates/tswn_pwp/src/calibrate.rs) 默认选择有标签 train 行，输出标量报告及来源摘要；[build-manifest](../../crates/tswn_pwp/src/manifest.rs) 调用核心组装并通过 `FeatureEncoder::new` 门禁后发布完整契约。报告不能直接作为 `encode --manifest` 的输入。 |
+| 校准与契约发布 | [calibrate.rs](../../crates/tswn_pwp/src/calibrate.rs) 默认选择有标签 train 行，输出标量报告及来源摘要；[build-manifest](../../crates/tswn_pwp/src/manifest.rs) 调用核心组装逻辑，在通过 `FeatureEncoder::new` 校验后发布完整契约。报告不能直接作为 `encode --manifest` 的输入。 |
 | 离线训练包 | [encode.rs](../../crates/tswn_pwp/src/encode/mod.rs) 输出版本 2 编码包，附带完整 encoder manifest，按 features/exact/labels/audit 分通道，默认过滤空标签并记录过滤前的源行位置；尾批使用实际 B。 |
 | 流式与完整性 | [source.rs](../../crates/tswn_pwp/src/encode/source.rs) 共享锁保护源数据并投影统计标签；编码只保留当前批状态。输出按源内容与契约记录身份、估算空间、回读验证 SHA-256，在同级临时目录成功后提交；不覆盖、不自动续跑。 |
 | Python 消费 | [read_encoded_batches.py](../../scripts/read_encoded_batches.py) 验证文件与批清单 SHA-256、dtype/shape/长度、批布局、标签和审计行数，提供逐批只读 NumPy 内存映射；不重做编码。Python/WASM 的在线编码绑定仍未实现。 |
 
-本次训练包改动验证实际导出文件、标签/源行对应、尾批、与核心逐字节对齐、流式失败现场、锁与覆盖冲突以及 Python 消费端。同一篇后文的容量深测和历史性能数字仍属于各自记录时的环境与输入，本次没有重新生成那些大规模基线。
+版本 2 训练包的测试已覆盖实际导出文件、标签与源行对应关系、尾批、与核心逐字节对齐、流式失败现场、文件锁与覆盖冲突，以及 Python 读取端。后文的容量深测和历史性能数字仍对应各自记录时的环境与输入，并非基于最新代码的重跑结果。
 
-**模块边界。** 编码模块落位见 [encoder/mod.rs](../../crates/tswn_core/src/encoder/mod.rs)：encoder 只在 Rust 实现一次，当前由流式训练包导出器调用，Python／WASM 绑定是后续复用点；该模块**不依赖 Arrow/Parquet、文件系统或模型参数**。容量权威位于 `tswn_core::encoder::capacity`（`BASELINE_64` 与计费式），`tswn_pwp::capacity` 只做再导出，不保留第二份常量。批缓冲按张量分配（`encoder::batch`），批槽位偏移为 `batch_index × 该张量每样本元素数`；未写入位置按 0／-1 填充，复用前 `clear_slot` 恢复 padding。规格第 3.2 节白名单已固化为 `encoder::slots` 的数据表；第 16 节第 7 条指出的三处校验缺口（charm `group_id`、槽内 U64 实体引用、载荷 kind 与分支匹配）由 `FeatureEncoder::validate_state` 闭合，`BattleModelState::validate` 仍不是替代品。
+**模块边界。** 编码模块落位见 [encoder/mod.rs](../../crates/tswn_core/src/encoder/mod.rs)：encoder 只在 Rust 实现一次，当前由流式训练包导出器调用，Python／WASM 绑定是后续复用点；该模块**不依赖 Arrow/Parquet、文件系统或模型参数**。容量权威位于 `tswn_core::encoder::capacity`（`BASELINE_64` 与计费式），`tswn_pwp::capacity` 只做再导出，不保留第二份常量。批缓冲按张量分配（`encoder::batch`），批槽位偏移为 `batch_index × 该张量每样本元素数`；未写入位置按 0／-1 填充，复用前 `clear_slot` 恢复 padding。规格第 3.2 节白名单已固化为 `encoder::slots` 的数据表；第 16 节第 7 条指出的三处校验缺口（charm `group_id`、槽内 U64 实体引用、载荷 kind 与分支匹配）已在 `FeatureEncoder::validate_state` 中补齐检查，`BattleModelState::validate` 仍不是替代品。
 
-**历史原生验收记录。** astra 针对 `e3925bf0` 的静态复核发现已在 `ebe5d75f` 修复，格式修正为 `b2ff92d9`；当时 `tswn_core` 在关闭默认 `mimalloc`、保留 `png_render` 的配置下通过 599 项测试（2 项依赖外部输入而忽略）。这是历史记录，不是当前测试数量或本次维护的执行结果。版本 2 训练包的文件与消费端回归现已补齐；WASM 数值一致性和跨绑定闭环仍需分别确认，原生结果不能替代跨端验收。
+**历史原生验收记录。** `e3925bf0` 静态检查发现的问题已在 `ebe5d75f` 修复，格式于 `b2ff92d9` 修正；当时 `tswn_core` 在关闭默认 `mimalloc`、保留 `png_render` 的配置下通过 599 项测试（2 项因依赖外部输入而忽略）。版本 2 训练包的文件与消费端回归现已补齐；WASM 数值一致性和跨绑定联调仍需单独验证，原生测试结果不能替代跨端验收。
 
 ## 1. 目标与边界
 
@@ -41,7 +41,7 @@
 | `round` | 当前机制轮次；允许输入，与最终进度不同 | M:338；[字段来源](battle-model-state-audit.md#字段来源) |
 | `entity_slot_count` | 机制数据，含预留空 ID 槽 | M:339 |
 | `input_teams` | 输入队伍成员引用与顺序，定义标签轴 | M:341 |
-| `world` | 机制顺序、游标、队伍视图；`winner_team` 只作终局门禁 | M:342、M:364 |
+| `world` | 机制顺序、游标、队伍视图；`winner_team` 只用于终局拦截 | M:342、M:364 |
 | `entities` | 全体实体，包括死亡者；模板、运行时、状态、槽 | M:343、M:351；[字段来源](battle-model-state-audit.md#字段来源) |
 | `template_slots`、`battle_slots` | 两个独立命名空间的机制槽 | M:344、M:345、M:420 |
 | `legacy_step_scheduler`、`ice_release_events` | 调度模式及有序事件引用 | M:346、M:347；[字段来源](battle-model-state-audit.md#字段来源) |
@@ -52,7 +52,7 @@
 
 ## 3. 字段映射表
 
-表中数字是从 0 开始的槽位，闭区间用 `a..b`；`N(f)` 是第 5 节按完整字段路径选取的变换。`cat` 只输出分类 ID，embedding 权重属于后续模型；`ref` 只参与 gather／关系运算，不作为连续标量。`X(path)` 为具名、类型化的扩展叶子记录，格式见第 4 节；尚未进表的叶子映射是发布阻塞项，不能用 JSON 或字符串哈希替代。
+表中数字是从 0 开始的槽位，闭区间用 `a..b`；`N(f)` 是第 5 节按完整字段路径选取的变换。`cat` 只输出分类 ID，embedding 权重属于后续模型；`ref` 只参与 gather／关系运算，不作为连续标量。`X(path)` 为具名、类型化的扩展叶子记录，格式见第 4 节；尚未进表的叶子映射必须在发布前补齐，不能用 JSON 或字符串哈希替代。
 
 | 输入字段（相对于所列结构） | 张量槽位／处理 | 来源 |
 | --- | --- | --- |
@@ -158,18 +158,18 @@
 
 ## 4. 张量契约
 
-采用 batch-first、C 连续布局，最右轴连续；`B` 是批大小，线上 `B=1`。一个 manifest 冻结所有容量，禁止每批自动改变 shape；以下为**已冻结**的 `baseline-64` profile（第三轮机制审计后按支持域定档，见第 16 节）。
+采用 batch-first、C 连续布局，最右轴连续；`B` 是批大小，线上 `B=1`。一个 manifest 冻结所有容量，禁止每批自动改变 shape；以下为**已冻结**的 `baseline-64` profile（机制审计后按支持域定档，见第 16 节）。
 
 下界按实际输出记录数计算，不按去重后的类别数计算。记 `e` 为实体数、`h_b` 为槽内蓝图模板数、`l` 为所有模板的 lane 总数、`s` 为状态条目数；`ceil_pow2(n)` 表示向上取二的幂。表中容量是冻结 profile 的硬预算，不是引擎上限；除 `E_max` 已用机制审计说明“不存在与输入无关的上界”外，其余维的取值同样是支持域预算，不等于“所有支持域已实测零溢出”。
 
 | 符号 | 冻结值（`baseline-64`） | 下界推导式、依据与限制 |
 | --- | --- | --- |
 | `E_max`（实体） | 64 | `E_max ≥ e`。机制审计已确认 `e` 无与输入无关的上界（见下文“实体数的机制上界”），因此这是**支持域选择**而不是证明：8 人固定池深测 `e=46`（75600 局 × 16 帧），取 `ceil_pow2(46)=64`；100k 池（2v2v2）max=30、p99=15（P:161）。支持域为“每玩家召唤密度不超过该 8 人池的 8 人以内配置”；超限返回 `CapacityExceeded`，溢出率由 `tswn-pwp stats` 报告 |
-| `T_max`（输入队伍） | 32 | `T_max ≥ input_teams.len()`；容纳每实体一队的目标规模；已实测 3 队（P:37）与 8 队（本轮固定池），不是任意输入的保证 |
+| `T_max`（输入队伍） | 32 | `T_max ≥ input_teams.len()`；容纳每实体一队的目标规模；已实测 3 队（P:37）与 8 队（8 人固定池），不代表任意输入均适用 |
 | `R_max`（runtime team） | 32 | `R_max ≥` 第 6 节独立重映射后的 runtime team 行数；与 `T_max` 分开验收，本维峰值待实测 |
 | `H_max`（实体模板及槽内蓝图） | 512 | `H_max ≥ e+h_b`。按实测比例定档：8 人池 `e=46` 时 `h=184`（≈4e），`E_max=64` 外推 256，取 `ceil_pow2(256)=256` 后再留一倍余量得 512。**不采用**“每个实体槽都持有模板”的 `E+7E+3=515` 结构上界：第 3.2 节白名单里默认注册表没有标志位槽，实测也没有该形态；若出现 `h/e>8` 的输入须重算并发布新 profile |
-| `L_max`（所有模板的 lane） | 4096 | `L_max ≥ Σ_h templates[h].skills.lanes.len()`，必须含蓝图。8 人池实测 max 1560（≈34e），`E_max=64` 外推约 2176，4096 保留约 1.9 倍余量；P:165 的实体模板 max 742／p99 422 是 2v2v2 口径。全局槽模板也须计入实际总量 |
-| `S_max`（全样本状态条目） | 64 | `S_max ≥ Σ_e entities[e].states.len()`，至少覆盖 P:164 的 max=10；随 `E_max` 取 `max(64,ceil_pow2(10))=64`，是每实体一条状态的规划预留，不限制机制只能一条状态；Boss 分支本轮不映射 |
+| `L_max`（所有模板的 lane） | 4096 | `L_max ≥ Σ_h templates[h].skills.lanes.len()`，必须含蓝图。8 人池实测 max 1560（≈34e），`E_max=64` 外推约 2176，4096 保留约 1.9 倍余量；P:165 的实体模板 max 742／p99 422 来自 2v2v2 统计。全局槽模板也须计入实际总量 |
+| `S_max`（全样本状态条目） | 64 | `S_max ≥ Σ_e entities[e].states.len()`，至少覆盖 P:164 的 max=10；随 `E_max` 取 `max(64,ceil_pow2(10))=64`，是每实体一条状态的规划预留，不限制机制只能一条状态；目前暂不映射 Boss 分支 |
 | `Q_max`（机制槽） | 512 | `Q_max ≥ 7×E_max+3+0=451`，取 `ceil_pow2(451)=512`。默认注册表登记 7 个实体槽、3 个全局模板槽、0 个 battle 槽（J:281–293）；这是槽条目数上界，区别于 `entity_slot_count`。`E_max` 从 32 提到 64 后此维必须同步，原 256 是 `E_max=32` 时代的值 |
 | `V_max`（有序列表项） | 32768 | 五类 lane list 的规划下界为 `5×L_max=20480`；取 `ceil_pow2(20480)=32768`，余下 12288 条给世界列表、states、protect_from、input_member、ice_release、deferred 与注册序记录。8 人池实测 max 4868。完整公式见下文 |
 | `X_max`（扩展叶子） | 65536 | `X_max ≥ 分身计划叶子 + 保护链叶子 + 暗杀 lane + slot refs/bits + 其余 raw 旁路`。按 `V_max+15×H_max+9×E_max+3×Q_max+3×S_max+2=42754` 取 `ceil_pow2(42754)=65536`。**每槽按 3 条计费**（`slot_id` raw + 至多一条有效值 raw + 至多一条实体 ref），依据是第 3.2 节白名单：默认注册表没有标志位槽，旧式的 66 条/槽（64 位 + 2 raw）在冻结白名单下不可达；一旦新增标志位槽必须重算本式与 `Q_max` |
@@ -232,7 +232,7 @@ Felix CQACSVGRXSAT@nan
 
 复现：把上表存成名字池后运行 `target/release/tswn-pwp.exe generate --names <池文件> --team-sizes <上表> --matchups 200 --games-per-matchup 25 --battles-per-shard 250 --seed u8-<模式> --out <目录>`（FFA 模式按 `--matchups` 与 `--games-per-matchup` 组合凑约 5000 局），再运行 `python scripts/measure_encoder_capacity.py --dataset <目录> --out <json>`。
 
-**8 人的全部队伍划分。** 这 8 个名字以召唤／人海类 build 为主（同一批 8 人在 3684 人名字池的 FFA8 里只有 24 个实体，本池同一 FFA8 口径到 42），因此再把 8 人拆成全部 20 种队伍划分各测约 5000 局：
+**8 人的全部队伍划分。** 这 8 个名字以召唤／人海类 build 为主（同一批 8 人在 3684 人名字池的 FFA8 里只有 24 个实体，本池同一 FFA8 模式下达到 42），因此再把 8 人拆成全部 20 种队伍划分各测约 5000 局：
 
 | 模式 | `--team-sizes` | 对局 | `e` | `h` | `l` | `q` | `V` | `X` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -257,7 +257,7 @@ Felix CQACSVGRXSAT@nan
 | 2v2v1v1v1v1 | `2,2,1,1,1,1` | 5000 | 41 | 164 | 1332 | 131 | 4142 | 2284 |
 | 2v1v1v1v1v1v1 | `2,1,1,1,1,1,1` | 5000 | 43 | 172 | 1480 | 137 | 4632 | 2406 |
 
-**峰值随样本量继续上涨。** 上面每个模式只有约 5000 局、每局 8 帧。把 5v3／2v2v2v2／4v4／3v2v2v1 扩到每局 16 帧、对局数提高 3–15 倍后，峰值继续变大；再把 3v2v2v1／2v2v2v2 改成“每局导出全部帧”（`--samples-per-game 512`，约 130 帧/局）时，因为对局数只有 5040 局，峰值反而低于前者——**决定峰值的是轨迹多样性，不是单局帧覆盖**：
+**峰值随样本量继续上涨。** 上面每个模式只有约 5000 局、每局 8 帧。把 5v3／2v2v2v2／4v4／3v2v2v1 扩到每局 16 帧、对局数提高 3–15 倍后，峰值继续变大；再把 3v2v2v1／2v2v2v2 改成“每局导出全部帧”（`--samples-per-game 512`，约 130 帧/局）时，因为对局数只有 5040 局，峰值反而低于前者：**决定峰值的是轨迹多样性，而不是单局帧覆盖**：
 
 | 数据集 | 对局 | 样本 | 每局帧数 | `e` | `h` | `l` | `q` | `V` | `X` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -269,17 +269,17 @@ Felix CQACSVGRXSAT@nan
 | 3v2v2v1 | 5040 | 642051 | 全部 | 45 | 180 | 1458 | 143 | 4568 | 3414 |
 | 2v2v2v2 | 5040 | 665367 | 全部 | 42 | 168 | 1532 | 134 | 4770 | 3187 |
 
-本表的 `X` 列仍是修正前脚本的数值（含每个模板虚增 5 条计划叶子的高估），这些大数据集本轮未重测；
+本表的 `X` 列仍是修正前脚本的数值（含每个模板虚增 5 条计划叶子的高估），这些大数据集尚未重测；
 按 `5×h` 估算，修正后应比表中低约 900 左右。`e`／`h`／`l`／`q`／`V` 列不受该缺陷影响。
 
 对容量表的直接冲击：
 
 1. 历史 `E_max=32` 不足：上表重测后的 FFA 6／7／8 的 `e` 峰值 36／39／42，8 人划分里最高 46（3v2v2v1），按第 4 节的 `CapacityExceeded` 规则这些样本会被拒。`ceil_pow2(46)=64`，因此支持域含 8 人配置时 `E_max` 至少要 64。
 2. “按实测收紧”的候选值全部不成立：本池 `l=1560>1024`、`q=146>128`、`V=4868>4096`。历史候选表的 `H_max=512`、`L_max=4096`、`Q_max=256`、`V_max=32768`、`X_max=65536` 在这些池下仍有余量；当前 `baseline-64` 已将 `Q_max` 同步提高到 512。
-3. 峰值随玩家数近似线性（`h≈4e`、`l≈34e`、`V≈105e`、`X≈76e`），但两点会让线性外推失效：一是“每玩家实体数”由名字决定的 build 强烈影响（同一批 8 人在 3684 人池的 FFA8 只有 24 个实体）；二是队伍划分比玩家总数更影响峰值（同为 8 人，上表 5000 局重测中 `7v1` 的 `e=26`，`5v3` 的 `e=37`——多人同队能撑更久、召唤物累积更多）。**不能按单一名字池或单一样本量的最大值收紧容量。**
+3. 峰值随玩家数近似线性（`h≈4e`、`l≈34e`、`V≈105e`、`X≈76e`），但两点会让线性外推失效：一是“每玩家实体数”由名字决定的 build 强烈影响（同一批 8 人在 3684 人池的 FFA8 只有 24 个实体）；二是队伍划分比玩家总数更影响峰值（同为 8 人，上表 5000 局重测中 `7v1` 的 `e=26`，`5v3` 的 `e=37`，因为多人同队能撑更久、召唤物累积更多）。**不能按单一名字池或单一样本量的最大值收紧容量。**
 4. 峰值不是“对局数越多越高”的单调函数，它同时取决于对局数与每局帧数：75600 局 × 16 帧到 `e=46`，而 210000 局 × 8 帧只有 `e=44`（但 `V` 升到 4868），“每局全部帧但只有 5040 局”也只有 `e=45`。因此实测最大值只是下界，不是上界。第 16 节“容量 profile”的冻结结论见下一段的机制审计与第 16 节；原 `baseline-32` 名字里的 32 已不再与实测自洽，profile 更名为 `baseline-64`。
 
-**实体数的机制上界（第三轮审计）。** 逐个核对全部实体产生入口后的结论是：**本引擎没有与输入无关的实体数上界**，因此 `E_max` 只能按支持域声明与溢出率冻结，不能宣称机制保证。四类机制的约束性质并不相同：
+**实体数的机制上界。** 逐个核对全部实体产生入口后的结论是：**本引擎没有与输入无关的实体数上界**，因此 `E_max` 只能按支持域和溢出率设定，无法从机制上保证绝对不超限。四类机制的约束性质并不相同：
 
 | 机制 | 入口 | 数量约束 |
 | --- | --- | --- |
@@ -295,7 +295,7 @@ Felix CQACSVGRXSAT@nan
 2. **递归无深度限制**：分身继承 owner 的全部 lane 与三类蓝图槽（`entity/skill_loadout.rs:501-518`、`skills/control.rs:423-440`），`prepared_init/seed.rs:186-199` 还会为战斗召唤物生成下一层蓝图；已有测试证明分身能召唤、幻影分身能再放幻术（`plain_clone_skill_tests.rs:3-44`、`:82-98`）。
 3. `reserved_player_ids_before_spawn` 最大值就是 1（只在 Summon／Zombie 上出现，`namerena/build.rs:181`），作用是给这类生成预留一个空槽；因此 `entity_slot_count` 含空洞、增长比实体行更快，不能当实体预算用。
 
-于是 `e` 只受 `max_rounds`（默认 20000）、行动点与 MP 约束，量级远大于任何可用预算。可选处置只有三种：(a) 按支持域取 `E_max`（覆盖实测取 64）并报告溢出率，接受超限样本被 `CapacityExceeded` 拒绝；(b) 抬到更大的 profile；(c) 在引擎层新增实体数约束（给 shadow／clone 加记忆槽，或加全局上限），但这会改变战斗语义与既有金标、数据集，不属于本轮范围。
+于是 `e` 只受 `max_rounds`（默认 20000）、行动点与 MP 约束，量级远大于任何可用预算。可选处置只有三种：(a) 按支持域取 `E_max`（覆盖实测取 64）并报告溢出率，接受超限样本被 `CapacityExceeded` 拒绝；(b) 抬到更大的 profile；(c) 在引擎层新增实体数约束（给 shadow／clone 加记忆槽，或加全局上限），但这会改变战斗语义以及既有的金标和数据集，不在当前调整范围内。
 
 上述容量对应的固定缓冲足迹（`B=1`，按第 4 节张量族与 presence 清单逐项相加）约为 4.2 MiB／样本：`extra_*` 合计 2.38 MiB（其中 `extra_index` 1.00 MiB）、V 轴合计 1.22 MiB（`list_index` 640 KiB、`order_key` 256 KiB、`list_position/order_rank` 各 128 KiB）、`clan_equal` 256 KiB，其余各维合计约 0.35 MiB。`E_max`／`S_max`／`Q_max` 三轴从 32／32／256 提到 64／64／512 只让足迹增加不到 40 KiB，因为大头（X 轴、V 轴、`clan_equal`）不随这三轴变化。因此 `B=64` 时单批约 269 MiB、`B=512` 约 2.1 GiB；训练侧必须按批流式编码，不能把整库样本一次性物化成张量。这些数字是当前 profile 的 padding 预算，随容量或字段增减重算，不表示实际有效值占用。
 
@@ -384,7 +384,7 @@ Felix CQACSVGRXSAT@nan
 | --- | --- |
 | 实体数、实体槽数 | `x/15`、`x/16`，裁剪 `[0,1]`；分母取 P:161、163 的 p99（15、16），是**有意的饱和尺度**：容量从 32 提到 64 只是支持域声明，不改变实际分布尺度，所以裁剪界限**不随 `E_max` 放大**，超过 p99 的值饱和到 1（饱和不是 `CapacityExceeded`） |
 | 当前存活数（若聚合使用） | `x/11`，裁剪 `[0,1]`；分母取 P:162 的 p99=11，同样不随容量放大，也不能反过来构造资格 mask |
-| 状态数、实体模板 lane 数（若聚合使用） | `x/4`、`x/422`，裁剪 `[0,32/4]`、`[0,4096/422]`；P:164–165。含蓝图的 lane 总量当前仅做容量校验，尚无独立计数特征；未来增加时须另实测固定尺度，不自动归入 N_f |
+| 状态数、实体模板 lane 数（若聚合使用） | `x/4`、`x/422`，裁剪 `[0, 32/4]`、`[0, 4096/422]`；P:164–165。含蓝图的 lane 总量当前仅做容量校验，尚无独立计数特征；未来增加时须另实测固定尺度，不自动归入 N_f |
 | 逐字段标量：HP、属性、护盾、等级、boost、`round`、`world.alive_group_count`、游标位置、概率阈值、payload 数值，以及其余已映射标量字段 | 每个完整字段路径分别拟合 `s_f=max(1,Q50(abs(x)))`，`c_f=max(1,Q99(abs(x)))`；`N_f(x)=clip(sign(x)*ln(1+abs(x)/s_f)/ln(1+c_f/s_f),-4,4)` |
 | 已还原的有限浮点系数 | 同一 `N_f`，不能直接把 u64 bits 转 f32；保留正负值，不假定攻击或 HP 必定非负 |
 | bool、分类、关系、bit、精确注册序 | bool 0/1；分类不归一化；关系用引用；bit 展开／旁路；注册序精确比较，禁止浮点排序 |
@@ -397,9 +397,9 @@ P:160 的样本轮数 p99=61、max=146 来自 `SampleRow.rounds_advanced`（[sta
 
 当前共享工件是完整 `EncoderManifest` JSON，可命名为 `encoder-manifest.json`。它保存协议／encoder／布局／数值策略版本、profile 容量、分类词表、数值槽声明、拟合常数及分布证据、来源摘要和支持域；完整字段布局由版本化 Rust 注册表与本规格共同冻结，manifest 不内嵌整张字段表，也没有逐字段裁剪率字段。后续训练、原生推理与绑定应加载同一工件及摘要，Python 不另拟合或覆盖常数。
 
-**manifest 类型与组装已实现**（[manifest.rs](../../crates/tswn_core/src/encoder/manifest.rs)）：`EncoderManifest` 登记协议身份（`ENCODER_MANIFEST_SCHEMA` 与 `encoder-v1`）、容量 `ProfileSpec`、分类词表、逐槽归一化声明、校准证据、支持域与契约摘要（sha256，摘录自身置空后计算）。`EncoderManifest::from_calibration` 从 `tswn-pwp calibrate` 的报告组装：固定计数槽写 `FixedCount` 声明、不要求观测；报告中其余数值字段写 `Fitted`，常数来自报告，缺字段由 `FeatureEncoder::new` 的完整槽门禁拒绝。[build-manifest](../../crates/tswn_pwp/src/manifest.rs) 调用该组装入口，填写 `contract_digest` 并通过核心门禁后发布；流式导出器核对摘要。`validate()` 检查自洽性，与实现的交叉核对在 `FeatureEncoder::new` 完成。`s_f`/`c_f` 同时保存十进制与 f64 bit 表示，读取时校验一致，保持数值身份。
+**manifest 类型与组装已实现**（[manifest.rs](../../crates/tswn_core/src/encoder/manifest.rs)）：`EncoderManifest` 登记协议身份（`ENCODER_MANIFEST_SCHEMA` 与 `encoder-v1`）、容量 `ProfileSpec`、分类词表、逐槽归一化声明、校准证据、支持域与契约摘要（sha256，摘录自身置空后计算）。`EncoderManifest::from_calibration` 从 `tswn-pwp calibrate` 的报告组装：固定计数槽写 `FixedCount` 声明、不要求观测；报告中其余数值字段写 `Fitted`，常数来自报告，缺字段由 `FeatureEncoder::new` 的完整槽校验拒绝。[build-manifest](../../crates/tswn_pwp/src/manifest.rs) 调用该组装入口，填写 `contract_digest` 并通过核心校验后发布；流式导出器核对摘要。`validate()` 检查自洽性，与实现的交叉核对在 `FeatureEncoder::new` 完成。`s_f`/`c_f` 同时保存十进制与 f64 bit 表示，读取时校验一致，保持数值身份。
 
-没有观测值的字段不能悄悄令 `s_f=c_f=1`，也不接受登记人工常数：只能补足 train 观测后重新拟合，否则返回 `MissingCalibration{path}`。所有有效 f32 必须有限，NaN/Inf 返回 `NonFiniteValue`；裁剪只作用数值特征，不改引用、mask、原始 bit。公式与组装方法已经冻结；每个数值 manifest 的发布仍须基于对应 train 数据校准并通过门禁，不能把历史分布表当作可直接部署的常数。
+没有观测值的字段不能悄悄令 `s_f=c_f=1`，也不接受登记人工常数：只能补足 train 观测后重新拟合，否则返回 `MissingCalibration{path}`。所有有效 f32 必须有限，NaN/Inf 返回 `NonFiniteValue`；裁剪只作用数值特征，不改引用、mask、原始 bit。公式与组装方法已经冻结；每个数值 manifest 在发布前仍须基于对应 train 数据校准并通过校验，不能把历史分布表当作可直接部署的常数。
 
 **校准通道已落地**为 `tswn-pwp calibrate`（[calibrate.rs](../../crates/tswn_pwp/src/calibrate.rs)）：只读已提交分片，默认只用 train 且标签非空的行，逐字段输出 `count`／`min`／`max`／`p50`／`p99`／`abs_p50`／`abs_p99`／`s_f`／`c_f`；非有限值不入统计，缺字段不写默认值。报告同时记录来源身份：`input_sha256`、`executable_sha256`、被选中行的 `selected_rows_digest` 与 `calibrator`，便于证明这批常数由哪些行拟合而来。已覆盖以下字段族（实际字段数随输入中的有效观测而定）：全局机制计数、实体 runtime 与模板标量（**含槽内蓝图模板与全局/battle 槽模板，共用同一套 `template.*` 路径**）、lane 等级与 boost、状态 priority 与第 8 节各 payload 数值、第 3.2 节白名单里的 `core.entity.minion_counter` 计数、`protect_pre_defend_skill_count`、模板 `move_state` 与 identity 数值，以及 `clone_build` 的 `attrs`／`weapon_attr_bonus`／`adjustments`／名称因子与评分计划 `slot_boosts` 叶子（`initially_boosted_mask` 属 bit 通道，不作数值采集）；分类、引用、bit、精确注册序与其余槽值不参与统计，未覆盖字段仍须按 `MissingCalibration` 处理。复现命令：`target/release/tswn-pwp.exe calibrate --out <dataset> --json-out <path> --print-fields`（`--keep-unlabeled` 可保留空标签行）。
 
@@ -447,14 +447,14 @@ deferred 保存原列表顺序和精确 `state_cursor`，与实体状态注册�
 | 9 `charm` | `group_id` → r1（**它是施法者的 `EntityIdx`，必须按实体引用重映射**）；`target` → r0；`effective_team_idx,source_team_idx` → g0,g1（runtime team 关系键）；`step` → p0 | M:597–603、710–725；K:skills_team:208–219 |
 | 10 `slow` | `step` → p0 | M:606–608、726–729 |
 | 11 `iron` | `protect,step` → p0,p1 | M:611–614、730–736 |
-| 12 `covid_boss` | 本轮不映射（Boss 专属）；遇到该 kind 返回 `UnsupportedPayloadKind` | M:617–619、737–740 |
-| 13 `covid_infection` | 本轮不映射（Boss 派生感染）；同上 | M:622–626、741–752 |
-| 14 `saitama_boss` | 本轮不映射（Boss 专属）；同上 | M:629–634、753–766 |
-| 15 `lazy_boss` | 本轮不映射（Boss 专属）；同上 | M:637–639、767–772 |
-| 16 `lazy_infection` | 本轮不映射（Boss 派生感染）；同上 | M:642–644、773–776 |
-| 17 `mario_boss` | 本轮不映射（Boss 专属，成长值与火球等级）；同上 | M:647–650、777–783 |
+| 12 `covid_boss` | 暂不映射（Boss 专属）；遇到该 kind 返回 `UnsupportedPayloadKind` | M:617–619、737–740 |
+| 13 `covid_infection` | 暂不映射（Boss 派生感染）；同上 | M:622–626、741–752 |
+| 14 `saitama_boss` | 暂不映射（Boss 专属）；同上 | M:629–634、753–766 |
+| 15 `lazy_boss` | 暂不映射（Boss 专属）；同上 | M:637–639、767–772 |
+| 16 `lazy_infection` | 暂不映射（Boss 派生感染）；同上 | M:642–644、773–776 |
+| 17 `mario_boss` | 暂不映射（Boss 专属，成长值与火球等级）；同上 | M:647–650、777–783 |
 
-禁止把任何子列表平均池化成一个数量；子 list 共享 V 容量并以状态行作 owner。Boss 分支（12–17）本轮不映射，因此 `CovidInfectionEntry`（Y:17）与三个 Boss 载荷的叶子不需要张量槽位；一旦恢复 Boss 支持，必须按第 3.1 节的粒度补齐，不能静默省略。
+禁止把任何子列表平均池化成一个数量；子 list 共享 V 容量并以状态行作 owner。Boss 分支（12–17）暂不映射，因此 `CovidInfectionEntry`（Y:17）与三个 Boss 载荷的叶子不需要张量槽位；一旦恢复 Boss 支持，必须按第 3.1 节的粒度补齐，不能静默省略。
 
 校验 kind 与唯一载荷分支匹配；`none` 不得带分支，其他 kind 必须恰有对应分支；错误返回字段路径。`state_cat_present[0]` 跟随 state_mask、`[1]` 表示 extension_state_id 的 Option；状态条目原序、legacy key、hook、priority、两套注册序与实体注册游标共同保留。`compressed_state_flags` 独立编码，因为 [字段来源](battle-model-state-audit.md#字段来源) 明确压缩 Shield/Protect/Upgrade/Corpse/Minion 不一定出现在 entries。
 
@@ -489,7 +489,7 @@ deferred 保存原列表顺序和精确 `state_cursor`，与实体状态注册�
 | 主 seed、战斗 seed、抽样 seed、RC4／RNG checkpoint | 暴露未观察随机性或采样身份 | state 导出边界（[明确排除](battle-model-state-audit.md#明确排除)）＋encoder 无此参数 |
 | `progress`、最终轮数／帧数、进度桶 | 依赖最终停止时间，在线当前帧不可得 | Rust 数据适配器只将 state 交 encoder；[pwp/encode.rs](../../crates/tswn_pwp/src/encode/mod.rs#L95-L100) |
 | `winner_team_index`、最终 winner、结果摘要／终止原因 | 直接标签或其代理；截断不是负类 | label 独立文件／buffer，禁止拼接 features |
-| `state.world.winner_team` | 当前已决状态会成为答案捷径 | encoder 终局门禁；[生成器](../../crates/tswn_pwp/src/generate.rs#L299-L300)也拒绝 |
+| `state.world.winner_team` | 当前已决状态会成为答案捷径 | encoder 终局拦截；[生成器](../../crates/tswn_pwp/src/generate.rs#L299-L300)也拒绝 |
 | split、matchup_id、battle_id、case_index、分片和行号 | 识别集合／阵容／相邻样本，形成记忆捷径 | 适配器路由和审计 sidecar；不进入张量清单 |
 | 原始输入、显示名、名字／阵容哈希、clan 文本 | 记忆身份与集合；破坏机制输入约束 | [身份与延迟构造](battle-model-state-audit.md#身份与延迟构造)的投影边界＋词表只接受已审计机制分类 |
 | 原始 EntityIdx、PlrId、clan 编号的数值／哈希 embedding | 分配或身份编号不具备连续距离语义 | encoder 局内引用重映射／相等关系 |
@@ -563,7 +563,7 @@ cargo run --release -p tswn_pwp --bin tswn-pwp -- encode --dataset <数据集目
 python scripts/read_encoded_batches.py <编码包目录>
 ```
 
-`calibrate --json-out` 产生的是校准报告，不是上述 `--manifest` 所需文件；先执行 `tswn-pwp build-manifest --calibration <校准报告.json> --out <完整manifest.json>`。该命令只接受有标签 train 报告，复用核心组装、完整数值槽与词表门禁，并填写契约摘要。
+`calibrate --json-out` 产生的是校准报告，不是上述 `--manifest` 所需文件；先执行 `tswn-pwp build-manifest --calibration <校准报告.json> --out <完整manifest.json>`。该命令只接受有标签 train 报告，复用核心组装、完整数值槽与词表校验，并填写契约摘要。
 
 **空间与完整性。** 导出前只投影扫描 split/标签列，精确统计选中行数，按固定容量张量与标签预算打印并检查可用空间；预算不含 JSON/文件系统开销。载荷同步写入后回读验证，批清单记录所有张量和审计文件的字节数与 SHA-256；根清单保护批清单及完整 encoder manifest 副本。输出必须不存在，使用同级 `.输出名.encode.tmp` 目录，成功后改名提交；失败保留现场，不覆盖已有输出或旧临时包，不自动续跑。JSON 不装载 state 或整块特征内容。
 
@@ -581,7 +581,7 @@ python scripts/read_encoded_batches.py <编码包目录>
 | 3 | `u64`：u64_value | 同样先查语义白名单；不能仅因存储为 U64 就当连续数值。浮点 bit 语义先 from_bits 后进 slot_value，并另走 raw；实体 ref 与标志 bit 走 X |
 | 4 | `template`：template | `slot_template` 指向同一模板表，`slot_template_present=1`；不向 slot_value 写模板编号 |
 
-每个真实槽行的 `value_type` 唯一对应 `slot_field_present[value_type-1]=1`；`slot_value_present` 仅对 bool／标量分派为 1，`slot_template_present` 等于第四路分支 presence。引用／标志分派的 slot_value 为 0/presence=0；未用 slot_template 为 -1/presence=0。四个存储分支与默认注册表每个 `slot_id` 的整数机制语义均已冻结，逐槽白名单见第 3.2 节；未登记槽、未知 export_name 或与本表不符时返回 `UnknownSlotSemantics{path}`，不得按存储类型冒充已审计所有槽。
+每个真实槽行的 `value_type` 唯一对应 `slot_field_present[value_type-1]=1`；`slot_value_present` 仅对 bool／标量分派为 1，`slot_template_present` 等于第四路分支 presence。引用／标志分派的 slot_value 为 0/presence=0；未用 slot_template 为 -1/presence=0。四个存储分支与默认注册表每个 `slot_id` 的整数机制语义均已冻结，逐槽白名单见第 3.2 节；未登记槽、未知 export_name 或与本表不符时返回 `UnknownSlotSemantics{path}`，不能仅根据存储类型直接假定语义。
 
 **field_class 共用一张冻结字段表，list 与 X 不是两个独立编号空间。** 0 永远保留为 PAD；字段表同时登记编号、完整字段路径、owner_scope、target／值类型与可空条件。已发布编号只能追加，不能改义、回收或跨段复用；以下编号是本稿契约分配，不再使用“暂定 1–7”让实现自行决定。
 
@@ -620,7 +620,7 @@ python scripts/read_encoded_batches.py <编码包目录>
 
 上述已知嵌套团队列表以团队行作 owner，不另占 V 轴的父记录；空列表由对应 owner 与空的该类记录集合表达。`list_position` 对每个 `(owner_scope,owner,field_class)` 按第 4 节公式计算。`order_key_present=1` 当且仅当有效 list 行属于 261、270、271、272；真实键 0 与无键行通过 presence 区分。270 的键是 u32，hi=0；其余为 u64，统一 `[lo,hi]`。`order_rank_present` 还要求存在第 4 节定义的当前实体比较域，蓝图 deferred 无该域时为 0，不能伪造其与当前实体状态的关联；其他无键行的 order_key/order_rank 置 0。
 
-raw 路径的 runtime/template/state/slot/world 前缀指第 3 节相应结构，owner 负责定位局内实例；所有标量 raw 的 ordinal=0、值只在 extra_bits，类型不是模型输入 num/cat。以下是本轮封闭白名单，未出现的可空源不创建记录。
+raw 路径的 runtime/template/state/slot/world 前缀指第 3 节相应结构，owner 负责定位局内实例；所有标量 raw 的 ordinal=0、值只在 extra_bits，类型不是模型输入 num/cat。以下是封闭的白名单，未出现的可空源不创建记录。
 
 | raw field_class | `raw.<字段路径>` | owner／计费 |
 | --- | --- | --- |
@@ -642,7 +642,7 @@ raw 路径的 runtime/template/state/slot/world 前缀指第 3 节相应结构�
 
 下表是持续验收标准。Rust 八族编码与流式训练包已实现，并有真实文件/消费端回归；跨绑定与 WASM 数值对齐仍需单独执行，原生回归不能替代这些项目。
 
-**encoder 回归已落地**（[编码行为测试](../../crates/tswn_core/src/encoder/encode/tests/mod.rs)、[批缓冲测试](../../crates/tswn_core/src/encoder/batch/tests.rs)、[manifest.rs](../../crates/tswn_core/src/encoder/manifest.rs) 等模块内 `#[cfg(test)]`；早期验收记录为 80 项，不作为当前总数）：manifest 自洽性与门禁、词表与注册表交叉核对、`N_f` 与固定计数尺度、批缓冲布局（批槽位与 B=1 逐字节一致、复用不留残值、shape 之积与字节数）、容量边界（`E=64/65`、`T=32/33`、`R=32/33`、`Q=512/513`）、presence 与 mask 语义（`Some(0)`/`None`/padding、hide、可选引用 -1、clone 整体 presence）、压缩标志保留位、非有限值、未知分类、载荷 kind 与分支、槽白名单（未登记／类型不符／实体引用悬空）、charm `group_id` 引用、`team_mask` 不随存活与粘性计数变化、实体存储重排等变、原始 `EntityIdx` 不泄漏、跨技能池端到端冒烟（含终局帧必须被 `AlreadyDecided` 拒绝）、slot/state raw owner、clone 归属、lane 作用域与稳定 key、批失败清理。字段归属以第 3 节映射表维护，不再用静态路径清单冒充编码覆盖。下表仍是后续跨目标验收的完整标准。
+**encoder 回归测试已经覆盖**（[编码行为测试](../../crates/tswn_core/src/encoder/encode/tests/mod.rs)、[批缓冲测试](../../crates/tswn_core/src/encoder/batch/tests.rs)、[manifest.rs](../../crates/tswn_core/src/encoder/manifest.rs) 等模块内 `#[cfg(test)]`；早期验收记录为 80 项，不代表当前总数）：manifest 自洽性与校验、词表与注册表交叉核对、`N_f` 与固定计数尺度、批缓冲布局（批槽位与 B=1 逐字节一致、复用不留残值、shape 之积与字节数）、容量边界（`E=64/65`、`T=32/33`、`R=32/33`、`Q=512/513`）、presence 与 mask 语义（`Some(0)`/`None`/padding、hide、可选引用 -1、clone 整体 presence）、压缩标志保留位、非有限值、未知分类、载荷 kind 与分支、槽白名单（未登记／类型不符／实体引用悬空）、charm `group_id` 引用、`team_mask` 不随存活与粘性计数变化、实体存储重排等变、原始 `EntityIdx` 不泄漏、跨技能池端到端冒烟（含终局帧必须被 `AlreadyDecided` 拒绝）、slot/state raw owner、clone 归属、lane 作用域与稳定 key、批失败清理。字段归属以第 3 节映射表为准，不再单独维护静态路径清单。下表仍是跨端与导出验收的完整标准。
 
 | 类别 | 必须覆盖与判定标准 |
 | --- | --- |
@@ -661,7 +661,7 @@ raw 路径的 runtime/template/state/slot/world 前缀指第 3 节相应结构�
 | 跨通道一致 | 同 state/manifest 在 Rust、Parquet 导出、Python/WASM 绑定：整数、mask、bit 完全一致；f32 绝对差 ≤ `1e-6`，同一原生构建重复编码逐字节一致 |
 | 分布与支持声明 | 分 train/validation/test、队伍数报每维峰值、溢出率、裁剪率、截断率；Boss 与执行失败的 DIY 计入不支持域；声明支持的数据域要求容量错误数=0，未覆盖域明确标记 |
 
-从仓库根目录可复现本稿引用和原有数量统计；下面统计命令要求已有 release 可执行文件和原始数据，本轮未执行，不触发构建或生成：
+从仓库根目录可复现本稿引用和原有数量统计；下面统计命令要求预先存在 release 可执行文件和原始数据，执行前请确认本地已就绪：
 
 ```powershell
 rg -n '^pub struct|^pub const MODEL_' crates/tswn_core/src/runtime/model_state.rs
@@ -682,13 +682,13 @@ git diff --check
 | 槽编号及整数语义 | 按注册表白名单分 num/ref/bits；或按 U64 一律数值化 | **已按默认注册表逐槽核对，结论见第 3.2 节**。`U64` 槽同时存在实体引用（`summoned_entity`）、计数（`minion_counter`）与浮点 bit（`lazy_blueprint_rq`）三种语义，按存储类型数值化会在第一类上泄漏原始实体编号；自定义注册表不在支持域（M:83），新增槽须先更新 3.2 表并重算 `Q_max` |
 | 顺序、身份和阵营域 | 保留精确键并补查消费者；或假定所有编号都是下标 | **已逐项核对**：执行列表整数是模板内 lane 数组下标，不是 `fixed_lane_key`（第 7 节）；`PlrId` 是实体槽下标 + 1 的派生值，不参与模型输入（第 6 节）；`charm.group_id` 是施法者 `EntityIdx`，与 `clan_group`／runtime team 都不同域，必须按实体引用重映射（第 8 节） |
 | 浮点产生式 | 尺度按 train 实测拟合（已定）；各 `*_bits` 的 f64 产生式与 millionths 关系 | **产生式已逐字段核对，见第 13 节**：全部由 `f64::to_bits()` 写入，`millionths` 是有损整数且反向构造器仅测试使用。无观测即 `MissingCalibration`，不登记人工常数；仍不假定 `bits == millionths/1e6` |
-| 容量 profile | `baseline-64`（已冻结）；变更须发布新 profile | **已冻结 `E_max=64`**，`E/T/R/H/L/S/Q/V/X = 64/32/32/512/4096/64/512/32768/65536`，逐维推导见第 4 节容量表。实测依据：100k 池（2v2v2）`e≤30`、`h≤120`、`l≤882`、`q≤96`、`V≤2800`、`X≤1671`；8 人池全部 20 种队伍划分最高 `e=44`、`h=176`、`l=1485`、`q=140`、`V=4640`、`X=2465`；3v2v2v1 深测到 `e=46`、`h=184`、`l=1560`、`q=146`、`V=4846`、`X=3489（X 列由修正前的脚本统计，含每个模板虚增 5 条计划叶子的高估，方向保守，待用修正脚本重测）`。实体数机制审计（第 4 节）确认不存在与输入无关的上界，所以 `E_max` 是**支持域选择**：8 人以内、召唤密度不超过该池。配套：`stats` 报每维溢出率，超限返回 `CapacityExceeded` 而不截断；`Q_max`／`S_max` 随 `E_max` 同步提到 512／64，`H_max` 按实测 `h≈4e` 定 512，`X_max` 每槽按第 3.2 节白名单 3 条计费（原 66 条/槽在冻结白名单下不可达）。要机制保证只能改引擎（给 shadow／clone 加记忆槽或加全局上限），会改变战斗语义，本轮不做 |
+| 容量 profile | `baseline-64`（已冻结）；变更须发布新 profile | **已冻结 `E_max=64`**，`E/T/R/H/L/S/Q/V/X = 64/32/32/512/4096/64/512/32768/65536`，逐维推导见第 4 节容量表。实测依据：100k 池（2v2v2）`e≤30`、`h≤120`、`l≤882`、`q≤96`、`V≤2800`、`X≤1671`；8 人池全部 20 种队伍划分最高 `e=44`、`h=176`、`l=1485`、`q=140`、`V=4640`、`X=2465`；3v2v2v1 深测到 `e=46`、`h=184`、`l=1560`、`q=146`、`V=4846`、`X=3489`（X 列由修正前的脚本统计，含每个模板虚增 5 条计划叶子的高估，方向保守，待用修正脚本重测）。实体数机制审计（第 4 节）确认不存在与输入无关的上界，所以 `E_max` 是**支持域选择**：8 人以内、召唤密度不超过该池。配套：`stats` 报每维溢出率，超限返回 `CapacityExceeded` 而不截断；`Q_max`／`S_max` 随 `E_max` 同步提到 512／64，`H_max` 按实测 `h≈4e` 定 512，`X_max` 每槽按第 3.2 节白名单 3 条计费（原 66 条/槽在冻结白名单下不可达）。若要从机制上保证上限，就必须修改引擎（给 shadow／clone 加记忆槽或加全局上限），这会改变战斗语义，因此暂不考虑 |
 | 资格 mask | 全部输入队伍；或证明复活／召唤不可达后屏蔽 | 已冻结为全部真实输入队伍，采用第 10 节公式；避免把本池 `0/40000` 的未见事件当引擎保证（[复活与获胜资格](../mechanics/winner.md#5-复活与获胜资格)） |
 | 导出容器 | typed bin + manifest；或后续绑定直接返回 buffers | 版本 2 流式训练包已实现，包含标签、审计与摘要；绑定是后续目标，继续复用同一布局与编码算法 |
 
 阅读中发现的描述差异／覆盖缺口（已修正项注明，其余仅记录）：
 
-1. [统计／基准说明](../../crates/tswn_pwp/README.md#分布统计与基准)已区分：`stats` 只读已提交分片，`bench` 会在 `--out` 目录运行 generate/validate 并写入数据；首次生成与 `--resume` 的配置／目录门禁见 [generate.rs](../../crates/tswn_pwp/src/generate.rs#L41-L62)。
+1. [统计／基准说明](../../crates/tswn_pwp/README.md#分布统计与基准)已区分：`stats` 只读已提交分片，`bench` 会在 `--out` 目录运行 generate/validate 并写入数据；首次生成与 `--resume` 的配置／目录检查见 [generate.rs](../../crates/tswn_pwp/src/generate.rs#L41-L62)。
 2. [历史性能报告的字节构成](../perf/reports/winprob-dataset-scale-baseline.md#每样本字节构成100k)把 seed 列列在 samples 字节构成中；当前 [SampleRow/BattleRow](../../crates/tswn_pwp/src/lib.rs#L101-L123) 明确只有 BattleRow 有 seed。报告的测量数据／历史 schema 来源仍待确认；当前应按这两种 Rust 行类型理解列集，本稿不改原数据格式。
 3. [公共 API 入口](../reference/public-api.md#入口选择)应将 BattleModelSession 作为数据集驱动入口；[generate_battle](../../crates/tswn_pwp/src/generate.rs#L272-L326) 在 prepared 阵容之上两遍运行，以 `next_frame()` 取可见帧边界、`model_state()` 导出状态。Runner/PreparedRunner 是执行内核入口，不是生成器直接推进的会话。
 4. 历史判胜说明曾把粘性计数的用途描述得过窄；[当前语义与边界](../mechanics/winner.md#3-alive_group_count-的语义与边界)已记录目标选择和 post-action 用法。本稿继续保留计数，禁止把它用于判胜或 team_mask。
@@ -699,7 +699,7 @@ git diff --check
 
 ## 17. 参考来源表
 
-当前行为优先以源码符号和本文现状节为准；机制文档使用标题链接，避免沿用改稿前的文档行号。本文保留的容量、性能与测试数字明确属于历史记录；通过机制文档引用的其他 runtime 文件是追溯入口，不代表本次完整复做机制审计。
+当前行为优先以源码符号和本文现状节为准；机制文档使用标题链接，避免沿用改稿前的文档行号。文中的容量、性能与测试数字均对应各自记录时的版本与环境；通过机制文档引用的其他 runtime 文件仅作追溯参考。
 
 | 缩写／主题 | 文件与定位 |
 | --- | --- |
@@ -719,11 +719,11 @@ git diff --check
 | U 审计 | [字段来源](battle-model-state-audit.md#字段来源)、[身份／蓝图](battle-model-state-audit.md#身份与延迟构造)、[排除项](battle-model-state-audit.md#明确排除)、[契约与校验](battle-model-state-audit.md#契约与校验) |
 | W 判胜 | [Rust 定义](../mechanics/winner.md#1-rust-侧定义)、[粘性计数](../mechanics/winner.md#3-alive_group_count-的语义与边界)、[复活／资格](../mechanics/winner.md#5-复活与获胜资格) |
 | API 绑定 | [入口](../reference/public-api.md#入口选择)、[DTO](../reference/public-api.md#规范-dto)、[WASM](../reference/public-api.md#wasm)、[播放](../reference/public-api.md#网页流式播放) |
-| P 历史实测 | [winprob-dataset-scale-baseline.md](../perf/reports/winprob-dataset-scale-baseline.md)（环境、字节口径、分布与早期 encoder 建议） |
+| P 历史实测 | [winprob-dataset-scale-baseline.md](../perf/reports/winprob-dataset-scale-baseline.md)（环境、字节统计方式、分布与早期 encoder 建议） |
 | D 生成器说明 | [抽样和标签](../../crates/tswn_pwp/README.md#抽样和标签)、[统计／基准](../../crates/tswn_pwp/README.md#分布统计与基准)、[离线编码](../../crates/tswn_pwp/README.md#离线张量编码)、[Python 读取](../../crates/tswn_pwp/README.md#python-读取) |
-| S 统计口径 | [stats.rs:157](../../crates/tswn_pwp/src/stats.rs#L157)（collect）、[内容数量:224–246](../../crates/tswn_pwp/src/stats.rs#L224-L246)、[容量统计:247–255](../../crates/tswn_pwp/src/stats.rs#L247-L255) |
+| S 统计方式 | [stats.rs:157](../../crates/tswn_pwp/src/stats.rs#L157)（collect）、[内容数量:224–246](../../crates/tswn_pwp/src/stats.rs#L224-L246)、[容量统计:247–255](../../crates/tswn_pwp/src/stats.rs#L247-L255) |
 | F 抽样 | [sampling.rs:5](../../crates/tswn_pwp/src/sampling.rs#L5)（select，排终局与最终轮数分桶） |
 | G 生成 | [generate.rs:166](../../crates/tswn_pwp/src/generate.rs#L166)（write_shard）、[两遍运行:272–326](../../crates/tswn_pwp/src/generate.rs#L272-L326)、[样本／对局:301–337](../../crates/tswn_pwp/src/generate.rs#L301-L337) |
 | 编码与导出 | [encoder/encode.rs](../../crates/tswn_core/src/encoder/encode/mod.rs)、[batch.rs](../../crates/tswn_core/src/encoder/batch/mod.rs)、[capacity.rs](../../crates/tswn_core/src/encoder/capacity.rs)、[manifest.rs](../../crates/tswn_core/src/encoder/manifest.rs)、[校准通道](../../crates/tswn_pwp/src/calibrate.rs)、[训练包导出](../../crates/tswn_pwp/src/encode/mod.rs)、[包检查脚本](../../scripts/read_encoded_batches.py) |
 | K 槽语义与顺序证据 | [prepared_init/init.rs](../../crates/tswn_core/src/runtime/prepared_init/init.rs)、[seed.rs](../../crates/tswn_core/src/runtime/prepared_init/seed.rs)、[roster.rs](../../crates/tswn_core/src/runtime/prepared_init/roster.rs)、[skills/summon.rs](../../crates/tswn_core/src/runtime/combat/skills/summon.rs)、[skills/zombie.rs](../../crates/tswn_core/src/runtime/combat/skills/zombie.rs)、[handlers/mod.rs](../../crates/tswn_core/src/runtime/handlers/mod.rs)、[minions.rs](../../crates/tswn_core/src/runtime/handlers/minions.rs)、[states.rs](../../crates/tswn_core/src/runtime/handlers/states.rs)、[skills/control.rs](../../crates/tswn_core/src/runtime/combat/skills/control.rs)、[skills/team.rs](../../crates/tswn_core/src/runtime/combat/skills/team.rs)、[round.rs](../../crates/tswn_core/src/runtime/combat/round.rs)、[scheduler.rs](../../crates/tswn_core/src/runtime/scheduler.rs)、[entity/runtime.rs](../../crates/tswn_core/src/runtime/entity/runtime.rs)、[entity/state.rs](../../crates/tswn_core/src/runtime/entity/state/mod.rs)、[profile/import.rs](../../crates/tswn_core/src/runtime/profile/import.rs)、[prepared_init.rs](../../crates/tswn_core/src/runtime/prepared_init/mod.rs) |
-| K2 实体产生入口（历史第三轮审计） | [skills/summon.rs](../../crates/tswn_core/src/runtime/combat/skills/summon.rs)、[skills/zombie.rs](../../crates/tswn_core/src/runtime/combat/skills/zombie.rs)、[skills/lifecycle.rs](../../crates/tswn_core/src/runtime/combat/skills/lifecycle.rs)、[skills/control.rs](../../crates/tswn_core/src/runtime/combat/skills/control.rs)、[skills/offense.rs](../../crates/tswn_core/src/runtime/combat/skills/offense.rs)、[defense.rs](../../crates/tswn_core/src/runtime/combat/defense.rs)、[handlers/mod.rs](../../crates/tswn_core/src/runtime/handlers/mod.rs)、[minions.rs](../../crates/tswn_core/src/runtime/handlers/minions.rs)、[skill_loadout.rs](../../crates/tswn_core/src/runtime/entity/skill_loadout.rs)、[seed.rs](../../crates/tswn_core/src/runtime/prepared_init/seed.rs)、[namerena/build.rs](../../crates/tswn_core/src/namerena/build.rs)、[分身回归测试](../../crates/tswn_core/src/runtime/tests/plain_clone_skill_tests.rs) |
+| K2 实体产生入口 | [skills/summon.rs](../../crates/tswn_core/src/runtime/combat/skills/summon.rs)、[skills/zombie.rs](../../crates/tswn_core/src/runtime/combat/skills/zombie.rs)、[skills/lifecycle.rs](../../crates/tswn_core/src/runtime/combat/skills/lifecycle.rs)、[skills/control.rs](../../crates/tswn_core/src/runtime/combat/skills/control.rs)、[skills/offense.rs](../../crates/tswn_core/src/runtime/combat/skills/offense.rs)、[defense.rs](../../crates/tswn_core/src/runtime/combat/defense.rs)、[handlers/mod.rs](../../crates/tswn_core/src/runtime/handlers/mod.rs)、[minions.rs](../../crates/tswn_core/src/runtime/handlers/minions.rs)、[skill_loadout.rs](../../crates/tswn_core/src/runtime/entity/skill_loadout.rs)、[seed.rs](../../crates/tswn_core/src/runtime/prepared_init/seed.rs)、[namerena/build.rs](../../crates/tswn_core/src/namerena/build.rs)、[分身回归测试](../../crates/tswn_core/src/runtime/tests/plain_clone_skill_tests.rs) |

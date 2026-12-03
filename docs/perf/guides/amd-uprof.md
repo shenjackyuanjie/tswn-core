@@ -1,15 +1,14 @@
 # AMD uProf CPU 性能分析
 
-本文规定 Windows 上 `tswn_core` 的管理员态函数级 CPU profiling 流程。目标是生成可由
-自动化 agent 直接读取的 `report.csv`，而不是只生成供人手浏览的火焰图。
+这里说明 Windows 上 `tswn_core` 在管理员权限下的函数级 CPU profiling 流程，目的是生成结构化的 `report.csv` 方便脚本或分析工具直接读取，而不只是看火焰图。
 
 ## 适用范围
 
 - CPU：AMD Zen 系列；当前开发机为 Ryzen 7 5800X（Zen 3）。
 - 工具：AMD uProf 5.3+ 的 `AMDuProfCLI.exe`。
-- 权限：PMC / IBS 采样应从已提权的终端或已提权的 agent 会话启动。
-- 构建：使用 `--release --features no_debug --config "profile.release.debug=1"`，为本次采样显式保留符号。根 workspace 的 release profile 未设置 `debug = 1`；Windows 上保留与可执行文件同目录的 PDB，供 uProf 归因到 Rust 符号与源码。
-- 记录该 profile 覆盖；正式吞吐 A/B 仍按 [性能准则](performance.md) 的普通 release 口径独立构建和测量。
+- 权限：PMC / IBS 采样需要从已提权的管理员终端会话启动。
+- 构建：使用 `--release --features no_debug --config "profile.release.debug=1"`，为采样显式保留调试符号。根 workspace 的 release profile 未设置 `debug = 1`；Windows 上保留与可执行文件同目录的 PDB，供 uProf 归因到 Rust 符号与源码。
+- 采样时记下这一 profile 覆盖项；正式吞吐 A/B 仍按 [性能准则](performance.md) 的普通 release 配置独立构建和测量。
 
 uProf 数据用于定位 CPU 热函数；采样和调用栈展开都有开销，吞吐 benchmark 的最终数字按 [性能准则](performance.md) 中同会话交替 A/B、取中位数且忽略小于 1.5% 差异的规则测量。
 
@@ -39,12 +38,11 @@ uProf 5.3 将结果自动写至 `target\amduprof\before\report.csv`；`report` �
 采样时不加 `tswn-cli --perf`：该选项会为每场比赛额外进行四次 QPC 计时，适合 init/fight
 粗分，不适合测正常热路径。
 
-## Agent 判读
+## CSV 判读步骤
 
-`report.csv` 包含元数据、`HOTTEST FUNCTIONS`、`HOTTEST PROCESSES`、模块及调用栈区段。
-agent 应按以下顺序工作：
+`report.csv` 包含元数据、`HOTTEST FUNCTIONS`、`HOTTEST PROCESSES`、模块及调用栈区段，分析时建议按以下顺序排查：
 
-1. 确认 `Target Path`、输入、commit、feature 与线程模式是预期口径；确认 `Call Stack Sampling` 为 `True`。
+1. 确认 `Target Path`、输入、commit、feature 与线程模式符合预期设置；确认 `Call Stack Sampling` 为 `True`。
 2. 从 `HOTTEST FUNCTIONS` 按 `CPU_TIME` 选择位于 `tswn-cli.exe` 的候选函数；再从调用栈区段确认其调用者，按调用关系定位优化点；函数名不足以判断真实归属。
 3. 修改后以同一输入、次数、线程模式重采样到 `after` 目录；比较热点排序和 CPU_TIME 仅用于解释变化。
 4. 最后运行正常的 CLI A/B benchmark 作为收益结论；记录 commit、原始输出、uProf 的 collect command 和两份 CSV 路径。

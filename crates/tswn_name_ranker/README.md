@@ -27,7 +27,7 @@ cargo run --manifest-path crates/tswn_name_ranker/Cargo.toml
 | `NAME_RANKER_DB` | `name_ranker.sqlite3` | 独立 SQLite 文件 |
 | `NAME_RANKER_BIND` | `127.0.0.1:3001` | HTTP 监听地址 |
 
-启动和后台任务会初始化/更新数据库。使用独立测试库可观察排名和校准的完整过程；数据库文件与校准资源分别记录，便于复现同一口径。
+启动和后台任务会初始化/更新数据库。使用独立测试库可观察排名和校准的完整过程；数据库文件与校准资源分开存放，方便按同一套参数复现结果。
 
 ## 内部结构
 
@@ -37,4 +37,4 @@ cargo run --manifest-path crates/tswn_name_ranker/Cargo.toml
 - `db.rs` / `model.rs`：持久化和业务数据。
 - `abcp_calibration.rs`：专用校准资料的读取与数值转换。
 
-此工具作为内部服务独立构建和部署；根 workspace 的文档、测试与聚合打包维护各自成员范围。
+此工具作为内部服务独立构建和部署，不包含在根 workspace 的默认文档、测试和聚合打包范围内。

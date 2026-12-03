@@ -91,13 +91,13 @@ echo '<your raw input>' | ./target/release/tswn-cli fight
 cargo run -p tswn_core --bin tswn-cli -- bench win-rate -s -n 1000 -r 'Stupefy #mlMUWL12@Shabby_fish\nRinick属性修改器@!'
 ```
 
-该命令按原版胜率模式使用 `rq=6`，名字一方胜率为 4.6%。加 `--keep-rq` 使用 `rq=4`，结果为 4.5%。Openbox 的「不低估短号」对应 `--keep-rq`，与 10% 档的 1,000 场样本量独立。更多实测见 [Rinick 胜率口径](../../docs/reviews/2026-11-21-boss-win-rate-parity.md#rinick-胜率口径)。
+该命令按原版胜率模式使用 `rq=6`，名字一方胜率为 4.6%。加 `--keep-rq` 使用 `rq=4`，结果为 4.5%。Openbox 的「不低估短号」对应 `--keep-rq`，与 10% 档的 1,000 场样本量独立。更多实测见 [Rinick 胜率模式](../../docs/reviews/2026-11-21-boss-win-rate-parity.md#rinick-胜率模式)。
 
 ### 战报与批量入口
 
 `fight --jsonl` 逐行输出 initial/frame/result 并立即 flush；评分和胜率使用明确的 `bench` 子命令。CLI 不再提供 `--runtime` 执行器选择器或 `runtime parity`。
 
-旧 `raw`、顶层 `diff` 与 `fight --out-raw` 已移除；诊断使用 `runtime diff`。`namer-pf` 的评分项通过 `--metric` 指定，不再接受旧 `--mode` 参数。这些迁移约定留在文档，不以防重引入测试冻结命令面。
+旧 `raw`、顶层 `diff` 与 `fight --out-raw` 已移除；诊断使用 `runtime diff`。`namer-pf` 的评分项通过 `--metric` 指定，不再接受旧 `--mode` 参数。这些变更说明保留在文档中作为参考，未专门为其编写防回归测试来锁定命令面。
 
 `to-diy --minions` 会额外导出 shadow / summon / zombie 模板。OL/DIY 的 `attrs` 都使用前七围 +36、HP 原样的编码；summon 的两个火球分别用 `sklfire1`、`sklfire2` 表示，自爆用 `sklexplode`，`skills` 保持普通 JSON object 形态，字段顺序就是行动顺序。0 熟练度技能会省略输出，解析时未带前缀的 `summon.skills` 只接受这三个 `skl` 槽位名。
 
@@ -164,8 +164,8 @@ let summary = runner.run_to_completion(20_000);
 | `aux_bins`   | ❌   | 启用 `track_test` 辅助二进制     |
 | `battle-test-support` | ❌ | 供绑定测试注入 Runtime 校验故障 |
 | `cards`      | ❌   | 卡牌能力卡子系统（减耗、独立乘区、幻术等级上限）；关闭时相关代码不参与编译 |
-| `hide_berserk_compat` | ❌ | Rinick 语义补丁：隐匿 pre-action 不再取消狂暴强制行动；关闭时保持上游口径 |
-| `curse_caster_charge` | ❌ | Rinick 语义补丁：诅咒的蓄力加成按施法者判定；关闭时沿用上游「按目标判定」口径 |
+| `hide_berserk_compat` | ❌ | Rinick 语义补丁：隐匿 pre-action 不再取消狂暴强制行动；关闭时沿用上游默认行为 |
+| `curse_caster_charge` | ❌ | Rinick 语义补丁：诅咒的蓄力加成按施法者判定；关闭时沿用上游「按目标判定」的规则 |
 
 ## 测试
 
@@ -174,7 +174,7 @@ cargo test -p tswn_core
 python scripts/check_runtime_release.py --corpus
 ```
 
-第二条命令运行 release/no_debug 主 Runtime、release CLI 与完整冻结 corpus；旧 API 的迁移约定留在 [迁移指南](../../docs/guides/runtime-0.5-migration.md)。
+第二条命令运行 release/no_debug 主 Runtime、release CLI 与完整冻结 corpus；旧 API 的迁移说明见 [迁移指南](../../docs/guides/runtime-0.5-migration.md)。
 
 ## 版本
 

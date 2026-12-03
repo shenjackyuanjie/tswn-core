@@ -48,20 +48,20 @@
 | --- | --- |
 | prepared seed、`CombatRuntime.rng`、trace 中的 RNG checkpoint | 禁止泄漏战斗随机状态 |
 | 最终 winner、最终轮数、progress、截断原因 | 仅作标签/审计，不属于尚未结束局面的输入；state 中的 winner_team 仅是当前事实，采样器拒绝已决状态 |
-| `CounterRuntime.last_updates_id` | RunUpdates 的全局或线程局部批次编号，仅用于同一批更新内反击去重；完整回合后后续更新使用新编号。保留 pending/target，但不把分配计数混入特征 |
+| `CounterRuntime.last_updates_id` | RunUpdates 的全局或线程局部批次编号，仅用于同一批更新内反击去重；完整回合后后续更新使用新编号。保留 pending/target，分配计数不进入特征 |
 | skill/slot baseline ID、dirty mask、generation、action/hook cache | 缓存身份、失效计数或派生计划，不是独立战斗机制 |
 | `StateStore` 的 hook 汇总、scheduler flags、payload kind 缓存 | 从实际状态条目派生；缓存可能是保守超集，不能把缓存历史当特征 |
 | `BattleScratch.selected_actor_round` | 每次行动选择时重写的临时值 |
-| handler 函数指针、renderer、registry 实例 | 由默认规则与引擎版本约束；不把进程地址当特征 |
+| handler 函数指针、renderer、registry 实例 | 由默认规则与引擎版本约束；进程地址不会进入特征 |
 | 展示快照、图标、文本更新、日志、内存容量 | 展示或分配细节；Runtime 更新是否非空只用于确定采样边界 |
 
 ## 契约与校验
 
-技能映射由 `MODEL_SKILL_EXPORTS` 固定，当前 47 项占用约定的 1–50 空间中的 1–47（48–50 预留）。新增处理器、重排顺序或改变含义时，必须同时更新本审计、评估 `MODEL_STATE_SCHEMA_VERSION` 是否需要 bump，并更新锁定映射的测试；不能静默重新解释已有数据。技能 ID、legacy key 与 fixed lane 是三个不同概念，不得互换。
+技能映射由 `MODEL_SKILL_EXPORTS` 固定，当前 47 项占用约定的 1–50 空间中的 1–47（48–50 预留）。新增处理器、重排顺序或改变含义时，必须同时更新本审计、评估 `MODEL_STATE_SCHEMA_VERSION` 是否需要升级，并更新锁定映射的测试；不能静默重新解释已有数据。技能 ID、legacy key 与 fixed lane 是三个不同概念，不得互换。
 
 `BattleModelState::validate` 检查实体 ID、空槽范围、输入队伍、世界顺序、owner/root_owner、保护链、暗杀/反击目标、毒/魅惑及感染/Boss 引用。Parquet 校验层另外检查对局行序、标签唯一性、样本轮数、终局排除、样本计数和集合隔离。
 
-测试覆盖同 seed 逐边界比对、重复读取不改变实体/世界/RC4、当前注册表全部技能编号、内置 Boss、DIY 和动态生成、压缩状态与注册游标、实体数组重排、不同线程数生成及续跑。golden/corpus 基线不因本功能重生成。
+测试覆盖同 seed 逐边界比对、重复读取不改变实体/世界/RC4、当前注册表全部技能编号、内置 Boss、DIY 和动态生成、压缩状态与注册游标、实体数组重排、不同线程数生成及续跑。不会因此重新生成 golden/corpus 基线。
 
 ## 当前源码依据
 

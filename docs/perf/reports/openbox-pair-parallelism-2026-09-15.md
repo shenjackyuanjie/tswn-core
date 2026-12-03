@@ -2,7 +2,7 @@
 
 > 日期：2026-09-15
 > 基线：`9a2bdc1a14f6b5bb10844434e843b94d0bbc7b05`（`9b07a04e` 的父提交）
-> 候选：`9b07a04ec51a7869dc409f5c0770fb874dd01318`（本次并行修复）
+> 候选：`9b07a04ec51a7869dc409f5c0770fb874dd01318`（pair 并行修复）
 > 状态：**已在本机实测**。pair 路径达到预期加速，`fixed30` 与共享 CQP/CQD 矩阵都没有回退；
 > 复测过程中发现并排除了 `openbox_mem_probe` 周期性 RSS 上报引入的仪表伪影，详见第 5 节。
 > 原始样本：`docs/perf/openbox_pair_parallelism_9b07a04e_ab_samples.json`
@@ -13,7 +13,7 @@
 - Rust：`rustc 1.98.1 (48a229cea 2026-09-01)`、`cargo 1.98.1 (797e8a9bc 2026-08-05)`；
 - 构建：workspace `release` profile（`lto = "fat"`、`codegen-units = 1`、`debug = 1`），
   `tswn_core` 启用 `no_debug + mimalloc_alloc + png_render`；
-- 仓库内不存在 `.cargo/config.toml`，本轮没有额外 `rustflags`；
+- 仓库内不存在 `.cargo/config.toml`，构建时未加额外 `rustflags`；
 - 不使用 GitHub Actions，全部数字来自本机。
 
 两个隔离 worktree，各自独立 `target/`：
@@ -27,7 +27,7 @@ cargo build --release -p tswn_openbox --bins
 cargo build --release -p tswn_core --bin tswn-cli --example perf_runtime --features no_debug
 ```
 
-线程口径：`openbox_mem_probe --threads 0` 与 CLI 省略 `-t` 都表示自动线程（CLI 的 `-t 0` 是非法参数）；
+线程参数约定：`openbox_mem_probe --threads 0` 与 CLI 省略 `-t` 都表示自动线程（CLI 的 `-t 0` 是非法参数）；
 `perf_runtime --threads 0` 表示自动线程。自动线程档在 16 逻辑处理器上使用 24（短任务）/32（长任务）worker。
 
 ## 2. 方法
@@ -43,29 +43,29 @@ cargo build --release -p tswn_core --bin tswn-cli --example perf_runtime --featu
   完成事件队列反过来阻塞 worker，属于仪表伪影：第一批带默认上报的样本让候选看起来在 100% 精度档
   慢了 13%，关掉周期性上报后同一配置是 ±1%。所有 CQP/CQD 复测因此都加 `--report-ms 3600000`，
   第一批样本已作废（细节见第 5 节）。
-- 正确性门禁：每个配置对两侧输出取 SHA-256 并逐字节比较。25 个配置全部分别只有 1 组哈希，
+- 正确性检查：每个配置都对两版输出计算 SHA-256 并逐字节比对。25 个配置全部分别只有 1 组哈希，
   即新旧输出完全一致（见第 4.4 节）。
 - 固定输入及其 LF 归一化 SHA-256 见随附 JSON 的 `input_sha256_lf`；其中
   `cqp_double_target.txt` 已不在仓库内（`d9dcba0d` 删除；`.gitignore` 用 `!cqp_double_target.txt` 豁免过 `*.txt` 规则，删除后未再入库），
-  本次从 `d9dcba0d^` 原样恢复，哈希 `EF42B91E…` 与历史 `cqp-runtime-baseline.md` 记载一致。
+  这次从 `d9dcba0d^` 原样恢复后参与测试，哈希 `EF42B91E…` 与历史 `cqp-runtime-baseline.md` 记载一致。
 
-本轮覆盖的入口与各自的职责：
+测试覆盖的入口与各自职责：
 
 | workload 前缀 | 入口 | 覆盖的改动 |
 | --- | --- | --- |
-| `fixed30-*` | `crates/tswn_core/examples/perf_runtime.rs` | 纯战斗热路径回归门禁（与调度无关） |
+| `fixed30-*` | `crates/tswn_core/examples/perf_runtime.rs` | 纯战斗热路径回归对照（与调度无关） |
 | `cqp-*` / `cqd-*` | `openbox_mem_probe` → `tswn_openbox::backend::run_batch_rate` | 共享 CQP/CQD 矩阵 `runtime_cqp_matchups` |
 | `pair-probe-*` | 本地临时探针 → `tswn_openbox::backend::run_pair` | OpenBox GUI 的 pair 后端（窗口化矩阵 + 共享调度器） |
 | `cli-pair-*` | `tswn-cli bench pair` | CLI pair 外层并行（`bench_sched` + `bench/batch.rs`） |
 | `check-cli-batch-*` | `tswn-cli bench batch-rate --log` | 输出文件对账（剔除计时字段后哈希） |
 
-`fixed30` 在本轮里同时充当**控制组**：它不经过本次改动的调度代码，两侧编译产物的
-差异只有源码补丁本身。它的 ±0.1% 结果说明两个 worktree 的工具链与运行环境可比，
+`fixed30` 在这里同时充当**对照组**：它不经过改动的调度代码，两份二进制的
+源码差异仅限于该补丁。它的 ±0.1% 结果说明两个 worktree 的工具链与运行环境可比，
 因此其余 workload 的差异可以归因到补丁。
 
 ### 2.1 OpenBox pair 后端探针
 
-OpenBox 的 `pair` 只在 GUI 里被调用，仓库原先没有 headless 入口。本轮用
+OpenBox 的 `pair` 只在 GUI 里被调用，仓库原先没有 headless 入口。测试时新增
 `crates/tswn_openbox/src/bin/openbox_pair_probe.rs` 直接驱动 `tswn_openbox::backend::run_pair`，
 在业务调用外层计时并把该路径产生的日志行按原顺序打印，再做哈希比较。该入口随后与本文一起
 提交进仓库，参数、输出约定与复测流程见 [`guides/openbox-pair-probe.md`](../guides/openbox-pair-probe.md)。
@@ -133,7 +133,7 @@ OpenBox 的 `pair` 只在 GUI 里被调用，仓库原先没有 headless 入口�
 
 ## 4. 结果：其余路径
 
-### 4.1 fixed30（回归门禁，390k 场）
+### 4.1 fixed30（回归对照，390k 场）
 
 | 线程 | baseline (s) | candidate (s) | 变化 | 内部计时 |
 | --- | ---: | ---: | ---: | --- |
@@ -141,7 +141,7 @@ OpenBox 的 `pair` 只在 GUI 里被调用，仓库原先没有 headless 入口�
 | `--threads 0`（自动） | 1.561401 | 1.556185 | -0.33% | 1.519839 → 1.515075 |
 
 结论：单线程与自动线程都没有可测回退，说明战斗热路径、`PreparedRunner` 复位与纯单场
-计时路径不受本次改动影响。`wins/total/errors/guard_exhausted` 两侧逐 case 相同。
+计时路径不受这次调度改动影响。`wins/total/errors/guard_exhausted` 两侧逐 case 相同。
 
 ### 4.2 OpenBox 共享 CQP/CQD 矩阵（自动线程）
 
@@ -173,7 +173,7 @@ OpenBox 的 `pair` 只在 GUI 里被调用，仓库原先没有 headless 入口�
 | 2 matchup（2 选手 × 1 靶子） | 0.110519 | 0.029179 | **3.79×** |
 | 8 matchup（8 选手 × 1 靶子） | 0.326466 | 0.135078 | **2.42×** |
 
-这正是本次修复想要解决的“少量长任务被 matchup 数限制并行度”：baseline 只能用
+这正是这次修复想解决的问题——少量长任务时并行度被 matchup 数卡死：baseline 只能用
 `min(worker, matchup 数)` 个 worker，2/8 个 matchup 时分别只有 2/8 个 worker 在跑；
 candidate 把轮次区间拆开喂满线程池，于是 2 个 matchup 也能吃满 16 个逻辑核。
 
@@ -210,7 +210,7 @@ worker 时间，正好是观察到的 +13%。
 
 教训（对后续复测同样适用）：`openbox_mem_probe` 的 `t=` 包含回调里的上报开销，做调度类 A/B 时
 必须显式加大 `--report-ms`；也说明有界事件队列会把调用方的停顿反向传播成 worker 阻塞，
-在 GUI 场景下这是设计取舍，但在纯 CLI 批量场景下值得复核队列容量。
+在 GUI 场景下这是刻意的设计取舍，但在纯 CLI 批量场景下队列容量是否合适还值得评估。
 
 ## 6. `RangePlan` 分片公式的敏感性实验（未提交）
 
@@ -249,7 +249,7 @@ let parts = requested.div_ceil(matchups).clamp(1, 8).min(usize::MAX / matchups);
 
 结论：在本机可测范围内，重复准备 roster 的开销不足以抵消细分片带来的负载均衡收益——
 粗分片既没有换到可测的吞吐提升，还让“少 matchup 长轮次”和 pair 全网格的加速比各掉
-6%~14%。因此**不建议**改这个公式；本报告把它记为一次证伪实验，不包含任何代码改动。
+6%~14%。因此**不建议**改这个公式；这里把它当作一次证伪实验记录下来，未合入任何代码修改。
 
 如果将来 `parts` 需要继续变大（更长轮次、更多 worker、或更长尾的矩阵），重复准备会线性放大，
 届时更合适的方向是给 worker 加一个按 matchup 索引的持久准备缓存（代价是内存），
@@ -325,7 +325,7 @@ A/B 驱动脚本（本机临时工具，未提交）：预热 1 轮 + 3 轮交�
 - 共享 CQP/CQD 矩阵没有方向性退化：100% 精度档 -0.42%（双人）~ +1.20%（单人），
   10% 档 +1.2%~+5.6%（绝对时间短、离散度同阶），1% 档两侧互有快慢；
 - 正确性：25 个配置的新旧输出哈希全部一致，没有发现语义变化；
-- 本轮唯一“发现的问题”是复测仪表本身（`openbox_mem_probe` 周期性 RSS 上报 + 候选侧有界
+- 测试过程中唯一“踩到的坑”来自测量工具本身（`openbox_mem_probe` 周期性 RSS 上报 + 候选侧有界
   完成队列的相互作用，见第 5 节），已通过复测参数避免；`RangePlan` 分片公式经对照实验
   确认利大于弊，无需改动（见第 6 节）。
 
@@ -335,7 +335,7 @@ A/B 驱动脚本（本机临时工具，未提交）：预热 1 轮 + 3 轮交�
 [`docs/perf/guides/openbox-pair-probe.md`](../guides/openbox-pair-probe.md)。
 stdout 是该路径的日志行（两侧逐字节比较），stderr 的 `elapsed_s` 就是表中的内部计时。
 
-本轮测量使用的参数组合：
+实际测量使用的参数组合：
 
 ```powershell
 # 小网格：8 选手 × 4 队友 × 41 靶子 = 1312 matchup

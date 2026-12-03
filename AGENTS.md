@@ -13,7 +13,7 @@
 ## 构建、测试与开发
 
 - `cargo build --workspace`：构建全部 Rust crate。
-- `cargo test`：执行工作区测试；日常核心改动可用 `cargo test -p tswn_core`。
+- `cargo test`：执行工作区测试；日常修改核心逻辑时可用 `cargo test -p tswn_core`。
 - `cargo run -p tswn_core --bin tswn-cli -- fight -f input.txt`：以文本输入运行战斗 CLI。
 - `cargo clippy --workspace --all-targets`：检查常见 Rust 问题。
 - `cargo +nightly fmt --check`：提交前验证格式。
@@ -38,7 +38,7 @@
 
 ### AI 协作者署名
 
-提交里有 AI 模型参与（写代码、审查、跑验证、整理文档都算），**必须**用 `Co-authored-by` 标出来。不要把 AI 的产出记在人名下，也不要因为怕麻烦就省掉——署名是回溯“这段是谁写的、哪个模型想出来的”的唯一线索。
+提交里有 AI 模型参与（写代码、审查、跑验证、整理文档都算），**必须**用 `Co-authored-by` 标出来。不要把 AI 的产出记在人名下，也不要图省事省略，署名是日后回溯“这段是谁写的、哪个模型生成的”的唯一依据。
 
 ```text
 Co-authored-by: <模型标识> <模型标识@厂商域名>
@@ -61,7 +61,7 @@ Co-authored-by: <模型标识> <模型标识@厂商域名>
 | Gemini 4 Neon | `gemini-4-neon <gemini-4-neon@google.com>` |
 | Gemini 4 Hydrogen | `gemini-4-hydrogen <gemini-4-hydrogen@google.com>` |
 
-署名要落到**具体模型**上。`Copilot`、`Codex`、`Claude Code` 这类产品名和代理名都不算——它们只是入口，换个后端就换了脑子，挂上去说不清到底是谁在干活。历史上 `Codex GPT-5.5` 和 `GPT-5.5` 分裂成两条就是这么来的。被它们调起来跑的那个具体模型才该署名；认不出底层模型时按厂商-模型写，别拿产品名顶替。
+署名要落到**具体模型**上。`Copilot`、`Codex`、`Claude Code` 这类产品名和代理名都不算，它们只是入口，换个后端就换了模型，挂上去说不清到底是谁在干活。历史上 `Codex GPT-5.5` 和 `GPT-5.5` 分裂成两条就是这么来的。被它们调起来跑的那个具体模型才该署名；认不出底层模型时按厂商-模型写，别拿产品名顶替。
 
 同一个模型固定用同一种写法。历史上 `step5preview` 与 `step-5-preview` 并存、`deepseek-v4-1-flash` 用 `example.invalid` 占位，除了让统计碎成一地没有别的作用。自己是什么模型就用什么标识署名，不要借用别人的模型名。
 

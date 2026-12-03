@@ -1,6 +1,6 @@
 # 固定 30 用例性能基准测试
 
-这份文档记录固定 30 个 case 的长期性能口径。它是当前仓库维护的固定输入性能回归集合：覆盖多人、队伍、FFA 和复杂战斗路径，并追加强化 1v1 / 2v2 核心场景。
+这里记录固定 30 个 case 的长期性能测试配置。它是当前仓库维护的固定输入性能回归集合：覆盖多人、队伍、FFA 和复杂战斗路径，并追加强化 1v1 / 2v2 核心场景。
 
 > 当前状态：固定输入继续保留，使用公开主 Runtime API 的 `perf_runtime` example 复测。
 > 原 `track_perf_cases` 已在 0.5.0 随旧执行器删除。
@@ -18,7 +18,7 @@ target\release\examples\perf_runtime.exe -i docs\perf\fixed_cases_30 -n 13000 --
 最近一次完整留档（0.7.0 `9888bebc`，单线程与自动线程各 10 轮）见
 [`runtime-0.7.0-9888bebc-fixed30-benchmark.md`](../reports/runtime-0.7.0-9888bebc-fixed30-benchmark.md)。
 
-输出按文件名排序的 JSONL，保留 FFA/多队输入语义。`--timed` 开启逐场 init/fight 计时；正常热路径采样时去掉它。自动线程使用 `--threads 0`，score 入口、输出字段与 A/B 要求见 [性能追踪](../benchmark-history.md#2-30-case-固定-benchmark)。当前输出与下方旧工具的分组报告结构不同，原始历史报告保留原口径。
+输出按文件名排序的 JSONL，保留 FFA/多队输入语义。`--timed` 开启逐场 init/fight 计时；正常热路径采样时去掉它。自动线程使用 `--threads 0`，score 入口、输出字段与 A/B 要求见 [性能追踪](../benchmark-history.md#2-30-case-固定-benchmark)。当前输出与下方旧工具的分组报告结构不同，历史报告保持原样不变。
 
 ## 1. 固定输入
 
@@ -48,7 +48,7 @@ target\release\examples\perf_runtime.exe -i docs\perf\fixed_cases_30 -n 13000 --
 |  29 | `2v2-b1e08a4b5faf6712` | 2v2 群体技能/多目标   | AoE、全体效果、队伍遍历和多目标 effect application。        |
 |  30 | `2v2-a2fa863c153307e2` | 2v2 队友交互/连锁触发 | 保护、协作、反击、死亡/连锁触发等 2v2 额外交互路径。        |
 
-## 3. 历史工具的运行口径
+## 3. 历史工具的运行配置
 
 - 编译参数：0.4.x 正式留档使用 `--release --features aux_bins,no_debug`。
 - 历史工具：`track_perf_cases`（0.5.0 已删除）
@@ -58,7 +58,7 @@ target\release\examples\perf_runtime.exe -i docs\perf\fixed_cases_30 -n 13000 --
 - 总量：`30 * 13000 = 390000` 场
 - 当时机器实测目标耗时：约 `18.2s`（`0.4.0` / 单线程 / release + `no_debug` + 默认 mimalloc）
 
-说明：`release-fast` profile 用于日常快速验证，编译更快；长期留档数据统一使用 `--release` 口径，与 `release-fast` 的结果分开记录。`0.4.0` 起 `tswn_core` 原生默认 feature 已包含 `mimalloc_alloc`，正式基线保持默认 feature 开启；若显式关闭默认 feature，必须作为另一套口径单独记录。
+说明：`release-fast` profile 用于日常快速验证，编译更快；长期留档数据统一使用 `--release` 构建，与 `release-fast` 的结果分开记录。`0.4.0` 起 `tswn_core` 原生默认 feature 已包含 `mimalloc_alloc`，正式基线保持默认 feature 开启；如果显式关闭默认 feature，必须作为单独一套配置另行记录。
 
 0.4.x 历史命令：
 

@@ -52,7 +52,7 @@ python scripts/winprob_hp_baseline.py --dataset target/winprob-100k --json-out t
 
 ## HP-only 基线结果
 
-打分口径：每支输入队伍 `sum(存活成员 hp) / sum(该队全部成员 max_hp)`（分母含已阵亡成员），
+打分方式：每支输入队伍 `sum(存活成员 hp) / sum(该队全部成员 max_hp)`（分母含已阵亡成员），
 再对有效队伍做 softmax。三分类随机基线的 Log Loss 为 `ln 3 ≈ 1.0986`。
 
 | split | 样本 | Log Loss | Brier | Top-1 |
@@ -80,14 +80,14 @@ python scripts/winprob_hp_baseline.py --dataset target/winprob-100k --json-out t
    这也与抽样按最终轮数分层有关。
 3. **只报 accuracy 会低估难度**：整体 Top-1 只有 0.46，但远端的 80-100% 桶已到 0.685；
    评估必须按进度分桶与概率指标（Log Loss／Brier／ECE）一起看。
-4. 一个已经修正的口径错误：第一版把分母写成「存活成员的 max_hp 之和」，导致死掉一半人时
+4. 一个已经修正的计算错误：第一版把分母写成「存活成员的 max_hp 之和」，导致死掉一半人时
    比例几乎不降，基线退化成随机（test Log Loss 1.0804、80-100% 桶 Top-1 0.556）；
    分母含阵亡成员后才有上表结果。
 
 ## 已核对的差异（原「待核对」）
 
-`tswn-pwp stats` 的 `x` 峰值（**上界**计费）为 1737，而容量脚本按**真实记录数**曾报 2271——
-方向应是「上界 ≥ 实测」，两者矛盾。核对结论：**容量脚本的 clone 计数有 bug**。
+`tswn-pwp stats` 的 `x` 峰值（**上界**计费）为 1737，而容量脚本按**真实记录数**曾报 2271；
+按理说「上界 ≥ 实测」，两者显然矛盾。核对后发现：**容量脚本的 clone 计数有 bug**。
 
 - Parquet 读回的 struct **子字段不继承父级 null**：`clone_build.score_skill_boost_plan` 全为 `None` 时，
   它的 `initially_boosted_mask`／`slot_boosts` 仍被判为 valid（实测父级 valid=0、孙字段 valid=全部行），
@@ -99,6 +99,6 @@ python scripts/winprob_hp_baseline.py --dataset target/winprob-100k --json-out t
   真正的可空项只有 `score_skill_boost_plan`；因此不存在 clone_build presence 丢失的问题。
 - 规格第 4 节的 8 人池两张表已按修正脚本重测（统一 `--matchups 200 --games-per-matchup 25`，每模式 5000 局）：
   X 峰值由 3335 降为 **2465**（`3v1v1v1v1v1`），`e`／`h`／`l`／`q`／`V` 峰值与旧表基本一致；
-  深测表（2 万局以上的大数据集）本轮未重测，X 列仍是修正前数值（按 `5×h` 估算约低 900）。
+  深测表（2 万局以上的大数据集）当时没有重测，X 列仍是修正前数值（按 `5×h` 估算约低 900）。
 
-「零超限」结论在两种口径下都成立（都远低于 65536），不受影响。
+「零超限」的结论在两种统计方式下都成立（都远低于 65536），不受影响。

@@ -1,13 +1,13 @@
 # 性能报告：将目标选择热路径优化移植回 main 分支
 
 > 历史报告：涉及的旧 `engine` / `player` 路径和 `track_case_miner.py` 已在
-> `tswn_core 0.5.0` 删除；下文命令与路径仅记录当时的验证口径。
+> `tswn_core 0.5.0` 删除；下文命令与路径仅记录当时的验证方式。
 
 ## 背景
 
 `tswn_core_opencode` 上有一批与 stable 别名修复相互独立的性能优化，主要集中在 `fight` 热路径的目标选择与主动技扫描开销上。
 
-这一轮把其中可独立移植的部分回移到 `tswn-core` 主线，并验证它们是否能在不引入行为回归的前提下直接改善 `main` 分支性能。
+这次把其中可独立移植的部分回移到 `tswn-core` 主线，并验证它们是否能在不引入行为回归的前提下直接改善 `main` 分支性能。
 
 ## 本次移植的优化
 
@@ -43,7 +43,7 @@
 - `rust_failures = 0`
 - `diff_failures = 0`
 
-## 基准口径
+## 基准测试方式
 
 - 编译参数：`cargo run --release --features no_debug -q --bin tswn-cli -- bench win-rate ... -n 100000 --single-thread --perf`
 - 基线版本：`6dd7efe`（移植前的 `main`）

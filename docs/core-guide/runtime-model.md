@@ -68,7 +68,7 @@ arena 为生成兼容保留 ID 空槽，现有实体列表可以稀疏。`entity
 
 一条线记录状态类别和实际载荷，另一条线记录“何时加入本场状态链”。`legacy_order_key` 用于兼容的状态类别识别，`runtime_registration_order` 与注册游标用于同一行动中的先后关系。
 
-Shield、Protect、Upgrade、Corpse、Minion 中有些机制压缩为标记或专用 runtime 字段。登记时它们仍占用状态注册位置，吞噬新增技能可以据此插入恰当阶段。
+Shield、Protect、Upgrade、Corpse、Minion 中有些机制压缩为标记或专用 runtime 字段。登记时它们仍占用状态注册位置，吞噬新增技能就能按这个位置插入恰当阶段。
 
 ## 三种扩展槽
 

@@ -1,12 +1,12 @@
 # 东方 Boss 第二批移植计划
 
-状态：已批准。主线基线 `69ea56df`（第一批已合入），只读来源 `kodu16/main`（`cf460c84`）。按[第一批方案](touhou-batch1-plan.md)的注册、运行态和专属行动结构接线；先审计划，再改 Rust、验证、提交和双推。
+主线基线 `69ea56df`（第一批已合入），代码来源为只读分支 `kodu16/main`（`cf460c84`）。沿用[第一批方案](touhou-batch1-plan.md)的注册、运行态和专属行动结构进行接线。
 
 ## 范围与来源
 
 源码行号相对 fork 的 `crates/tswn_core/src/runtime/combat/boss/`，均通过 `git show kodu16/main:<path>` 核对。保留所移植的中文注释并标注 KODU16 来源。
 
-| Boss | 规范标识 | fork 源码 | 本批行为 | 专项用例 |
+| Boss | 规范标识 | fork 源码 | 行为概述 | 专项用例 |
 | --- | --- | --- | --- | ---: |
 | 博丽灵梦 | `reimu@!` | `reimu_marisa.rs:4–75` | 梦想天生蓄梦、二重结界、梦想封印驱散、对战斗使魔的伤害倍率。 | 2 |
 | 雾雨魔理沙 | `marisa@!` | `reimu_marisa.rs:76–158` | 八卦炉存能与消耗、偷取属性、彗星两段与行动点变化。 | 1 |
@@ -49,4 +49,4 @@
 - 补上 fork 单元直接调用未覆盖的接线断言：普通单位在真实回合于现有 `POST_ACTION` 后跳伤、仍走普通派发；烧伤致死移出世界；冰冻／他人行动不推进自身计时；梦想封印先破盾、命中后才扣 MP；大妖精反射抵消及琪露诺复活后的名单、六围及重算；咲夜时停豁免蕾米莉亚／同 Boss；验证有序防御先于结界及吸血舍入。确定性种子或现有测试接口优先，不靠重复试跑。
 - 运行 `cargo test -p tswn_core --lib`：原 972 个及新增用例全过。运行 `cargo test -p tswn_test --features runtime-corpus`：冻结语料 126/126，不修改语料基线。
 - 格式化只用 `cargo +nightly fmt`；`cargo +nightly fmt --check` 无输出。`cargo check --workspace --all-targets` 和追加 `--features no_debug` 均 0 error。`cargo clippy -p tswn_core --all-targets` 不高于基线（库 27、库测试 42，含重复）。
-- 确认范围、工作区和远端后提交中文 Conventional Commit，加入 `Co-authored-by: gpt-6.2-sol <gpt-6.2-sol@openai.com>`；双推 `github`、`gitea` 并用 `git ls-remote` 核对提交。`kodu16` 仅只读，绝不推。用 noticer 向 `namerena_tech` 上报开始、计划暂停、阻塞及结束。
+- 验收通过后以中文 Conventional Commit 提交，并同步推送至 `github` 与 `gitea`（`kodu16` 仅作只读来源）。
