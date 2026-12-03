@@ -108,13 +108,12 @@ impl CombatRuntime {
                         .is_some_and(|s| s.child_kind == 31)
                     && self.plain_effective_team(e.runtime.owner) != self.plain_effective_team(a)
             });
-            if heli {
-                if let Some(t) = self.squad_member(a, "fox2") {
-                    if self.ros_state(t).levels[0] == 0 {
-                        self.ros_state(t).levels[0] = 1024;
-                        self.ros_advance(t, 1024);
-                    }
-                }
+            if heli
+                && let Some(t) = self.squad_member(a, "fox2")
+                && self.ros_state(t).levels[0] == 0
+            {
+                self.ros_state(t).levels[0] = 1024;
+                self.ros_advance(t, 1024);
             }
             if let Some(t) = self.squad_member(a, "fox3") {
                 let s = self.ros_state(t);
@@ -181,13 +180,14 @@ impl CombatRuntime {
                     self.ros_advance(t, -1024);
                 }
             }
-            if let Some(t) = self.squad_member(a, "ribbit4") {
-                if self.ros_state(t).conceal > 1 && flags & 8 == 0 {
-                    flags |= 8;
-                    self.ros_stat(t, 2, 0.8, 0);
-                    self.ros_stat(t, 0, 2.4, 0);
-                    self.ros_state(t).conceal += 2;
-                }
+            if let Some(t) = self.squad_member(a, "ribbit4")
+                && self.ros_state(t).conceal > 1
+                && flags & 8 == 0
+            {
+                flags |= 8;
+                self.ros_stat(t, 2, 0.8, 0);
+                self.ros_stat(t, 0, 2.4, 0);
+                self.ros_state(t).conceal += 2;
             }
             self.ros_state(a).commands = flags;
         }
@@ -315,13 +315,13 @@ impl CombatRuntime {
                 return true;
             }
         }
-        if self.is_rosmontic_boss(t, "ribbit3") {
-            if let Some(heli) = self.remaining_children(t, 31).first().copied() {
-                v.set_damage(0);
-                self.ros_message(t, heli, "[1]代为承受伤害", u);
-                self.ros_hit(a, heli, false, f64::from(damage) * 128.0, true, PlainAttackOnDamage::None, u);
-                return true;
-            }
+        if self.is_rosmontic_boss(t, "ribbit3")
+            && let Some(heli) = self.remaining_children(t, 31).first().copied()
+        {
+            v.set_damage(0);
+            self.ros_message(t, heli, "[1]代为承受伤害", u);
+            self.ros_hit(a, heli, false, f64::from(damage) * 128.0, true, PlainAttackOnDamage::None, u);
+            return true;
         }
         let counter_active = self
             .entities

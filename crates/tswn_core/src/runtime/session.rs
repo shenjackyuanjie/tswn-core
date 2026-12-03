@@ -202,7 +202,7 @@ impl RuntimeRunner {
         let is_minion = minion_kind.is_some();
         let input_team_index = self.input_groups.iter().position(|group| group.contains(&entity_idx)).or_else(|| {
             is_minion
-                .then(|| entity.runtime.root_owner)
+                .then_some(entity.runtime.root_owner)
                 .and_then(|root_owner| self.input_groups.iter().position(|group| group.contains(&root_owner)))
         });
         let clone_build = entity.template.clone_build.as_ref();

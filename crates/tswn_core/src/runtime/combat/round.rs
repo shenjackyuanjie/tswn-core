@@ -194,17 +194,19 @@ impl CombatRuntime {
         // 潜行 pending 的 pre-action 槽位可能在技能表重建（升级/合并/状态刷新）时被丢掉，
         // tswn 自己在施放时会 ensure 一次，这里在每次行动前补回来，
         // 之后完全交给引擎的 pre_action 规则判断要不要背刺、会不会被识破。
-        if !BUILTIN_DUEL && self.is_controlled_actor(action.actor) {
-            if let Some(pending) = self.entities.get(action.actor).and_then(|entity| entity.runtime.assassinate) {
-                if let Some(entity) = self.entities.get_mut(action.actor) {
-                    entity.template.skills.ensure_pre_action_lane(pending.fixed_lane);
-                }
-            }
+        if !BUILTIN_DUEL
+            && self.is_controlled_actor(action.actor)
+            && let Some(pending) = self.entities.get(action.actor).and_then(|entity| entity.runtime.assassinate)
+            && let Some(entity) = self.entities.get_mut(action.actor)
+        {
+            entity.template.skills.ensure_pre_action_lane(pending.fixed_lane);
         }
         let skills = &self.entities.get(action.actor).expect("runtime pre-action owner missing").template.skills;
-        let plain_skill_pre_action = (legacy_plain_action && !skills.pre_action_order().is_empty())
-            .then(|| self.run_plain_skill_pre_action_accumulator(action.actor))
-            .unwrap_or_default();
+        let plain_skill_pre_action = if legacy_plain_action && !skills.pre_action_order().is_empty() {
+            self.run_plain_skill_pre_action_accumulator(action.actor)
+        } else {
+            Default::default()
+        };
 
         let skills = &self.entities.get(action.actor).expect("runtime pre-action owner missing").template.skills;
         if !legacy_plain_action || skills.needs_hook_dispatch(ProcMask::PRE_ACTION, !self.effects.is_empty(), &self.registry) {
@@ -972,10 +974,10 @@ impl CombatRuntime {
                 }
                 return Some(PreparedPlainAction::Conan { targets });
             }
-            if boss_name == super::boss::thanos::ID {
-                if let Some(targets) = self.select_plain_thanos_snap_targets(actor) {
-                    return Some(PreparedPlainAction::ThanosSnap { targets });
-                }
+            if boss_name == super::boss::thanos::ID
+                && let Some(targets) = self.select_plain_thanos_snap_targets(actor)
+            {
+                return Some(PreparedPlainAction::ThanosSnap { targets });
             }
             if boss_name == super::boss::wheel::ID {
                 // 两种选敌方式都交给生命之轮的默认行动，执行时按当时体力决定是互换还是普攻。
@@ -2074,29 +2076,28 @@ impl CombatRuntime {
                 }
             }
             // 影袭在智能模式且 HP < 80 时短路，不消耗概率字节。
-            ActionRollRule::Shadow => {
+            ActionRollRule::Shadow
                 if self
                     .entities
                     .get(actor)
                     .unwrap_or_else(|| panic!("unknown runtime shadow probability actor: {}", actor.0))
                     .runtime
                     .hp
-                    < 80
-                {
-                    #[cfg(not(feature = "no_debug"))]
-                    if probe_action {
-                        eprintln!(
-                            "[action_probe:runtime:prob] actor={} skill={} level={} smart={} skipped=shadow_low_hp rc4=({}, {})",
-                            actor.0,
-                            _builtin_skill.export_name(),
-                            _level,
-                            smart,
-                            self.rng.i,
-                            self.rng.j,
-                        );
-                    }
-                    return false;
+                    < 80 =>
+            {
+                #[cfg(not(feature = "no_debug"))]
+                if probe_action {
+                    eprintln!(
+                        "[action_probe:runtime:prob] actor={} skill={} level={} smart={} skipped=shadow_low_hp rc4=({}, {})",
+                        actor.0,
+                        _builtin_skill.export_name(),
+                        _level,
+                        smart,
+                        self.rng.i,
+                        self.rng.j,
+                    );
                 }
+                return false;
             }
             _ => {}
         }

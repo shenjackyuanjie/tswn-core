@@ -466,10 +466,10 @@ impl WorldArena {
         for (team, alive) in self.team_alive.iter().enumerate() {
             for actor in alive {
                 let index = actor.0 as usize;
-                if index >= start {
-                    if let Some(cached) = self.alive_team_by_entity.get_mut(index) {
-                        *cached = (*cached).min(team);
-                    }
+                if index >= start
+                    && let Some(cached) = self.alive_team_by_entity.get_mut(index)
+                {
+                    *cached = (*cached).min(team);
                 }
             }
         }
