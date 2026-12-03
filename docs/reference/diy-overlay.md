@@ -130,7 +130,7 @@ python scripts/construct_effective_skills.py names.txt effective-names.txt --fea
 
 ### 复测折减系数和评分环境
 
-采样、系数分布、线性特征的备选方案和逐项评分结论见 [等效熟练度实验报告](../design/effective-skill-experiment-2026-11-19.md)。
+采样、系数分布、线性特征的备选方案和逐项评分结论见 [等效熟练度实验报告](../reviews/2026-11-19-effective-skill-experiment.md)。
 
 `scripts/profile_effective_skills.py` 的 `observe` 阶段统计原版扫描，将按当前等级累计的门槛通过比例乘以命中后成功选目标的比例。门槛失败和目标失败分别记录继续选中技能与进入普攻分支的次数。采样可按本体、分身和智能状态拆分。`focus` 阶段加密指定名字的采样。`compare` 和 `confirm` 使用不同名册分片、不同种子，分别测试缩小队友集合和完整 Openbox 队友、靶子集合。系数估计只用扫描计数，评分用于比较构造方案。
 

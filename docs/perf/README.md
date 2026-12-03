@@ -12,13 +12,11 @@
 - [fixed30 固定输入与历史工具说明](guides/fixed30-benchmark.md)。
 - [OpenBox pair 并行基准（`openbox_pair_probe`）](guides/openbox-pair-probe.md)：
   headless 复测 OpenBox `pair` 后端的入口、参数、输出约定与同机 A/B 流程。
+- [堆分配采样探针（`perf-allocation-probe`）](../../tools/perf-allocation-probe/README.md)：统计胜率批量初始化与战斗执行期的分配次数与字节数。
 
 ## 调查报告
 
-- [普通双队胜率的分身、主动技能判定与开局名单复测（2026-12-02）](reports/ordinary-win-rate-followup-2026-12-02.md)
-- [普通双队选敌、自动回合与分身优化的八线程复测（2026-12-02）](reports/ordinary-win-rate-duel-2026-12-02.md)
-- [普通 1v1、2v2 胜率 CLI 的八线程 PGO 复测（2026-12-01）](reports/ordinary-win-rate-pgo-2026-12-01.md)
-- [普通 1v1、2v2 的回合开销与候选优化复测（2026-12-01）](reports/ordinary-round-cost-2026-12-01.md)
+- [普通 1v1、2v2 胜率八线程优化记录（2026-12-01 ~ 2026-12-02）](reports/ordinary-win-rate-2026-12.md)：合并回合开销采样、八线程 PGO、双队选敌/自动回合/分身优化及开局名单预建四轮复测。
 - [可见战斗片段的侧栏快照优化（2026-11-23）](reports/replay-sidebar-2026-11-23.md)：快照去重、会话端到端配对基准和逐帧对拍。
 - [无武器路径成本简报与主线同步（2026-10-29）](reports/performance-branch-2026-10-29.md)：保留核心优化结论、边界、验证及复现入口，不在分支顶层堆积逐轮数据。
 
@@ -56,8 +54,9 @@
 | --- | --- |
 | [fixed_cases_30/](fixed_cases_30/) | 30 个固定输入，文件顺序与内容保持不变 |
 | [fixed_cases_30_results/](fixed_cases_30_results/) | 工具生成的 [初始](fixed_cases_30_results/perf_cases.md)、[0.3.8](fixed_cases_30_results/perf_cases_0.3.8.md)、[0.3.10](fixed_cases_30_results/perf_cases_0.3.10.md) 报告与同名 JSON |
-| [score/](score/)、[cqp/](cqp/)、[win_rate/](win_rate/)、[pgo_training/](pgo_training/) | score、CQP、胜率与 PGO 输入 |
+| [score/](score/)、[cqp/](cqp/)、[win_rate/](win_rate/)、[pgo_training/](pgo_training/) | score、CQP、胜率（含 `left_red_vs_right_blue.case`）与 PGO 输入 |
 | `runtime_*.json` | 对应 Runtime 报告的原始结果；从报告内链接进入 |
+| `reports/ordinary-win-rate-*.json` | 2026-12-01 ~ 02 [普通胜率八线程优化](reports/ordinary-win-rate-2026-12.md) 的三份逐组胜场、哈希与逐轮时间原始数据 |
 | [reports/openbox-live-2026-09-29.json](reports/openbox-live-2026-09-29.json)、[reports/openbox-review-2026-09-29.json](reports/openbox-review-2026-09-29.json) | 对应 OpenBox 报告的逐轮原始数据 |
 | [openbox_pair_parallelism_9b07a04e_ab_samples.json](openbox_pair_parallelism_9b07a04e_ab_samples.json) | OpenBox pair 并行修复复测的逐轮样本与输入哈希 |
 | [maintenance_2026-10-24_benchmark.json](maintenance_2026-10-24_benchmark.json) | 维护前后逐轮统计、独立确认、原始样本合并分位数、哈希及正确性状态 |

@@ -124,6 +124,8 @@
 | `perf(core)` | `StatePayloadKind` 位图做状态查询的快速否定 | 累计项 |
 | `perf(core)` | 丢帧模式 `format!` 消息延迟构造 + 普通防御帧不走字符串比较 | ±1.5% 以内，工程清理 |
 
+> **当前适用说明（`0.8.0` 补充标注）**：本文原始采样数据与基线数字采集于 `0.5.3`，保持原貌未作改写；但第 5 节的 6 项优化建议中，**5.1、5.3、5.4（主装箱部分）、5.6 已合入主线，5.2 大部分已通过 hook mask 与直接分发解决**（详见各小节标注）；第 3 节中的 `--kind openbox` 与 `build_all.py --pgo` 路径现已停用，当前 PGO 入口见 [性能准则](../guides/performance.md#pgo-构建)（含 `--kind win-rate`）。
+
 ## 3. PGO：目前唯一的量级收益
 
 ```powershell
@@ -198,7 +200,9 @@ PGO 能拿到 25% 这个事实本身说明：**当前热路径的瓶颈是代码
 按「预期收益 ÷ 风险」排序。注意第 1.2 节：这些都在 1%~3% 量级，**必须交替 A/B 验证**，
 否则量出来的全是噪声。
 
-### 5.1 丢帧模式仍在构造并丢弃 `RunUpdate`（22 次/场）
+### 5.1 丢帧模式仍在构造并丢弃 `RunUpdate`（22 次/场）— *（已于 `0.8.0` 落地）*
+
+> 现已采用 `RunUpdates::add_with` 与 `add_plain_defense_with`（`runtime/update.rs`），在无战报模式下跳过消息构造与字符串比较。
 
 批量胜率走 `RunUpdates::new_no_capture()`，但 110 处调用点仍然是
 `updates.add(RunUpdate::new(...))`：先把结构体造出来，再在 `add` 里丢掉。
@@ -213,7 +217,9 @@ LLVM 消不掉构造。
 建议补一个 `add_with(caster, target, is_plain_defense, f: impl FnOnce() -> RunUpdate)`，
 把 no-capture 需要的语义用显式参数传，并把 `"[0][防御]"` 字符串比较换成枚举标记。
 
-### 5.2 hook plan 每个阶段都重建
+### 5.2 hook plan 每个阶段都重建 — *（大部分已于 `0.8.0` 缓解）*
+
+> 现已为 `SkillLoadout` 增加 `enabled_hook_mask` / `needs_hook_dispatch()` 并在注册期绑定内置处理器，空钩子直接跳过；`StateStore` 仍保留 `hook_mask` 检查。
 
 `skill_hook_plan`(53/场) 与 `state_hook_plan`(48/场) 在每次行动的
 PRE_ACTION / PRE_DAMAGE / POST_DAMAGE / POST_ACTION / POST_DEFEND 各重建一次 SmallVec。
@@ -225,14 +231,18 @@ PRE_ACTION / PRE_DAMAGE / POST_DAMAGE / POST_ACTION / POST_DEFEND 各重建一�
 注意：hook 执行过程中会改写 loadout / 状态表，所以现在是先快照再执行，
 改缓存要保证快照语义不变。
 
-### 5.3 `drain_post_defend_hooks_into` 每次防御重建 528B 数组并排序
+### 5.3 `drain_post_defend_hooks_into` 每次防御重建 528B 数组并排序 — *（已于 `0.8.0` 落地）*
+
+> 现已在 `defense.rs` 加入无钩子早退与单条目快路径，跳过 528 B 数组构造与排序。
 
 每次防御事件都新建
 `SmallVec<[(SkillPriority, u8, usize, RegistrationOrder, DefendHookPlanEntry); 8]>`（528B），
 extend 两次 + `sort_by_key` + `Vec::contains` 去重。绝大多数防御只有 0~1 个 skill hook
 + 0~1 个 state hook + 可选护盾，值得加一条 ≤2 条目的快路径。
 
-### 5.4 `StateEntry` 136B / `StateStore` 1208B
+### 5.4 `StateEntry` 136B / `StateStore` 1208B — *（`Box` 装箱已于 `0.8.0` 落地）*
+
+> 现已将 `CovidInfection` 与 `SaitamaBoss` 装箱为 `Box<...>`；`Charm` / `Poison` 哨兵值压缩尚未实施。
 
 `StatePayload` 被两个 boss 专用变体撑到 104B。把 `SaitamaBoss`、`CovidInfection` 装箱，
 再把 `Charm` 的两个 `Option<usize>`(各 16B) 和 `Poison` 的 `Option<u32>`(各 8B) 换成
@@ -242,7 +252,7 @@ extend 两次 + `sort_by_key` + `Vec::contains` 去重。绝大多数防御只�
 （0.5.3 已经用 `StatePayloadKind` 位图拿掉了「扫描本身」，装箱只影响命中后的遍历成本，
 所以优先级降低了。）
 
-### 5.5 190 处 `unwrap_or_else(|| panic!(...))`
+### 5.5 190 处 `unwrap_or_else(|| panic!(...))` — *（尚未实施）*
 
 非测试代码里有 190 处，每处都在调用点展开一段 `core::fmt` 格式化代码。
 它们永不执行，但会撑大 LLVM 的内联代价估算、挤占 I-cache。建议收敛成
@@ -250,7 +260,9 @@ extend 两次 + `sort_by_key` + `Vec::contains` 去重。绝大多数防御只�
 `expect_get(idx)`。这一项和 PGO 是同一类收益，做了 PGO 之后会缩水，
 但对不方便上 PGO 的下游构建（wasm、ohos、C API）仍然有效。
 
-### 5.6 init 路径（占总时间约 18%）
+### 5.6 init 路径（占总时间约 18%）— *（已于 `0.8.0` 落地）*
+
+> 现已为双队批量胜率路径接入 4 路交错 RC4 KSA 与队名混入（`roster.rs`）。
 
 每场一次 RC4 KSA（256 步）。`Rc4KeySchedulePrefix` 已经做了共享前缀跳过，
 但 batch 的 key 形如 `seed:1000@!`，共享前缀很短，实际还是要跑 250 步左右。

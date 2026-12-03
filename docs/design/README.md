@@ -12,8 +12,6 @@
 | [战斗状态导出与胜率数据生成](battle-analyze.md) | 两遍采样、标签、切分、Parquet、恢复和后续模型接入如何组织 |
 | [BattleModelState Runtime 审计](battle-model-state-audit.md) | 每类机制字段从哪里导出，身份如何派生，机制状态与存档/缓存各有什么用途 |
 | [FeatureEncoder 设计规格](feature-encoder-spec.md) | 状态如何映射到固定张量，容量、引用、数值、标签与审计通道如何约定 |
-| [等效熟练度实验（2026-11-19）](effective-skill-experiment-2026-11-19.md) | 发动门槛与目标失败如何折减，45 维预算与评分环境分组如何验证 |
-| [Runtime 架构评估（未实施提案）](runtime-redesign-assessment.md) | 基于特定提交的执行内核评估与候选重构路线（仅作方案参考，尚未实施） |
 
 ## 阅读关系
 
@@ -23,8 +21,12 @@
 
 ## 当前实现依据
 
-- 会话推进与失败状态：[BattleDriver](../../crates/tswn_core/src/cli_api/battle/driver.rs)、[BattleSession](../../crates/tswn_core/src/cli_api/battle/session.rs)。
+- 会话推进与失败状态：[BattleDriver](../../crates/tswn_core/src/cli_api/battle/driver.rs)、[BattleSession](../../crates/tswn_core/src/cli_api/battle/session/mod.rs)。
 - 实验状态接口与数据链路：[BattleModelSession](../../crates/tswn_core/src/cli_api/battle/model_session.rs)、[Runtime 状态投影](../../crates/tswn_core/src/runtime/model_state/mod.rs)、[生成器](../../crates/tswn_pwp/src/generate.rs)。
 - 核心张量与离线导出：[张量注册表](../../crates/tswn_core/src/encoder/batch/mod.rs)、[FeatureEncoder](../../crates/tswn_core/src/encoder/encode/mod.rs)、[manifest 命令](../../crates/tswn_pwp/src/manifest.rs)、[encode 命令](../../crates/tswn_pwp/src/encode/mod.rs)、[Python loader](../../scripts/read_encoded_batches.py)。
 
-旧版本升级见 [Runtime 迁移指南](../guides/runtime-0.5-migration.md)；已完成的长篇实施计划可从对应文档的 Git 历史查阅。
+相关实验报告与未实施提案：
+- [等效熟练度实验报告（2026-11-19）](../reviews/2026-11-19-effective-skill-experiment.md)：`tswn-core` 技能折减参数验证，归类在 `reviews/`。
+- [Runtime 架构评估（2026-10-14 未实施提案）](../archive/runtime-redesign-assessment.md)：基于当时提交的静态重构方案参考，归类在 `archive/`。
+
+旧版本升级见 [Runtime 迁移指南](../guides/runtime-0.5-migration.md)；已完成的实施清单（如东方 Boss 三批移植计划）已清理，完整过程可从 Git 历史查阅。

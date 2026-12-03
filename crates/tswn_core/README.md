@@ -81,7 +81,7 @@ echo '<your raw input>' | ./target/release/tswn-cli fight
 
 针对普通 1v1、2v2 的固定八线程胜率计算，可在仓库根目录用 `python scripts/pgo_build.py --kind win-rate` 构建 CLI。脚本用 16 组独立阵容训练，再编译实际使用的可执行文件。[构建与运行命令](../../docs/perf/guides/performance.md#pgo-构建)
 
-`no_debug` 构建会在同一次遍历中推进多个空 tick，选敌时同步收集需要跳过的位置。分身和幻术遇到空效果队列时直接入场。行动和死亡阶段按需构造钩子计划，待结算效果仍在对应钩子处提交。固定 8 线程的测速与逐 seed 对照见[核心更新日志](CHANGELOG.md#技能钩子与死亡结算优化)。
+`no_debug` 构建会在同一次遍历中推进多个空 tick，选敌时同步收集需要跳过的位置。分身和幻术遇到空效果队列时直接入场。行动和死亡阶段按需构造钩子计划，待结算效果仍在对应钩子处提交。固定 8 线程的测速与逐 seed 对照见[核心更新日志](CHANGELOG.md#胜率批处理与热路径优化)。
 
 ### 单挑 Rinick
 
@@ -91,7 +91,7 @@ echo '<your raw input>' | ./target/release/tswn-cli fight
 cargo run -p tswn_core --bin tswn-cli -- bench win-rate -s -n 1000 -r 'Stupefy #mlMUWL12@Shabby_fish\nRinick属性修改器@!'
 ```
 
-该命令按原版胜率模式使用 `rq=6`，名字一方胜率为 4.6%。加 `--keep-rq` 使用 `rq=4`，结果为 4.5%。Openbox 的「不低估短号」对应 `--keep-rq`，与 10% 档的 1,000 场样本量独立。更多实测见 [Rinick 胜率模式](../../docs/reviews/2026-11-21-boss-win-rate-parity.md#rinick-胜率模式)。
+该命令按原版胜率模式使用 `rq=6`，名字一方胜率为 4.6%。加 `--keep-rq` 使用 `rq=4`，结果为 4.5%。Openbox 的「不低估短号」对应 `--keep-rq`，与 10% 档的 1,000 场样本量独立。更多实测见 [Rinick 胜率模式](../../docs/reviews/2026-11-vite-boss-parity.md#rinick-胜率模式)。
 
 ### 战报与批量入口
 
@@ -167,7 +167,7 @@ let summary = runner.run_to_completion(20_000);
 | `hide_berserk_compat` | ❌ | Rinick 语义补丁：隐匿 pre-action 不再取消狂暴强制行动；关闭时沿用上游默认行为 |
 | `curse_caster_charge` | ❌ | Rinick 语义补丁：诅咒的蓄力加成按施法者判定；关闭时沿用上游「按目标判定」的规则 |
 
-## 测试
+## 测试与辅助工具
 
 ```powershell
 cargo test -p tswn_core
@@ -175,6 +175,13 @@ python scripts/check_runtime_release.py --corpus
 ```
 
 第二条命令运行 release/no_debug 主 Runtime、release CLI 与完整冻结 corpus；旧 API 的迁移说明见 [迁移指南](../../docs/guides/runtime-0.5-migration.md)。
+
+除 `tswn-cli` 外，crate 内还保留两个测试追踪入口：`track`（默认可用，提供 `track test` 转发）和 `track_test`（需启用 `aux_bins`，维护测试失败集 checkpoint）：
+
+```powershell
+cargo build -p tswn_core --features aux_bins --bin track --bin track_test
+./target/debug/track test --help
+```
 
 ## 版本
 

@@ -55,8 +55,10 @@ Co-authored-by: <模型标识> <模型标识@厂商域名>
 | --- | --- |
 | GPT-6.2 Sol | `gpt-6.2-sol <gpt-6.2-sol@openai.com>` |
 | GPT-6.2 Astra | `gpt-6.2-astra <gpt-6.2-astra@openai.com>` |
-| Claude Opus | `claude-opus-4-7 <claude-opus-4-7@anthropic.com>` |
+| Claude Opus 4.7 | `claude-opus-4-7 <claude-opus-4-7@anthropic.com>` |
+| Claude Opus 5.5 | `claude-opus-5-5 <claude-opus-5-5@anthropic.com>` |
 | DeepSeek Flash | `deepseek-flash <deepseek-flash@deepseek.com>` |
+| Step 5 Max | `step-5-max <step-5-max@stepfun.com>` |
 | Step 5 Preview | `step-5-preview <step-5-preview@stepfun.com>` |
 | Gemini 4 Neon | `gemini-4-neon <gemini-4-neon@google.com>` |
 | Gemini 4 Hydrogen | `gemini-4-hydrogen <gemini-4-hydrogen@google.com>` |

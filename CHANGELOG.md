@@ -30,7 +30,7 @@
 ## tswn_wasm 0.6.1 · 2026-11-29（仅 crate 版本推进，未打仓库 tag）
 
 - **实时胜率采样接口与面板**：Core `BattleSession` 新增 `current_win_rate_batch(start, count)` 与 `STATE_RATE_MAX_SAMPLES`（WASM 导出为 `state_rate_max_samples`）；WASM 完整回放页加入可选双队实时胜率 Worker（默认每采样点 10,000 场）、历史回合跳转与 PNG 导出。
-- **`!test!` 分组胜率与回放修正**：`!test!` 支持空行分隔的多队分组胜率，同时修复快退停留在开局暂停、逐事件后退同步收回未播完胜率节点及窄屏遮挡问题。详情见 [WASM 更新日志](crates/tswn_wasm/CHANGELOG.md#061---2026-11-29)。
+- **`!test!` 分组胜率与回放修正**：`!test!` 支持空行分隔的多队分组胜率，同时修复快退停留在开局暂停、逐事件后退同步收回未播完胜率节点及窄屏遮挡问题。详情见 [WASM 更新日志](crates/tswn_wasm/CHANGELOG.md)。
 
 ## tswn_core 0.8.0 · 2026-11-26
 
@@ -64,8 +64,8 @@
 ## tswn_core 0.7.2 · 2026-11-21
 
 - 新增饥饿离场即获胜的 `SAITAMA@!`，补齐 Rinick 属性修改器及其隐藏 Boss 别名。灭霸、生命之轮、感染联动、反弹、状态解除和终局行动按原版复查。
-- Boss 组队样例的 1,000 场胜负与原版一致。另逐场验证 3,684 个名字对 13 个原版 Boss 和 Rinick 的 51,576,000 场单挑。基线、样本和复现口径见 [胜率复查](docs/reviews/2026-11-21-boss-win-rate-parity.md)。
-- 规范回放补全体力、目标及动画载荷，Python 和 WASM 同步声明相应字段，旧接口保留数值投影。原版对照和历史压力用例见 [战报复查](docs/reviews/2026-11-20-vite-boss-replay.md)与[续轮复查](docs/reviews/2026-11-20-vite-boss-followup.md)。
+- Boss 组队样例的 1,000 场胜负与原版一致。另逐场验证 3,684 个名字对 13 个原版 Boss 和 Rinick 的 51,576,000 场单挑。基线、样本和复现口径见 [Vite Boss 对齐报告](docs/reviews/2026-11-vite-boss-parity.md)。
+- 规范回放补全体力、目标及动画载荷，Python 和 WASM 同步声明相应字段，旧接口保留数值投影。原版对照和历史压力用例见 [Vite Boss 对齐报告](docs/reviews/2026-11-vite-boss-parity.md)。
 - 固定阵容批量胜率复用 profile seed 密钥缓冲、小队身份串和场前状态，在存活队伍变动时重新判胜。9 组普通 1v1、5 组普通 2v2 共 458,752 局的逐 seed 对照一致。
 - CLI 文件和 stdin 读取默认整行跳过非 UTF-8 内容，并报告跳过行数。完整变更见 [核心更新日志](crates/tswn_core/CHANGELOG.md#072---2026-11-21)。
 
@@ -182,4 +182,4 @@
 
 - 按用户要求执行 `cargo clean`，释放 27.1 GiB；随后以命令级关闭增量及开发/测试调试信息的方式串行从零重建，仓库与全局构建配置保持原状。
 - 全 workspace/all-features 测试、无默认 feature 的核心测试、Clippy、严格 Rustdoc 和 nightly 格式检查通过；真实 Python API、Rust/CLI/Python/C/WASM 四端比对与公共文档示例通过。
-- 原生 GUI 在当前环境启动访问冲突，新旧版本同条件均能复现；实机截图与完整 wheel 尚未验收。详细范围、原因、后续建议见[维护审查报告](docs/maintenance-2026-10.md)。
+- 原生 GUI 在当前环境启动访问冲突，新旧版本同条件均能复现；实机截图与完整 wheel 尚未验收。详细范围、原因、后续建议见[维护审查报告](docs/reviews/2026-10-maintenance.md)。

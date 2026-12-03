@@ -1,11 +1,11 @@
 # 2026-10 工作区维护审查
 
-这里记录了 2026-10-23 的依赖升级、bug 修复、低风险优化与文档审阅情况（依赖版本号以当日查询为准）。变更摘要见[工作区更新日志](../CHANGELOG.md)。
+这里记录了 2026-10-23 的依赖升级、bug 修复、低风险优化与文档审阅情况（依赖版本号以当日查询为准）。变更摘要见[工作区更新日志](../../CHANGELOG.md)。
 
 ## 范围与方法
 
 - 基线为 `704a1ac9`；先运行 `cargo test --workspace --locked`，确认升级前工作区测试通过，再修改依赖。
-- 审查全部 13 份 Cargo manifest、[主锁文件](../Cargo.lock)、[独立排名工具锁文件](../crates/tswn_name_ranker/Cargo.lock) 和 [Python 构建声明](../crates/tswn_py/pyproject.toml)。
+- 审查全部 13 份 Cargo manifest、[主锁文件](../../Cargo.lock)、[独立排名工具锁文件](../../crates/tswn_name_ranker/Cargo.lock) 和 [Python 构建声明](../../crates/tswn_py/pyproject.toml)。
 - 分模块检查 Rust 源码、`///`、`//!` 注释与 C 头文件，并对逻辑补丁做了交叉复核；Markdown 文档按现行指南、设计规范、历史报告与实际测试输入分类处理。
 - 性能优化主要针对已确认的重复计算，并保留行为回归测试；未做同环境 A/B 对比的改动不估算具体加速比。
 - 不重生成 golden/corpus，不修改用户虚拟环境、全局 Cargo 配置或现有未跟踪目录。
@@ -96,7 +96,7 @@ Python 包没有运行时第三方依赖。构建所需的 `packaging` 与 `sema
 
 补充了所有权、错误状态、线程安全、采样局号、容量和平台计时等具体说明，避免对短字段、枚举值和冻结测试输入做无意义的扩写；同时修正了现行命令、Python 构建后端、护盾显示及历史报告适用状态等过时描述。
 
-Markdown 审查覆盖了基线中的全部 **148 份**文件（其中 8 份实际测试输入保持只读未改），脚本审查覆盖 **33 份**，逐项清单与适用状态见[文档审查覆盖报告](reviews/2026-10-maintenance-doc-audit.md)。Rust 基线共 **463 份**文件：核心运行时部分清点了 136 份文件，逐段检查了原有 52 份含文档文件的 1616 行注释，重点审阅随机流、会话、prepared、批量处理与名字构建逻辑；编码器与 CLI 部分审阅了 52 份 Rust 与 2 份 JS 文件；胜率与计时部分审阅了 2 份文件；绑定与界面部分审阅了 67 份 Rust、C 头文件和 TypeScript 声明文件；工具与测试部分覆盖了 206 份文件（通读 95 份实现与公共支撑源码，核对 11 份固定系数表的维度与说明，检查 95 份测试 fixture 与分片注册文件的结构及注释，只读审阅 5 份集成测试，未对全部测试数据文件做逐行代码级复核）。
+Markdown 审查覆盖了基线中的全部 **148 份**文件（其中 8 份实际测试输入保持只读未改），脚本审查覆盖 **33 份**（该轮 148 项逐行清点表已随后续文档整理移除，留待跟进的两点为：历史 `perf_cases_0.3.8.md` 内部元数据标为 `0.3.7` 保持原样、根目录旧 checkpoint 工具硬编码语料计数）。Rust 基线共 **463 份**文件：核心运行时部分清点了 136 份文件，逐段检查了原有 52 份含文档文件的 1616 行注释，重点审阅随机流、会话、prepared、批量处理与名字构建逻辑；编码器与 CLI 部分审阅了 52 份 Rust 与 2 份 JS 文件；胜率与计时部分审阅了 2 份文件；绑定与界面部分审阅了 67 份 Rust、C 头文件和 TypeScript 声明文件；工具与测试部分覆盖了 206 份文件（通读 95 份实现与公共支撑源码，核对 11 份固定系数表的维度与说明，检查 95 份测试 fixture 与分片注册文件的结构及注释，只读审阅 5 份集成测试，未对全部测试数据文件做逐行代码级复核）。
 
 ## 验证记录
 
@@ -152,12 +152,12 @@ cargo --config 'build.rustc-wrapper=""' check -p tswn_core --lib --locked
 
 | 优先级 | 观察位置与问题 | 建议处理方式 |
 | --- | --- | --- |
-| 高 | [lane 缓存读取](../crates/tswn_lane_ranker/src/db/groups.rs) 与 [pairwise 复用](../crates/tswn_lane_ranker/src/pairwise/rates.rs) 主要按 ID 读取，不按采样/core 机制版本完整区分 | 定义缓存身份，加入采样策略、样本数、eval_rq 与机制版本，再补同 ID 跨版本失效回归和数据迁移 |
-| 高 | [ladder 存储](../crates/tswn_ladder/src/storage.rs) 与 [回写编排](../crates/tswn_ladder/src/updator.rs) 的分数、handicap、排名和历史不是一个跨步骤事务；数值解码还需核实数据库 schema | 在独立 PostgreSQL 做中途失败注入，确定事务边界与失败补偿；先确认 NUMERIC 实际使用再改解码 |
-| 中 | [lane HTTP](../crates/tswn_lane_ranker/src/web.rs) 与 [name HTTP](../crates/tswn_name_ranker/src/web.rs) 有同步重计算；[lane 任务](../crates/tswn_lane_ranker/src/service/mod.rs) 缺同赛道互斥和 panic 终态恢复 | 统一 blocking 任务入口、限并发、取消和终态；用并发请求压测响应与资源释放 |
-| 中 | [DIY 导出](../crates/tswn_core/src/bin/tswn_cli/to_diy.rs) 有写入错误被忽略；[编码批次分配](../crates/tswn_core/src/encoder/batch/mod.rs) 缺总字节预算；[调度缓冲](../crates/tswn_core/src/bench_sched.rs) 乱序积压可随任务量增长 | 分别补失败 writer、超大 shape/预算和慢首项等真实行为回归，再传播 I/O 错误、引入 checked 分配或背压 |
-| 中 | [PWP 统计](../crates/tswn_pwp/src/stats.rs) 与 [校准](../crates/tswn_pwp/src/calibrate.rs) 的 manifest 预校验需加强；[基准 CPU 统计](../crates/tswn_pwp/src/bench.rs) 是累计值 | 以损坏 manifest 和阶段边界建立独立回归，区分累计与阶段增量，再调整校验/显示 |
-| 低 | [随机整数 API](../crates/tswn_core/src/rc4/mod.rs) 有既有有效上界限制；[DS4 输出复制](../crates/tswn_ds4/src/pipeline.rs) 双次追加意图待确认 | 随机接口另设计 checked/typed 入口，保留旧消费契约；双追加先与 C++/golden 对照，确认意图后再决定是否修改 |
+| 高 | [lane 缓存读取](../../crates/tswn_lane_ranker/src/db/groups.rs) 与 [pairwise 复用](../../crates/tswn_lane_ranker/src/pairwise/rates.rs) 主要按 ID 读取，不按采样/core 机制版本完整区分 | 定义缓存身份，加入采样策略、样本数、eval_rq 与机制版本，再补同 ID 跨版本失效回归和数据迁移 |
+| 高 | 原 `tswn_ladder` 存储与回写编排（该 crate 后续已从 workspace 移除） | 历史项：曾需核对跨步骤事务边界与 NUMERIC 解码，现已随 crate 清理归档 |
+| 中 | [lane HTTP](../../crates/tswn_lane_ranker/src/web.rs) 与 [name HTTP](../../crates/tswn_name_ranker/src/web.rs) 有同步重计算；[lane 任务](../../crates/tswn_lane_ranker/src/service/mod.rs) 缺同赛道互斥和 panic 终态恢复 | 统一 blocking 任务入口、限并发、取消和终态；用并发请求压测响应与资源释放 |
+| 中 | [DIY 导出](../../crates/tswn_core/src/bin/tswn_cli/to_diy.rs) 有写入错误被忽略；[编码批次分配](../../crates/tswn_core/src/encoder/batch/mod.rs) 缺总字节预算；[调度缓冲](../../crates/tswn_core/src/bench_sched.rs) 乱序积压可随任务量增长 | 分别补失败 writer、超大 shape/预算和慢首项等真实行为回归，再传播 I/O 错误、引入 checked 分配或背压 |
+| 中 | [PWP 统计](../../crates/tswn_pwp/src/stats.rs) 与 [校准](../../crates/tswn_pwp/src/calibrate.rs) 的 manifest 预校验需加强；[基准 CPU 统计](../../crates/tswn_pwp/src/bench.rs) 是累计值 | 以损坏 manifest 和阶段边界建立独立回归，区分累计与阶段增量，再调整校验/显示 |
+| 低 | [随机整数 API](../../crates/tswn_core/src/rc4/mod.rs) 有既有有效上界限制；[DS4 输出复制](../../crates/tswn_ds4/src/pipeline.rs) 双次追加意图待确认 | 随机接口另设计 checked/typed 入口，保留旧消费契约；双追加先与 C++/golden 对照，确认意图后再决定是否修改 |
 
 
 ## 旧传递分支清单
@@ -306,4 +306,4 @@ cargo --config 'build.rustc-wrapper=""' check -p tswn_core --lib --locked
 
 维护后的代码以 `cfee708d` 作为测试版本，在同机环境下与维护前的 `704a1ac9` 做对比；之后新增的基准脚本和文档提交未改动运行时逻辑。
 
-[完整复测报告](perf/reports/maintenance-2026-10-24.md)记录了 34 种配置的五轮对照、三组七轮独立复测、跨语言绑定的尾延迟、PWP 校准缺口以及重跑的 17 项正确性检查。原始测试数据及部分受干扰的样本已单独归档；局部减少重复计算并不代表全项目都有固定比例的提速。
+[完整复测报告](../perf/reports/maintenance-2026-10-24.md)记录了 34 种配置的五轮对照、三组七轮独立复测、跨语言绑定的尾延迟、PWP 校准缺口以及重跑的 17 项正确性检查。原始测试数据及部分受干扰的样本已单独归档；局部减少重复计算并不代表全项目都有固定比例的提速。

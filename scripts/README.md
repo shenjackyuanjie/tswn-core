@@ -112,14 +112,17 @@ python scripts/check_runtime_release.py --corpus
 
 ## pgo_build.py
 
-CLI 的插桩、单线程训练、合并与 `profile-use` 重建入口：
+CLI 的插桩、训练、合并与 `profile-use` 重建入口：
 
 ```powershell
 python scripts/pgo_build.py --kind cli
 python scripts/pgo_build.py --kind cli --train-runs 8000
+python scripts/pgo_build.py --kind win-rate
 ```
 
-默认训练覆盖 fixed30 与 score；默认 CLI 工作目录为 `target/pgo/cli/`，合并结果为其中的 `merged.profdata`。`--skip-train` 用于复用已有 profile，不替代新输入/新编译配置的训练。`llvm-profdata` 的 LLVM 大版本必须与 rustc 一致，脚本会检查。
+- `--kind cli`：单线程运行，默认覆盖 fixed30 与 score，合并产物位于 `target/pgo/cli/merged.profdata`。
+- `--kind win-rate`：以 8 组普通 1v1 与 8 组普通 2v2、固定 8 线程（启用 LLVM 原子插桩计数）训练普通双队胜率热路径，构建 `--release --features "no_debug,mimalloc_alloc"` 的独立 `tswn-cli`。
+- `--skip-train` 用于复用已有 profile，不替代新输入/新编译配置的训练。`llvm-profdata` 的 LLVM 大版本必须与 rustc 一致，脚本会检查。
 
 **Openbox 状态**：脚本的训练靶子仍指向迁移前的 `crates/tswn_openbox/assets/targets/`，实际资源在 `crates/tswn_openbox_backend/assets/targets/`。脚本适配完成前，Openbox 的 PGO 训练路径不可用；普通 `--release` 构建不受此限制。历史收益与当前 A/B 验证要求见 [性能准则](../docs/perf/guides/performance.md#pgo-构建)。
 
@@ -333,6 +336,8 @@ Bun 脚本，用于对 tswn-md5 模块进行 profile trace。
 - `benchmark_md5_runtime.cjs`：使用外部 `md5.js` 测量 fixed/win-rate/score/matrix；参数由脚本解析，不提供 `--help`。比较前需先固定输入、线程数和 `eval_rq`，历史测试条件见 [四方报告](../docs/perf/reports/runtime-four-way-2026-07-15.md)。
 - `bun_score_trace.js`：与 `bun_profile_trace.js` 一样接收 `--input-file`、`--rounds`、`--md5`，但采集 score 的逐轮结果；补丁依赖外部 JS 产物的源码形态，不是通用 JS 调试器。
 - `ohos-env.ps1` / `ohos-env.sh`：由当前 shell 点导入以设置交叉编译环境；需要已有 SDK，不是自动安装器，见 [OpenHarmony 指南](../docs/guides/openharmony.md)。
+- `md5_fight_probe.js` / `md5_score_probe.js`：内存插桩外置 `fast-namerena/md5.js` 的单挑与评分探针，按 `rq=6` 或指定 `probe_round` 打印内部行动者与评分更新，用于定位 JS/Rust 分叉。
+- `experiment_effective_skills.py` / `construct_effective_skills.py` / `profile_effective_skills.py` / `calibrate_effective_skills.py`：等效熟练度研究套件（导出条件抽样 DIY 配置、统计原版扫描门槛与目标分布、拟合固定折减系数并在 10 项评分环境下对照验证，见 [DIY / OL 格式](../docs/reference/diy-overlay.md#按等效熟练度抽取主动技) 与 [实验报告](../docs/reviews/2026-11-19-effective-skill-experiment.md)）。
 - `test_build_all.py` / `test_read_encoded_batches.py`：脚本单元测试，覆盖打包内容与真实编码文件读取；NumPy 数组测试需要 NumPy。运行方式见 [开发指南](../docs/guides/development.md#验证怎么选)。
 - `_tswn_diff/` 是 `tswn_diff.py` 的内部实现，统一通过顶层入口调用，不直接执行包内模块。
 

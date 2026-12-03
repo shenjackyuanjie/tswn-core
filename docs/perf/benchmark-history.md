@@ -63,16 +63,8 @@
 [`fixed30-benchmark.md`](guides/fixed30-benchmark.md)，仅作历史参考。
 
 当前仓库可直接复测的入口包括 `tswn-cli bench win-rate --perf`、OpenBox
-`openbox_mem_probe` 和只依赖公开主 Runtime API 的 `perf_runtime` example；命令和发布要求见
-[性能准则](guides/performance.md)。`perf_runtime` 支持原始 fixed30 输入的 FFA / 多队语义，并逐文件输出 JSON 行：
-
-```powershell
-cargo build -p tswn_core --release --features no_debug --example perf_runtime
-target\release\examples\perf_runtime.exe -n 13000 --threads 1 --timed
-target\release\examples\perf_runtime.exe -n 13000 --threads 0 --timed
-target\release\examples\perf_runtime.exe --mode score -i docs\perf\score\mario.txt -n 13000 --timed
-target\release\examples\perf_runtime.exe --mode score -i docs\perf\cqp\sqp6000_first20.txt -n 1000 --timed
-```
+`openbox_mem_probe` 和只依赖公开主 Runtime API 的 `perf_runtime` example；构建与复测命令统一见
+[性能准则](guides/performance.md#benchmark-方法)与 [fixed30 复测入口](guides/fixed30-benchmark.md#当前复测入口)。`perf_runtime` 支持原始 fixed30 输入的 FFA / 多队语义，并逐文件输出 JSON 行（常用参数如 `--threads 0` 与 `--mode score -i ...`）。
 
 墙钟包含 Runtime 模板准备和批量执行，排除文件读取与 JSON 序列化；`--timed` 额外输出
 逐场 init/fight 计时，采样时应去掉该选项。目录输入按文件名排序，单文件输入可用于 uProf

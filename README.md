@@ -8,9 +8,9 @@
 
 - 核心 crate 当前版本为 `tswn_core 0.8.0`。版本明细见 [核心更新日志](crates/tswn_core/CHANGELOG.md#080---2026-11-26)。
 - 在仓库根目录运行 `uv run scripts/serve_wasm.py` 可打开浏览器回放页。从「对局设置」挑选 Boss，或开启双队实时胜率查看从开局到当前回合的完整曲线。示例输入和操作见 [WASM 回放说明](crates/tswn_wasm/examples/README.md#对局设置与-boss-挑战)。
-- 普通 1v1、2v2 的批量胜率计算按 seed 完整模拟每场战斗。引擎合并行动条和选敌的重复遍历，直接分发内置技能，并在行动和死亡结算时跳过空钩子计划。固定 8 线程的耗时与逐 seed 对照见[核心更新日志](crates/tswn_core/CHANGELOG.md#技能钩子与死亡结算优化)。
-- 固定 8 线程计算普通 1v1、2v2 胜率时，可用 `python scripts/pgo_build.py --kind win-rate` 构建 CLI。双队选敌、自动回合和分身优化相对当时的 PGO 主线提高了 7.67% 的整批吞吐。在该版本上预建开局名单，独立复测又提升了 0.93%。[构建方法](docs/perf/guides/performance.md#pgo-构建) · [战斗优化复测](docs/perf/reports/ordinary-win-rate-duel-2026-12-02.md) · [开局名单复测](docs/perf/reports/ordinary-win-rate-followup-2026-12-02.md)
-- 固定阵容胜率批处理复用 seed 缓冲、队伍身份和场前状态。Boss 单挑按原版胜率模式逐场比较，覆盖 51,576,000 场。验证范围见 [胜率复查](docs/reviews/2026-11-21-boss-win-rate-parity.md)。
+- 普通 1v1、2v2 的批量胜率计算按 seed 完整模拟每场战斗。引擎合并行动条和选敌的重复遍历，直接分发内置技能，并在行动和死亡结算时跳过空钩子计划。固定 8 线程的耗时与逐 seed 对照见[核心更新日志](crates/tswn_core/CHANGELOG.md#胜率批处理与热路径优化)。
+- 固定 8 线程计算普通 1v1、2v2 胜率时，可用 `python scripts/pgo_build.py --kind win-rate` 构建 CLI。双队选敌、自动回合和分身优化相对当时的 PGO 主线提高了 7.67% 的整批吞吐。在该版本上预建开局名单，独立复测又提升了 0.93%。[构建方法](docs/perf/guides/performance.md#pgo-构建) · [八线程优化记录](docs/perf/reports/ordinary-win-rate-2026-12.md)
+- 固定阵容胜率批处理复用 seed 缓冲、队伍身份和场前状态。Boss 单挑按原版胜率模式逐场比较，覆盖 51,576,000 场。验证范围见 [Vite Boss 对齐报告](docs/reviews/2026-11-vite-boss-parity.md)。
 - CLI 已覆盖普通对战、JSONL 流式日志、runtime diff 输出、benchmark、图标导出、DIY/OL overlay 导出等常用入口。
 - 仓库内同时维护 Python、WASM、C ABI、Openbox GUI/CLI，以及 `ds4` 数据处理与 `tswn-pwp` 胜率数据集/特征编码工具。
 - 当前仍处在“行为兼容 + 差分追踪 + 性能整理”的开发状态，不是只提供稳定 SDK 的纯发布仓库。
@@ -107,7 +107,7 @@ python scripts/check_runtime_release.py --corpus
 ## 文档入口
 
 - [全仓库更新日志](CHANGELOG.md)：跨组件更新汇总，各 crate 继续维护自身历史。
-- [2026-10 维护报告](docs/maintenance-2026-10.md)：2026 年 10 月的源码、依赖与文档审查记录及验收结果；[文档专项全量清单](docs/reviews/2026-10-maintenance-doc-audit.md) 列出了 148 份原 Markdown 文档与脚本的检查情况。
+- [2026-10 维护报告](docs/reviews/2026-10-maintenance.md)：2026 年 10 月的源码、依赖与文档审查记录及验收结果。
 
 - [项目与 core 原理指南](docs/core-guide/README.md)：面向熟悉 namerena 的读者，图文介绍角色构建、Runtime、hook、状态、语言接口及全项目工具链。
 - [Cargo doc 阅读入口](docs/core-guide/README.md#在本机看-api-文档)：按类型、方法和字段浏览 API，并运行文档示例。
