@@ -2,51 +2,42 @@
 
 本文件记录跨 crate 的维护与兼容性变更；各 crate 的版本发布历史仍以对应 CHANGELOG 为准。
 
-## 未发布 · 2026-12-02 普通双队胜率模拟提速
+## 未发布
 
-两轮均使用正式 CLI、PGO 构建和固定 8 线程。9 组普通 1v1 和 5 组普通 2v2 每组模拟 60 万局，两轮均另行核对了 458,752 局的逐 seed 轨迹。
+> 各 crate manifest 当前版本仍为 `tswn_core 0.8.0`、`tswn_capi 0.7.0`、`tswn_py 0.6.0`；`tswn_wasm` 在 `0.6.1` 之后另有下述未发布变更，KODU16 分支另新增 `tswn_arena2 0.1.0` 与 `tswn_skill_capture 0.1.0` 两个内部/扩展 crate，其余 crate 维持 `v0.8.0` 封板版本且均尚未重新打 tag 发布。
 
-- 选敌复用存活名单，自动回合跳过空检查，普通分身共享技能构建数据。相对主线提交 `b61493b3` 的 PGO 版，1v1 吞吐提升 6.88%，2v2 提升 8.09%，整批提升 7.67%。[第一轮复测](docs/perf/reports/ordinary-win-rate-duel-2026-12-02.md)
-- 批量计算同一阵容的胜率时，提前构造 1v1 的两种、2v2 的八种开局名单。相对已包含第一轮优化的 `44cc2bde`，1v1 吞吐再提升 1.36%，2v2 再提升 0.86%，整批再提升 0.93%，8 轮均更快。[第二轮独立复测](docs/perf/reports/ordinary-win-rate-followup-2026-12-02.md)
+### 多方混战与对局边界采样
 
-## 未发布 · 2026-12-01 多方混战名次概率表
+- **多方混战名次概率表**：Rust（`cli_api::rank_distribution`、`RankDistributionSession`）、CLI（`tswn-cli bench rank-distribution`）、Python（`tswn_py.rank_distribution` / `RankDistribution`）、C ABI（`tswn_rank_distribution_json`、`tswn_rank_distribution_json_with_eval_rq`）及 WASM（`rank_distribution`、`RankDistributionSession`）现已统一支持在同一批混战中统计各输入队伍从第 1 名到末名的场数、百分比与未决场次；详情见 [公共接口说明](docs/reference/public-api.md#多方混战名次概率)。
+- **对局边界分批采样接口**：Core 与 WASM 的 `BattleSession` 新增 `enable_rank_tracking()` 与 `current_rank_batch(start, count)`，支持从开局或任一帧末边界克隆状态并分批续局统计多队名次（延续 `0.6.1` 起在双队对局提供的 `current_win_rate_batch` / `STATE_RATE_MAX_SAMPLES` 边界续局机制）。
 
-- Rust、CLI、Python、C 和 WASM 现在可以用同一批混战统计每队从第一名到末名的场数和百分比。表格按输入顺序列出队伍，第一列就是各队的胜率。[接口与排名规则](docs/reference/public-api.md#多方混战名次概率)
-- 网页示例的 `!test!` 模式在累计 1,000 场和 10,000 场时展示整张表，悬停单元格可查看对应场数。
+### Boss 挑战与回放语义
 
-## 未发布 · 2026-12-01 普通对局胜率 CLI 的 PGO 构建
+- **新增挑战 Boss 与徽章修复**：Core 在 `0.8.0` 之后陆续接入东方系列 Boss（琪露诺、迷迭香、露米娅、灵梦、魔理沙、红魔馆、妖梦/幽幽子、八云蓝、蕾蒂/橙/芙兰）以及八云紫、天童爱丽丝、FOX 小队、RABBIT 小队、RC 与涵虚；修正「咦」32×32 徽章的 PNG / Base64 / RGBA 编码尺寸。
+- **KODU16 扩展 Boss 与机制**：移植海虎黑暗地狱与亚飞Ⅲ（`magnetic` / `magnetic_hell` / `magnetic_ironbird`），新增受敌方操作触发的故障 AI（`robot@!`）、新增「MD5大作战」（`md5@!`，复刻网页版八技能优先级链、守方反应链与拼图徽章），以及「会员制餐厅」（`会员制餐厅@!`，通过 `tswn_skill_capture` 过程宏捕获技能调用参数并同源重放喂菜，见 [餐厅说明](docs/boss-restaurant.md)）。
+- **Boss 台词回放对齐**：Core、`tswn_py` 与 `tswn_wasm` 在 `BattleTone` / `ReplayTone` 中正式启用 `dialogue` 语气并将 Boss 台词独立分行（Squall 预告与普攻同步恢复换行），前端与 Python 回放消费者可统一按 `dialogue` 样式渲染。
 
-- 新增 `python scripts/pgo_build.py --kind win-rate`。使用 16 组普通双队阵容训练，默认启用 `no_debug,mimalloc_alloc`。
-- 相对 `4fb18e1d` 的常规 release，固定 8 线程的正式 CLI 在 10 轮配对中有 9 轮更快。普通 1v1 端到端耗时中位数下降 9.94%，2v2 下降 5.05%，整批下降 8.21%，对应吞吐提升 8.95%。[性能与逐 seed 验证](docs/perf/reports/ordinary-win-rate-pgo-2026-12-01.md)
+### Clever 策略与 2.0 独立规则（KODU16 扩展）
 
-## 未发布 · 2026-12-01 普通对局回合开销复查
+- **Clever v3 混合模型与技能储备**：发布 `clever-mixed-v3` 混合策略模型与固定策略 Boss，按原版份额储备技能次数（`skill_reserve`）并支持 WASM 侧通过 `BattleSession.set_clever_skill_multiplier` 设置储备倍率，新增 `clever_model_info` / `clever_policy_logits` 诊断接口；见 [Clever 搜索说明](docs/clever-search.md)。
+- **名字竞技场 2.0 独立规则（`tswn_arena2`）**：新增独立 crate `tswn_arena2`（仅依赖 `serde`，不链接原版 Boss 或特殊角色表），实现 70 槽技能容量、名字熟练度派生与「舍身攻击」独立结算；WASM 导出 `arena2_skill_capacity` / `arena2_skill_catalog` / `arena2_name_profile` / `arena2_sacrifice_preview`，见 [2.0 规则说明](docs/arena2.md)。
 
-- 对当前胜率引擎复测了钩子位图、无战报回合缓冲和固定文案构造。固定 8 线程的普通 1v1、2v2 组合中，三项实验均未获得稳定的整批提速。[分组结果与采样热点](docs/perf/reports/ordinary-round-cost-2026-12-01.md)
+### WASM 网页示例与交互体验
 
-## 未发布 · 2026-12-01 普通对局技能钩子与死亡结算优化
+- **多方实时统计与后台采样**：回放页支持在开启实时胜率后于后台连续采样至终局，暂停、回退与恢复播放直接复用已采样缓存；多方混战的实时获胜概率与排名期望支持条形图、折线图（可按队伍筛选）与雷达图，并支持导出 PNG 与历史过程 GIF（含空帧 LZW 保护）。
+- **混战名次表与 `!test!` 集成**：`!test!` 模式支持以空行分隔多支队伍，并在累计 1,000 场与 10,000 场时展示混战名次概率表（悬停单元格查看场数）；评分与胜率测试页顶栏自动展示当前被测组。
+- **对局设置、Boss 展示与 2.0 切换**：桌面与移动端回放页接入图标式 Boss 选择器（同步写入分享链接并缓存图标读取）与自动收展的「对局设置」栏；支持 2.0 绿色空白工作区切换、餐厅菜名/厨艺说明渲染与 MD5 顶栏属性展示；优化了实时胜率历史滑块、多采样点自动隐藏普通圆点、多人队伍统一使用队首头像、移动端播放栏布局及图表长按保存。
 
-- 内置技能和状态在注册时绑定处理函数。普通对局减少了行动和死亡阶段空钩子计划的构造，也省去了无战报模式下死亡消息的构造。
-- 相对 `f4d2911c`，固定 8 线程的 10 轮配对复测中，普通 1v1 耗时下降 4.25%，2v2 下降 5.71%，整批下降 5.28%。458,752 局逐 seed 对照的胜负和战斗轨迹摘要一致。[核心更新日志](crates/tswn_core/CHANGELOG.md#技能钩子与死亡结算优化)
+### 引擎性能、内部整理与构建工具链
 
-## 未发布 · 2026-12-01 召唤入场与行动收尾分配优化
+- **胜率批处理与热路径优化**：在不改变战斗语义与逐 seed 确定性的前提下，合并 `no_debug` 行动序列推进与选敌遍历、在注册期直接绑定内置技能/状态钩子、避免分身/幻术与普通角色的空状态分配，并为普通双队胜率批处理预建开局名单与共享分身技能数据，持续提升普通 1v1 / 2v2 模拟吞吐；具体实测与逐 seed 对照见 [核心更新日志](crates/tswn_core/CHANGELOG.md) 与 `docs/perf/reports/`。
+- **PGO 构建支持**：新增 `python scripts/pgo_build.py --kind win-rate`，支持以普通双队胜率基准自动训练并生成可独立运行的 `tswn-cli`（默认启用 `no_debug,mimalloc_alloc`）。
+- **模块目录、热路径与可见性整理**：`runtime::combat::round` 与 `runtime::nn_eval` 整理为 `foo/mod.rs` 目录风格，`runtime/combat/boss/` 多文件家族归入 `magnetic/`、`remaining/`、`restaurant/`、`touhou/` 子目录；补全 `attack` / `defense` / `round` / `entity/runtime` 中按需分配与 `has_boss_entities` 热路径守卫；`tswn_core`、`tswn_arena2`、`tswn_skill_capture` 与 `tswn_wasm` 按 `AGENTS.md` 统一改为 `pub` 可见性并清理 `clippy` 告警（屏蔽 `nn_weights` 精度刷屏）。
 
-- 分身和幻术在效果队列为空时直接入场。结界、燃烧和逮捕的行动收尾只访问已有状态，省去普通角色的空分配。
-- 相对合并前的 `main`（`0f305ec2`），固定 8 线程的 10 轮配对复测中，普通 1v1 耗时下降 5.96%，2v2 下降 6.06%，整批下降 6.08%。458,752 局的胜负与战斗轨迹逐 seed 一致。[核心更新日志](crates/tswn_core/CHANGELOG.md#召唤入场与行动收尾分配优化)
+## tswn_wasm 0.6.1 · 2026-11-29（仅 crate 版本推进，未打仓库 tag）
 
-## 未发布 · 2026-11-29 Boss 挑战与回放
-
-- Core 接入八云紫、天童爱丽丝、FOX 与 RABBIT 小队、RC 和涵虚。战报用 `dialogue` 标识 Boss 台词并独立分行，WASM 和 Python 沿用相同的片段语义。见 [核心更新日志](crates/tswn_core/CHANGELOG.md#boss-与战斗回放)。
-- WASM 回放页可从「对局设置」选 Boss。胜率面板沿用 KODU16 的队员头像和双队胜率色块，滑块可查看历史回合。全程曲线在每回合采满后落点，随后退和快退同步。手机支持从播放栏打开设置和长按保存胜率图。见 [WASM 回放说明](crates/tswn_wasm/examples/README.md#双队实时胜率)。
-
-## 未发布 · 2026-11-28 固定阵容胜率热路径优化
-
-- 减少防御与受伤钩子的空计划、主动技能概率分发和回合后处理的开销。固定小队的身份串混入按四局交错执行，分身共享同一 worker 内的固定技能布局。见[核心更新日志](crates/tswn_core/CHANGELOG.md#固定阵容胜率热路径优化)。
-- 相对 `f5f2d04f`，以 `--release --features "no_debug,mimalloc_alloc"` 固定 8 线程复测。9 组普通 1v1 和 5 组普通 2v2 的整批耗时下降 8.17%，分别下降 9.63% 和 7.78%。458,752 局逐 seed 对照的轨迹摘要一致。
-
-## 未发布 · 2026-11-27 固定阵容胜率优化
-
-- 合并空 tick 推进和普攻和技能选敌中的重复遍历。逐 seed 对照覆盖 9 组普通 1v1、5 组普通 2v2，共 458,752 局，胜负与战斗轨迹逐局一致。见 [核心更新日志](crates/tswn_core/CHANGELOG.md#固定阵容胜率优化)。
-- 使用 `--release --features "no_debug,mimalloc_alloc"`、固定 8 线程，整批耗时的配对中位数下降 5.42%。
+- **实时胜率采样接口与面板**：Core `BattleSession` 新增 `current_win_rate_batch(start, count)` 与 `STATE_RATE_MAX_SAMPLES`（WASM 导出为 `state_rate_max_samples`）；WASM 完整回放页加入可选双队实时胜率 Worker（默认每采样点 10,000 场）、历史回合跳转与 PNG 导出。
+- **`!test!` 分组胜率与回放修正**：`!test!` 支持空行分隔的多队分组胜率，同时修复快退停留在开局暂停、逐事件后退同步收回未播完胜率节点及窄屏遮挡问题。详情见 [WASM 更新日志](crates/tswn_wasm/CHANGELOG.md#061---2026-11-29)。
 
 ## tswn_core 0.8.0 · 2026-11-26
 
@@ -137,20 +128,22 @@
 
 ### 模块日志索引
 
-版本列为当前 manifest，`Unreleased` 标题中的拟议下一版本属于计划版本，尚未发布。
+版本列为当前各 crate manifest 版本（`v0.8.0` 为最近一次仓库 tag 封板；`tswn_wasm 0.6.1` 为独立推进的 crate 版本；`tswn_arena2` 与 `tswn_skill_capture` 为 KODU16 分支新增 crate，暂无独立 CHANGELOG）。
 
 | 模块 | 当前版本 | 日志 |
 | --- | --- | --- |
-| `tswn_core` | 0.7.2 | [更新日志](crates/tswn_core/CHANGELOG.md) |
-| `tswn_capi` | 0.6.3 | [更新日志](crates/tswn_capi/CHANGELOG.md) |
-| `tswn_py` | 0.5.4 | [更新日志](crates/tswn_py/CHANGELOG.md) |
-| `tswn_wasm` | 0.5.13 | [更新日志](crates/tswn_wasm/CHANGELOG.md) |
-| `tswn_openbox` | 0.5.4 | [更新日志](crates/tswn_openbox/CHANGELOG.md) |
-| `tswn_openbox_backend` | 0.5.4 | [更新日志](crates/tswn_openbox_backend/CHANGELOG.md) |
-| `tswn_lane_ranker` | 0.1.0 | [更新日志](crates/tswn_lane_ranker/CHANGELOG.md) |
-| `tswn_name_ranker` | 0.1.0 | [更新日志](crates/tswn_name_ranker/CHANGELOG.md) |
-| `tswn_ds4` | 0.2.1 | [更新日志](crates/tswn_ds4/CHANGELOG.md) |
-| `tswn_pwp` | 0.0.1 | [更新日志](crates/tswn_pwp/CHANGELOG.md) |
+| `tswn_core` | 0.8.0 | [更新日志](crates/tswn_core/CHANGELOG.md) |
+| `tswn_capi` | 0.7.0 | [更新日志](crates/tswn_capi/CHANGELOG.md) |
+| `tswn_py` | 0.6.0 | [更新日志](crates/tswn_py/CHANGELOG.md) |
+| `tswn_wasm` | 0.6.1 | [更新日志](crates/tswn_wasm/CHANGELOG.md) |
+| `tswn_openbox` | 0.5.5 | [更新日志](crates/tswn_openbox/CHANGELOG.md) |
+| `tswn_openbox_backend` | 0.5.5 | [更新日志](crates/tswn_openbox_backend/CHANGELOG.md) |
+| `tswn_lane_ranker` | 0.1.1 | [更新日志](crates/tswn_lane_ranker/CHANGELOG.md) |
+| `tswn_name_ranker` | 0.1.1 | [更新日志](crates/tswn_name_ranker/CHANGELOG.md) |
+| `tswn_ds4` | 0.2.2 | [更新日志](crates/tswn_ds4/CHANGELOG.md) |
+| `tswn_pwp` | 0.1.0 | [更新日志](crates/tswn_pwp/CHANGELOG.md) |
+| `tswn_arena2` | 0.1.0 | — |
+| `tswn_skill_capture` | 0.1.0 | — |
 | `tswn_test` | 0.0.0 | [更新日志](crates/tswn_test/CHANGELOG.md) |
 
 ## 未发布 · 2026-10-24 性能与正确性复测

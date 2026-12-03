@@ -1,7 +1,7 @@
 # 暂时隐藏的自定义 Boss 规格（供改版参考）
 
 以下历史清单中的曙光、新纪元、豹星、沙冰鱼 4 个 Boss 目前只在挑战下拉里隐藏（`index.html` 中注释掉），代码、文档与手动输入 `名称@!` 全部保留。
-所有数值以当前代码为准（`crates/tswn_core/src/runtime/combat/boss_*.rs`）。
+所有数值以当前代码为准（`crates/tswn_core/src/runtime/combat/boss/*.rs`）。
 
 ## 通用约定
 

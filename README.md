@@ -20,7 +20,9 @@
 
 ```text
 crates/
+  tswn_arena2/       名字竞技场 2.0 独立名字构建、70 槽技能与原型战斗规则
   tswn_core/         核心库和主要 CLI/binary
+  tswn_skill_capture/ 会员制餐厅技能捕获与同源重放过程宏
   tswn_py/           Python 扩展绑定，基于 PyO3
   tswn_wasm/         WebAssembly 绑定和浏览器示例
   tswn_capi/         C ABI 动态库/静态库导出
@@ -126,7 +128,11 @@ python scripts/check_runtime_release.py --corpus
 - [`docs/perf/benchmark-history.md`](docs/perf/benchmark-history.md): 性能追踪。
 - [`docs/perf/guides/fixed30-benchmark.md`](docs/perf/guides/fixed30-benchmark.md): 固定 30-case 性能回归口径。
 - [`docs/perf/guides/amd-uprof.md`](docs/perf/guides/amd-uprof.md): Windows / Zen CPU 函数级采样与 agent 报告读取。
-- [`crates/tswn_core/README.md`](crates/tswn_core/README.md): core crate 说明。
+- [`crates/tswn_core/README.md`](crates/tswn_core/README.md): core crate 说明；二进制工具列表见 [`crates/tswn_core/src/bin/README.md`](crates/tswn_core/src/bin/README.md)。
+- [`crates/tswn_arena2/README.md`](crates/tswn_arena2/README.md): 名字竞技场 2.0 独立规则 crate 说明；设计规则见 [`docs/arena2.md`](docs/arena2.md)。
+- [`crates/tswn_skill_capture/README.md`](crates/tswn_skill_capture/README.md): 技能捕获与同源重放过程宏 crate 说明。
+- [`docs/clever-search.md`](docs/clever-search.md): Clever 学习策略（混合 v3）、搜索回退与配对评分说明；[训练实验记录](docs/training/clever-gpu-trial-2026-11-27.md)。
+- [新增 Boss 机制说明](docs/mechanics/README.md)：含 [会员制餐厅](docs/boss-restaurant.md)、[涵虚（ReturnVoid）](docs/boss-returnvoid.md) 等机制文档索引，及 [2026-12-03 同步与架构对齐](docs/upstream-sync-2026-12-03.md)。
 - [`crates/tswn_py/README.md`](crates/tswn_py/README.md): Python 绑定说明。
 - [`crates/tswn_wasm/README.md`](crates/tswn_wasm/README.md): WASM 绑定说明。
 - [`crates/tswn_capi/README.md`](crates/tswn_capi/README.md): C API 说明。

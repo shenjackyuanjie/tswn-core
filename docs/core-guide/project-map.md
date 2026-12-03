@@ -23,9 +23,13 @@ flowchart TD
         DS[tswn_ds4]
         LR[lane ranker]
         PW[tswn_pwp]
+        A2[tswn_arena2]
+        SC[tswn_skill_capture]
     end
     CORE[tswn_core：构建、Runtime、会话、编码]
     WEB --> WA
+    WEB --> A2
+    WA --> A2
     PY --> PA
     C --> CA
     O --> OB
@@ -38,6 +42,7 @@ flowchart TD
     OB --> CORE
     LR --> CORE
     PW --> CORE
+    CORE --> SC
 ```
 
 图：调用方向示意。线条表达主要职责链路；完整 Cargo 依赖以各 crate 的 Cargo.toml 为准。
@@ -49,6 +54,8 @@ flowchart TD
 | crate | 核心职责 | 面向谁 | 主要输入 / 输出 |
 | --- | --- | --- | --- |
 | `tswn_core` | 名字构建、战斗、会话、胜率/评分、图标、特征编码 | 所有应用和机制开发者 | raw 文本 / 结构化模板 → 结果、帧、状态或张量 |
+| `tswn_arena2` | 名字竞技场 2.0 独立名字构建、70 槽技能与舍身攻击原型 | 2.0 规则验证与网页预览 | `name@team` / 试算种子 → 2.0 角色面板或结算结果 |
+| `tswn_skill_capture` | 编译期过程宏 `capture_skills`，生成技能捕获包装与重放入口 | `tswn_core` 餐厅/技能开发者 | `CombatRuntime` `impl` 块 → 捕获与 `replay_skill_*` 分发 |
 | `tswn_wasm` | WASM 导出、JS 转换、TypeScript 声明 | 浏览器与 JS 调用者 | JS 参数 → DTO、图标、步进会话 |
 | `tswn_py` | PyO3 扩展和 Python 类型声明 | Python 脚本 | Python 参数 → dict/list、pyclass、异常 |
 | `tswn_capi` | 动态库/静态库 C ABI | C/C++ 与其他 FFI 宿主 | UTF-8、句柄 → 状态码、JSON、缓冲 |
@@ -60,7 +67,7 @@ flowchart TD
 | `tswn_test` | 共享行为测试和 golden/corpus 验收 | 项目开发者 | 固定输入 → 行为差分 |
 | `tswn_name_ranker` | 独立单号排名与校准服务 | 内部单号研究 | 专用资源 / SQLite → 排名 |
 
-前十一项是根 workspace 成员；`tswn_name_ranker` 使用独立校准资源，通过根 Cargo.toml 的 `exclude` 单独管理。
+前十二项是根 workspace 成员；`tswn_name_ranker` 使用独立校准资源，通过根 Cargo.toml 的 `exclude` 单独管理。
 
 ## core 内部也有三种关注点
 

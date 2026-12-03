@@ -19,4 +19,4 @@ HP 356、攻 76、防 99、速 68、敏 69、魔 78、抗 98、智 56。
 
 ## 验证
 
-`crates/tswn_core/src/runtime/combat/boss_yi_tests.rs` 覆盖固定属性、首次行动双召唤与拜谢扣 MP。
+`crates/tswn_core/src/runtime/combat/boss/yi_tests.rs` 覆盖固定属性、首次行动双召唤与拜谢扣 MP。

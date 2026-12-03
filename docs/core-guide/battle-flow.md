@@ -50,7 +50,7 @@ flowchart TD
     K --> L[尾部处理、帧、回合与胜者]
 ```
 
-图：便于阅读的主线。代码还会结合冰冻、最终敌人消失、待生成实体和强制行动决定具体收尾路径；实际分支见 `combat/round.rs`。
+图：便于阅读的主线。代码还会结合冰冻、最终敌人消失、待生成实体和强制行动决定具体收尾路径；实际分支见 `combat/round/mod.rs`。
 
 ### 智慧与行动选择
 
@@ -137,7 +137,7 @@ Runtime 校验失败走错误通道；会话保存第一次错误，调用方读
 ## 源码入口
 
 - [scheduler.rs](../../crates/tswn_core/src/runtime/scheduler.rs)：行动条、行动与 hook 计划。
-- [combat/round.rs](../../crates/tswn_core/src/runtime/combat/round.rs)：主线和行动后链。
+- [combat/round/mod.rs](../../crates/tswn_core/src/runtime/combat/round/mod.rs)：主线和行动后链（[search.rs](../../crates/tswn_core/src/runtime/combat/round/search.rs) 为搜索与候选准备）。
 - [combat/attack.rs](../../crates/tswn_core/src/runtime/combat/attack.rs)、[defense.rs](../../crates/tswn_core/src/runtime/combat/defense.rs)：攻击、受击、守护与致命链。
 - [combat/effects.rs](../../crates/tswn_core/src/runtime/combat/effects.rs)：效果提交分支。
 - [entity/runtime.rs](../../crates/tswn_core/src/runtime/entity/runtime.rs)：威力与有效属性。

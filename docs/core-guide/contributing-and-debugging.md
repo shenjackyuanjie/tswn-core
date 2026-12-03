@@ -13,13 +13,13 @@
 | 技能等级、强化、顺序 | `namerena/skill.rs`、`entity/skill_loadout.rs` | active_order、fixed lane、当前等级 |
 | 行动条、冰冻、谁先行动 | `runtime/scheduler.rs` | 初始行动点、world round_order 与 RNG |
 | 攻击、闪避、护盾、反弹 | `combat/attack.rs`、`defense.rs`、`profile/hooks.rs` | Atp → Damage → HP 与嵌套效果 |
-| 状态持续、注册与解除 | `entity/state`、`handlers/`、`combat/round.rs` | 载荷、游标和 deferred 清理 |
+| 状态持续、注册与解除 | `entity/state`、`handlers/`、`combat/round/` | 载荷、游标和 deferred 清理 |
 | 召唤、分身、亡灵、吞噬 | `combat/skills/lifecycle.rs`、`lifecycle.rs` | 蓝图、owner、策略与世界视图 |
 | 帧、终止、DTO | `cli_api/battle` | driver 与 session 投影 |
 | 播放片段、HP/盾变化 | `replay_view.rs` | rows、clips 与帧前后快照 |
 | 网页视觉和交互 | `tswn_wasm/examples` | renderer、CSS、播放游标和 UI |
 | C/Python/JS 返回异常 | 对应绑定 crate | 输入转换、错误映射与所有权 |
-| 学习数据或张量 | `runtime/model_state.rs`、`encoder`、`tswn_pwp` | schema、引用、manifest 与容量 |
+| 学习数据或张量 | `runtime/model_state/`、`encoder`、`tswn_pwp` | schema、引用、manifest 与容量 |
 
 路径均相对相应 crate 的 `src/`，网页示例相对 `crates/`。完整入口从 [项目地图](project-map.md) 进入。
 

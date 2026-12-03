@@ -142,7 +142,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - [scheduler.rs](../../crates/tswn_core/src/runtime/scheduler.rs)：排序和 POST_ACTION 分区。
 - [effect/](../../crates/tswn_core/src/runtime/effect)：上下文、handler 和队列。
 - [profile/registry.rs](../../crates/tswn_core/src/runtime/profile/registry.rs)、[hooks.rs](../../crates/tswn_core/src/runtime/profile/hooks.rs)：默认规则的元数据与实现。
-- [combat/round.rs](../../crates/tswn_core/src/runtime/combat/round.rs)：具体生命周期调用位置。
+- [combat/round/mod.rs](../../crates/tswn_core/src/runtime/combat/round/mod.rs)：具体生命周期调用位置。
 
 ---
 

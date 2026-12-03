@@ -19,4 +19,4 @@
 
 ## 验证
 
-`crates/tswn_core/src/runtime/combat/boss_tiger_tests.rs` 覆盖固定数值与草你/我是M。
+`crates/tswn_core/src/runtime/combat/boss/tiger_tests.rs` 覆盖固定数值与草你/我是M。
