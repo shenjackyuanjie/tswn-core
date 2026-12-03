@@ -6,6 +6,14 @@ pub struct Random {
     j: u8,
 }
 impl Random {
+    /// 完整混入任意长度材料，避免超过256字节时只有前缀参与KSA。
+    pub fn from_material(domain: &[u8], material: &[u8]) -> Self {
+        let mut rng = Self::new(domain);
+        for chunk in material.chunks(128) {
+            rng.update(chunk, 2);
+        }
+        rng
+    }
     pub fn new(key: &[u8]) -> Self {
         let mut rng = Self {
             state: std::array::from_fn(|i| i as u8),

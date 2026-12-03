@@ -10,7 +10,13 @@ fn arena2_name_base_attributes_match_ordinary_names() {
         let input = NamerenaInput::parse(raw).unwrap();
         let original = PreparedRoster::build(&input, tswn_core::namerena::eval_name::DEFAULT_EVAL_RQ).unwrap();
         let next = Character::from_name(raw).unwrap();
-        assert_eq!(next.attrs, original.players[0].attrs, "{raw}");
+        assert_eq!(next.attrs[..7], original.players[0].attrs[..7], "{raw}");
+        assert_eq!(next.attrs[8], original.players[0].attrs[7], "{raw}");
+        let base = &original.players[0].name_base;
+        let mut momentum = [base[31], base[32], base[33]];
+        momentum.sort_unstable();
+        assert_eq!(next.momentum, tswn_arena2::momentum_from_raw(u32::from(momentum[1])));
+        assert_eq!(next.attrs[7], u32::from(next.momentum));
     }
 }
 #[test]

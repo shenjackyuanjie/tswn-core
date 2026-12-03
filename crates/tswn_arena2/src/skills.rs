@@ -42,11 +42,22 @@ pub const NAMES: [&str; 36] = [
     "舍身攻击",
 ];
 pub fn is_active(id: usize) -> bool { id < 25 || id == SACRIFICE }
+/// 沿用原版攻/魔威力来源；反弹由实际反弹的伤害事件继承类型。
+pub fn damage_type(id: usize) -> Option<crate::damage::DamageType> {
+    use crate::damage::DamageType::{Physical, Spell};
+    match id {
+        0..=5 | 8 | 10 | 14 | 17 => Some(Spell),
+        6 | 7 | 21 | 30 | 35 => Some(Physical),
+        _ => None,
+    }
+}
 #[derive(Debug, Clone, Serialize)]
 pub struct SkillDefinition {
     pub id: usize,
     pub name: Option<&'static str>,
     pub active: bool,
+    /// 非伤害技能为空；攻击与持续伤害只能使用物理或法术两类。
+    pub damage_type: Option<crate::damage::DamageType>,
 }
 /// 固定返回全部 70 槽；未实现项明确为空，不分配虚构技能或熟练度。
 pub fn catalog() -> Vec<SkillDefinition> {
@@ -55,6 +66,7 @@ pub fn catalog() -> Vec<SkillDefinition> {
             id,
             name: NAMES.get(id).copied(),
             active: is_active(id),
+            damage_type: damage_type(id),
         })
         .collect()
 }

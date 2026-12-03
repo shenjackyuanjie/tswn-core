@@ -1,7 +1,14 @@
 //! 名字竞技场2.0的独立规则入口，不链接原版引擎或任何特殊角色实现。
+#[cfg(test)]
+mod attribute_tests;
+pub mod battle;
 pub mod combat;
+pub mod damage;
 pub mod rng;
 pub mod skills;
+pub mod weather;
+#[cfg(test)]
+mod weather_tests;
 use rng::Random;
 use serde::Serialize;
 use skills::SkillSet;
@@ -10,10 +17,14 @@ pub struct Character {
     pub raw: String,
     pub name: String,
     pub team: String,
-    /// 基础八围的顺序为攻、防、速、敏、魔、抗、智、HP。
-    pub attrs: [u32; 8],
+    /// 势接在智后，HP顺延；势存36～255实际值，其余基础参数保留原单位。
+    pub attrs: [u32; 9],
     pub hp: i32,
     pub mp: i32,
+    /// 势从智后的下一组三数中位数计算，显示时不缩回36～100。
+    pub momentum: u8,
+    /// 按角色下一次行动机会消耗，不按日志或画面刷新消耗。
+    pub frozen_turns: u8,
     pub skills: SkillSet,
 }
 impl Character {
@@ -41,25 +52,30 @@ impl Character {
         debug_assert_eq!(index, 128);
         let mut head = base[..10].to_vec();
         head.sort_unstable();
-        let mut attrs = [0u32; 8];
-        for (attr, offset) in attrs[..7].iter_mut().zip((10..31).step_by(3)) {
+        let mut attrs = [0u32; 9];
+        for (attr, offset) in attrs[..8].iter_mut().zip((10..34).step_by(3)) {
             let mut values = [base[offset], base[offset + 1], base[offset + 2]];
             values.sort_unstable();
             *attr = u32::from(values[1]);
         }
-        attrs[7] = 154 + head[3..7].iter().map(|&v| u32::from(v)).sum::<u32>();
+        attrs[7] = u32::from(momentum_from_raw(attrs[7]));
+        attrs[8] = 154 + head[3..7].iter().map(|&v| u32::from(v)).sum::<u32>();
         let skills = SkillSet::from_name(&base, &mut rng);
         Ok(Self {
             raw: raw.into(),
             name: name.into(),
             team: team.into(),
-            hp: attrs[7] as i32,
+            hp: attrs[8] as i32,
             mp: (attrs[6] >> 1) as i32,
             attrs,
+            momentum: attrs[7] as u8,
+            frozen_turns: 0,
             skills,
         })
     }
 }
+/// 名字基串仍为0～63；线性换算到36～255并直接显示，保持端点可达。
+pub fn momentum_from_raw(value: u32) -> u8 { (36 + (value.min(63) * 219 + 31) / 63) as u8 }
 #[cfg(test)]
 mod tests {
     use super::*;

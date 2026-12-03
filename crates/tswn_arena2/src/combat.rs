@@ -1,5 +1,9 @@
 //! 舍身攻击独立结算；选招和熟练度概率由 SkillSet::select 处理。
 use crate::{Character, rng::Random, skills::SACRIFICE};
+use crate::{
+    damage::{self, DamageCause, DamageRequest, DamageType},
+    weather::WeatherKind,
+};
 use serde::Serialize;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SacrificeOutcome {
@@ -10,6 +14,11 @@ pub struct SacrificeOutcome {
     pub self_hp: i32,
     pub target_hp: i32,
     pub target_dodged: bool,
+    pub self_damage_type: DamageType,
+    pub target_damage_type: DamageType,
+    pub weather_evaded: bool,
+    pub self_frozen: bool,
+    pub target_frozen: bool,
 }
 /// 物理威力沿用原版的五数中位数乘三数中位数，不调用原版角色运行态。
 pub fn physical_power(attack: i32, rng: &mut Random) -> i32 {
@@ -29,7 +38,7 @@ pub fn physical_power(attack: i32, rng: &mut Random) -> i32 {
     b.sort_unstable();
     a[2].saturating_mul(b[1]).max(0)
 }
-fn dodged(accuracy: i32, evasion: i32, rng: &mut Random) -> bool {
+pub(crate) fn dodged(accuracy: i32, evasion: i32, rng: &mut Random) -> bool {
     let delta = 24 + evasion - accuracy;
     let chance = if delta < 7 {
         7
@@ -42,6 +51,16 @@ fn dodged(accuracy: i32, evasion: i32, rng: &mut Random) -> bool {
 }
 /// 自伤按自身防御折算，只有实际损失的 HP 参与三倍伤害，绝不使用溢出伤害。
 pub fn sacrifice(actor: &mut Character, target: &mut Character, rng: &mut Random) -> Result<SacrificeOutcome, String> {
+    sacrifice_with_weather(actor, target, rng, None, true)
+}
+/// 每个目标分别通过天气入口；敌方段落空不会返还已经支付的自伤。
+pub fn sacrifice_with_weather(
+    actor: &mut Character,
+    target: &mut Character,
+    rng: &mut Random,
+    weather: Option<WeatherKind>,
+    hostile: bool,
+) -> Result<SacrificeOutcome, String> {
     if actor.hp <= 0 || target.hp <= 0 {
         return Err("舍身攻击的使用者和目标都必须存活".into());
     }
@@ -50,13 +69,33 @@ pub fn sacrifice(actor: &mut Character, target: &mut Character, rng: &mut Random
     }
     let power = physical_power(actor.attrs[0] as i32, rng);
     let defended = (f64::from(power) / (f64::from(actor.attrs[1]) + 64.0)).ceil() as i32;
-    let self_damage = defended.min(actor.hp - 1).max(0);
-    actor.hp -= self_damage;
+    let own = damage::apply(
+        actor,
+        DamageRequest {
+            amount: defended,
+            damage_type: DamageType::Physical,
+            cause: DamageCause::Skill(SACRIFICE),
+            hostile: false,
+            minimum_hp: 1,
+        },
+        weather,
+    );
+    let self_damage = own.actual;
     let target_base_damage = self_damage.saturating_mul(3);
-    // 目标段沿用普通攻击命中判定；三倍的是已结算的自伤，不能再重复扣一次防御。
-    let target_dodged = target_base_damage > 0 && dodged(actor.attrs[3] as i32, target.attrs[3] as i32, rng);
-    let target_damage = if target_dodged { 0 } else { target_base_damage.min(target.hp) };
-    target.hp -= target_damage;
+    let weather_evaded = !damage::skill_can_hit(weather, hostile);
+    let target_dodged = weather_evaded || (target_base_damage > 0 && dodged(actor.attrs[3] as i32, target.attrs[3] as i32, rng));
+    let hit = damage::apply(
+        target,
+        DamageRequest {
+            amount: if target_dodged { 0 } else { target_base_damage },
+            damage_type: DamageType::Physical,
+            cause: DamageCause::Skill(SACRIFICE),
+            hostile,
+            minimum_hp: 0,
+        },
+        weather,
+    );
+    let target_damage = hit.actual;
     Ok(SacrificeOutcome {
         skill_id: SACRIFICE,
         self_damage,
@@ -65,6 +104,11 @@ pub fn sacrifice(actor: &mut Character, target: &mut Character, rng: &mut Random
         self_hp: actor.hp,
         target_hp: target.hp,
         target_dodged,
+        self_damage_type: DamageType::Physical,
+        target_damage_type: DamageType::Physical,
+        weather_evaded,
+        self_frozen: own.freeze_applied,
+        target_frozen: hit.freeze_applied,
     })
 }
 #[cfg(test)]
