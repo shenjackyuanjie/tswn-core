@@ -389,13 +389,15 @@ export function renderPlayers(
   involved = null,
   playerList,
   playersById,
+  { showMp = true } = {},
 ) {
+  // 2.0复用原版表格，只移除不存在的蓝量栏和蓝条。
   const stateMap = buildStateMap(states);
   const previousStateMap = buildStateMap(previousStates);
   const seedLine = playerList.dataset.seedLine ?? "";
   const allPlayers = orderedDisplayPlayers(players, states, stateMap, playersById);
   // 布局键带上输入分组序号：运行时分队号与输入顺序不同，换组时要重建整表。
-  const layoutKey = allPlayers.map((player) => `${displayGroupIndex(player)}:${player.id}`).join("|");
+  const layoutKey = (showMp ? "" : "no-mp:") + allPlayers.map((player) => `${displayGroupIndex(player)}:${player.id}`).join("|");
 
   const existingRows = playerList.querySelectorAll("tr[data-player-id]");
   const shouldRenderFullList =
@@ -465,16 +467,16 @@ export function renderPlayers(
                                     <div class="hp" style="width:${fillWidth}px"></div>
                                 </div>
                                 ${renderPlayerShieldBar(state, previous)}
-                                <div class="mpwrap" style="width:${mpMetrics.totalWidth}px">
+                                ${showMp ? `<div class="mpwrap" style="width:${mpMetrics.totalWidth}px">
                                     <div class="mp-prev" style="width:${mpMetrics.previousWidth}px"></div>
                                     <div class="mp-recover" style="left:${mpMetrics.recoverLeft}px;width:${mpMetrics.recoverWidth}px"></div>
                                     <div class="mp-cost" style="left:${mpMetrics.costLeft}px;width:${mpMetrics.costWidth}px"></div>
                                     <div class="mp" style="width:${mpMetrics.fillWidth}px"></div>
-                                </div>
+                                </div>` : ""}
                                 ${renderPlayerStatusPills(state)}
                             </td>
                             <td class="player-stat-cell player-hp-cell">${state.hp}/${state.max_hp}</td>
-                            <td class="player-stat-cell player-mp-move-cell"><span class="mp-val">${state.magic_point}</span> / <span class="move-val">${((state.move_point / 2048) * 100).toFixed(0)}%</span></td>
+                            <td class="player-stat-cell player-mp-move-cell">${showMp ? `<span class="mp-val">${state.magic_point}</span> / ` : ""}<span class="move-val">${((state.move_point / 2048) * 100).toFixed(0)}%</span></td>
                             <td class="player-state-cell"><span class="${stateClass}">${statusText(state)}</span></td>
                         </tr>
                     `;
@@ -489,7 +491,7 @@ export function renderPlayers(
                             <tr>
                                 <th class="player-name-head">角色</th>
                                 <th class="player-hp-head">HP</th>
-                                <th class="player-mix-head">蓝量/体力</th>
+                                <th class="player-mix-head">${showMp ? "蓝量/体力" : "体力"}</th>
                                 <th class="player-state-head">状态</th>
                             </tr>
                         </thead>`
@@ -528,7 +530,7 @@ export function renderPlayers(
                 <tr>
                     <th class="player-name-head">角色</th>
                     <th class="player-hp-head">HP</th>
-                    <th class="player-mix-head">蓝量/体力</th>
+                    <th class="player-mix-head">${showMp ? "蓝量/体力" : "体力"}</th>
                     <th class="player-state-head">状态</th>
                 </tr>
             </thead>
@@ -913,7 +915,7 @@ export function statsPanelHtml(states) {
       <span class="battle-stat-icon">${icon}</span>
       <span class="battle-stat-name">${escapeHtml(s.display_name ?? s.id_name ?? String(s.id))}</span>
       <span class="battle-stat-hp">HP ${hp}/${maxHp}</span>
-      ${attrs}
+      ${attrs}${Number.isFinite(s.momentum) ? `<span>势 ${s.momentum}</span>` : ""}
     </div>`;
       })
       .join("");

@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark">
     <meta name="darkreader-lock">
     <title>tswn_wasm Show Demo</title>
-    <link rel="stylesheet" href="./show.css?v=0.6.1-arena2-native-input">
+    <link rel="stylesheet" href="./show.css?v=0.6.1-arena2-native-layout">
     <script>
         (() => {
             try {
@@ -86,16 +86,31 @@
                 <div class="rate-window-resize" title="拖动调整大小"></div>
             </section>
         </div>
-        <!-- 2.0独立输入和回放，不属于原版隐藏的panels。 -->
+        <!-- 2.0沿用原版三栏结构和CSS，只隔离战斗状态与节点。 -->
         <section id="arena2Workspace" hidden aria-label="名字竞技场2.0对战">
-            <aside class="arena2-roster">
-                <div class="plist-header"><strong>名字竞技场2.0</strong><span>无MP · 势与天气</span></div>
-                <div id="arena2Members" class="arena2-members">输入名字后开始。</div>
+            <style id="arena2Icons"></style>
+            <aside class="hlist plist">
+                <div class="plist-header">
+                    <div class="plist-title">名字竞技场2.0</div>
+                    <div class="plist-subtitle">无MP · 势与天气</div>
+                    <div id="arena2Meta" class="plist-meta">输入名字后点击开始，即可查看角色状态和逐回合战报。</div>
+                </div>
+                <div id="arena2Members" class="player-groups"><div class="welcome"><strong>战斗还没开始。</strong></div></div>
             </aside>
-            <main class="arena2-stage">
-                <p id="arena2Status" role="status">输入名字后开始2.0战斗。</p>
-                <div id="arena2Log" class="arena2-log" role="log" aria-label="2.0战斗过程"></div>
-            </main>
+            <section class="hbody pbody">
+                <div class="pbody-shell">
+                    <div class="pbody-header">
+                        <div class="header-copy"><div class="header-title">战斗过程</div><div id="arena2Status" class="small dim" role="status">输入名字后开始2.0战斗。</div></div>
+                        <div class="version-note small dim">使用2.0独立引擎边计算边播放战斗。</div>
+                    </div>
+                    <div id="arena2Stats" class="battle-stats" hidden></div>
+                    <div id="arena2Log" class="battleRows" role="log" aria-label="2.0战斗过程"><div class="welcome"><strong>战斗还没开始。</strong></div></div>
+                </div>
+            </section>
+            <div id="arena2Detail" class="panel vertical detail-panel" hidden>
+                <div class="paneltitle">角色详情</div><div id="arena2DetailContent" class="detail-card"></div>
+                <button id="arena2CloseDetail" class="picon closeBtn" aria-label="关闭角色详情">×</button>
+            </div>
         </section>
         <aside id="settingsSidebar" class="settings-sidebar" aria-label="对局设置">
             <div class="plist-header">
@@ -300,6 +315,6 @@
         </form>
     </dialog>
     <script type="module" src="./show-theme-compat.js?v=20261013c"></script>
-    <script type="module" src="./show.js?v=0.6.1-arena2-native-input"></script>
+    <script type="module" src="./show.js?v=0.6.1-arena2-native-layout"></script>
 </body>
 </html>

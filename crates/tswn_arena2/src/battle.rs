@@ -18,6 +18,8 @@ pub struct Snapshot {
     pub round: u32,
     pub weather: Option<WeatherKind>,
     pub members: Vec<Member>,
+    /// 将真实行动条交给原版样式的状态栏，不参与战斗计算。
+    pub move_points: Vec<i32>,
 }
 #[derive(Debug, Clone)]
 pub struct Battle {
@@ -115,6 +117,7 @@ impl Battle {
             round: self.round,
             weather: self.weather(),
             members: self.members.clone(),
+            move_points: self.speed_points.clone(),
         }
     }
     pub fn advance_round(&mut self) -> Result<(), String> {

@@ -33,7 +33,8 @@ export function buildPlayerDetailHtml(player, state, canEditNickname) {
     detailRow("playerId", detailNumber(player?.id ?? source?.id)),
     detailRow("队伍", detailNumber(player?.team_index ?? source?.team_index)),
     detailRow("HP", source ? `${detailNumber(source.hp)} / ${detailNumber(source.max_hp)}` : "-"),
-    detailRow("蓝量", detailNumber(source?.magic_point)),
+    // 无MP的2.0角色不制造蓝量占位。
+    ...(source?.resource_mode === "none" ? [] : [detailRow("蓝量", detailNumber(source?.magic_point))]),
     detailRow("体力", source ? `${detailNumber(((source.move_point ?? 0) / 2048) * 100, 0)}%` : "-"),
     detailRow("攻击", detailNumber(source?.attack)),
     detailRow("防御", detailNumber(source?.defense)),
@@ -42,6 +43,7 @@ export function buildPlayerDetailHtml(player, state, canEditNickname) {
     detailRow("魔力", detailNumber(source?.magic)),
     detailRow("抗性", detailNumber(source?.resistance)),
     detailRow("智慧", detailNumber(source?.wisdom)),
+    ...(Number.isFinite(source?.momentum) ? [detailRow("势", detailNumber(source.momentum))] : []),
     detailRow("评价", detailNumber(source?.point)),
     detailRow("总和", detailNumber(source?.all_sum)),
     detailRow("短名系数", detailNumber(source?.name_factor)),
@@ -52,7 +54,7 @@ export function buildPlayerDetailHtml(player, state, canEditNickname) {
 
   return `
     <div class="detail-name">${escapeHtml(displayName)}</div>
-    <div class="detail-subtitle">${canEditNickname ? "昵称会按 ID 名持久化，并应用到当前及后续回放。" : "召唤物或临时单位暂不支持保存昵称。"}</div>
+    <div class="detail-subtitle">${canEditNickname ? "昵称会按 ID 名持久化，并应用到当前及后续回放。" : source?.resource_mode === "none" ? "2.0角色当前状态。" : "召唤物或临时单位暂不支持保存昵称。"}</div>
     <dl class="detail-grid">${rows}</dl>
   `;
 }

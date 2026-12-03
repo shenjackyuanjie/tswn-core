@@ -141,6 +141,13 @@ pub fn name_to_png_base64(name: String) -> String {
     tswn_core::namerena::icon_render::render_icon_b64_from_name(&name)
 }
 
+/// 2.0只生成普通名字徽章，不识别原版Boss图标。
+#[wasm_bindgen]
+pub fn arena2_name_icon(name: String) -> String {
+    let icon = tswn_core::namerena::icon::icon_from_raw_name(&name);
+    tswn_core::namerena::icon_render::render_icon_b64(&icon)
+}
+
 #[wasm_bindgen]
 /// 返回独立的 PNG 文件字节，JS 侧为字节数组；不含 Base64/data URL 前缀。
 pub fn name_to_png_bytes(name: String) -> Vec<u8> {

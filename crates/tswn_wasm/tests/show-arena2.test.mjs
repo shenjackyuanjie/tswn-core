@@ -56,7 +56,9 @@ test("repeated requested mode does not overwrite the restoration snapshot",()=>{
 test("2.0 reuses the actual legacy input panel and restores its value and visibility",()=>{
   const input={value:"legacy-name",focus(){}}, inputPanel={hidden:true}, inputStatus={textContent:"legacy-status"};
   const button=()=>({disabled:false,classList:classes(),getAttribute(){return null;},setAttribute(){},removeAttribute(){}});
-  const nodes={"#arena2Status":{},"#arena2Members":{},"#arena2Log":{}};
+  // 展示层新增图标样式和详情入口，切换测试仍只验证实际状态恢复。
+  const node=()=>({addEventListener(){}});
+  const nodes={"#arena2Status":{},"#arena2Members":node(),"#arena2Log":{},"#arena2Icons":{},"#arena2CloseDetail":node()};
   const host={hidden:true,querySelector:key=>nodes[key]};
   const shared={input,inputPanel,inputStatus,start:button(),pause:button(),normal:button(),fast:button(),turbo:button(),refresh:button()};
   const workspace=createArena2Workspace({host,loadApi:async()=>({}),...shared});

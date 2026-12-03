@@ -1,6 +1,21 @@
-/** 复用原版输入节点和播放按钮，2.0只拥有自己的战斗状态与日志。 */
+import { renderPlayers, statsPanelHtml, buildFrameRows } from "./show-render.js?v=20261203-native-layout";
+import { buildIconClassCss } from "./show-utils.js?v=20261119-id-prefix";
+import { buildPlayerDetailHtml } from "./show-detail.js?v=20261203-native-layout";
+import { arena2States, arena2Frame } from "./show-arena2-view.js";
+
+/** 复用原版输入、状态表和结构化日志，2.0只拥有独立战斗状态。 */
 export function createArena2Workspace({host,loadApi,input,inputPanel,inputStatus,start,pause,normal,fast,turbo,refresh}) {
   const status=host.querySelector("#arena2Status"), members=host.querySelector("#arena2Members"), log=host.querySelector("#arena2Log");
+  const stats=host.querySelector("#arena2Stats"), meta=host.querySelector("#arena2Meta");
+  const iconStyle=host.querySelector("#arena2Icons");
+  const detail=host.querySelector("#arena2Detail"), detailContent=host.querySelector("#arena2DetailContent");
+  host.querySelector("#arena2CloseDetail").addEventListener("click",()=>{detail.hidden=true;});
+  members.addEventListener("click",event=>{
+    const button=event.target.closest("[data-player-detail-id]");if(!button)return;
+    const state=states[Number(button.dataset.playerDetailId)];if(!state)return;
+    stop();detailContent.innerHTML=buildPlayerDetailHtml(state,state,false);detail.hidden=false;
+  });
+  let states=[],players=[],playersById=new Map();
   const controls=[start,pause,normal,fast,turbo,refresh];
   let saved=null, input2=null, session=null,timer=null,token=0,visible=false,playing=false,speed="normal",catalog=[],lastWeather=null,lastRaw=null;
   function syncControls(){
@@ -15,30 +30,18 @@ export function createArena2Workspace({host,loadApi,input,inputPanel,inputStatus
   function stopTimer(){if(timer!==null)clearTimeout(timer);timer=null;}
   function stop(){playing=false;stopTimer();syncControls();}
   function release(){stop();session?.free();session=null;}
-  function row(text,weather=false) {
-    const node=document.createElement("div");node.className="arena2-log-row"+(weather?" arena2-log-weather":"");node.textContent=text;log.append(node);
+  function render(snapshot,previous=states) {
+    states=arena2States(snapshot);
+    renderPlayers(players,states,previous.length?previous:states,null,members,playersById,{showMp:false});
+    stats.innerHTML=statsPanelHtml(states);stats.hidden=!states.length;
   }
-  function render(snapshot) {
-    const scroll=members.scrollTop;members.replaceChildren();
-    let team=-1;
-    for(const entry of snapshot.members) {
-      const c=entry.character;
-      if(entry.team_index!==team){team=entry.team_index;const title=document.createElement("strong");title.textContent="第"+(team+1)+"队";members.append(title);}
-      const card=document.createElement("div");card.className="arena2-member"+(c.hp<=0?" is-dead":"");
-      const title=document.createElement("strong");title.textContent=c.raw;card.append(title);
-      const hp=document.createElement("div");hp.textContent="HP "+c.hp+"/"+c.attrs[8]+(c.frozen_turns?" · 冰冻"+c.frozen_turns+"回合":"");card.append(hp);
-      const attrs=document.createElement("div");attrs.textContent=["攻","防","速","敏","魔","抗","智"].map((label,i)=>label+(c.attrs[i]+36)).join(" ")+" 势"+c.momentum;card.append(attrs);
-      const skills=document.createElement("div");skills.className="arena2-skills";
-      c.skills.levels.forEach((level,id)=>{
-        if(!level||!catalog[id]?.name)return;
-        const badge=document.createElement("span");badge.className="arena2-skill"+(catalog[id].implemented?"":" is-pending");
-        badge.textContent=catalog[id].name+" "+level;
-        if(!catalog[id].implemented)badge.title="此技能效果仍待迁移，当前不参与2.0对战";
-        skills.append(badge);
-      });
-      card.append(skills);members.append(card);
+  function appendFrame(frame){
+    const view=arena2Frame(frame,states,catalog,frame.weather!==lastWeather);
+    for(const chunk of buildFrameRows(view,frame.round,states,playersById)){
+      const target=chunk.target==='battleRows'?log:chunk.target==='frameBody'?log.lastElementChild?.querySelector('.frame-body'):log.lastElementChild?.querySelector('.frame-body')?.lastElementChild;
+      target?.insertAdjacentHTML('beforeend',chunk.html);
     }
-    members.scrollTop=scroll;
+    lastWeather=frame.weather;render(frame.snapshot);
   }
 
   function pump(generation){
@@ -47,13 +50,11 @@ export function createArena2Workspace({host,loadApi,input,inputPanel,inputStatus
       for(let i=0;i<(speed==="turbo"?20:speed==="fast"?4:1);i++){
         const frame=session.step();
         if(!frame){stop();syncControls();message("2.0战斗已结束。");return;}
-        if(frame.weather!==lastWeather){lastWeather=frame.weather;row("第"+frame.round+"回合 · 天气："+({sandstorm:"沙尘暴",blizzard:"暴雪"}[frame.weather]??"晴天"),true);}
-        frame.events.forEach(event=>row("第"+frame.round+"回合 · "+event.text));
-        render(frame.snapshot);message("第"+frame.round+"回合 · "+({sandstorm:"沙尘暴",blizzard:"暴雪"}[frame.weather]??"晴天")+" · 无MP");
+        appendFrame(frame);message("第"+frame.round+"回合 · "+({sandstorm:"沙尘暴",blizzard:"暴雪"}[frame.weather]??"晴天")+" · 无MP");
         if(frame.done){
           stop();syncControls();
           const result=frame.truncated?"已达到回合上限，未分胜负":frame.winner_team===null?"本局结束":"第"+(frame.winner_team+1)+"队获胜";
-          message(result+" · 共"+frame.round+"回合");row(result,true);log.scrollTop=log.scrollHeight;return;
+          message(result+" · 共"+frame.round+"回合");log.scrollTop=log.scrollHeight;return;
         }
       }
       log.scrollTop=log.scrollHeight;
@@ -69,8 +70,13 @@ export function createArena2Workspace({host,loadApi,input,inputPanel,inputStatus
       const api=await loadApi();if(generation!==token||!visible)return;
       if(typeof api.Arena2Battle!=="function"||typeof api.Arena2Battle.prototype.step!=="function")throw new Error("请刷新页面以加载2.0引擎。");
       session=new api.Arena2Battle(raw,"",10000);catalog=api.arena2_skill_catalog();lastRaw=raw;
-      render(session.snapshot());log.replaceChildren();lastWeather=null;
-      row("2.0战斗开始 · 当前执行普攻、净化和舍身攻击；其他已登记技能效果仍待迁移。",true);
+      const snapshot=session.snapshot();
+      players=arena2States(snapshot).map((state,id)=>({...state,icon_png_base64:api.arena2_name_icon(snapshot.members[id].character.raw)}));
+      playersById=new Map(players.map(player=>[player.id,player]));iconStyle.textContent=buildIconClassCss(players);
+      states=[];members.replaceChildren();delete members.dataset.playerLayoutKey;
+      members.dataset.seedLine=raw.split(/\r?\n/).find(line=>line.startsWith("seed:"))?.slice(5)??"";
+      render(snapshot);log.replaceChildren();lastWeather=undefined;detail.hidden=true;
+      meta.textContent="当前执行普攻、净化和舍身攻击；其他已登记技能效果仍待迁移。";
       inputPanel.hidden=true;playing=true;speed="normal";syncControls();pump(generation);
     }catch(error){release();inputPanel.hidden=false;message(String(error?.message??error));}
     finally{if(generation===token)start.disabled=false;}

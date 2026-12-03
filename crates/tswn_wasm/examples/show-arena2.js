@@ -9,7 +9,7 @@ export function setupArena2Switch({ app, toggle, sidebar, onEnter = () => {}, on
         parent: sidebar.parentNode,
         next: sidebar.nextSibling,
         collapsed: app.classList.contains("settings-collapsed"),
-        inert: [...app.querySelectorAll(".battle-stage > .plist,.pbody-shell,.side-controls")]
+        inert: [...app.querySelectorAll(".battle-stage > .plist,.battle-stage > .pbody > .pbody-shell,.side-controls")]
           .map(element => [element, element.inert]),
         disabled: [...app.querySelectorAll("#rightControls button:not(#inputBtn):not(#pauseBtn):not(#normalBtn):not(#fastBtn):not(#turboBtn):not(#refreshBtn):not(#toggleControlsBtn),#rightControls input,#toggleSettingsBtn")]
           .map(element => [element, element.disabled]),
