@@ -38,7 +38,7 @@ pub fn physical_power(attack: i32, rng: &mut Random) -> i32 {
     b.sort_unstable();
     a[2].saturating_mul(b[1]).max(0)
 }
-pub(crate) fn dodged(accuracy: i32, evasion: i32, rng: &mut Random) -> bool {
+pub fn dodged(accuracy: i32, evasion: i32, rng: &mut Random) -> bool {
     let delta = 24 + evasion - accuracy;
     let chance = if delta < 7 {
         7

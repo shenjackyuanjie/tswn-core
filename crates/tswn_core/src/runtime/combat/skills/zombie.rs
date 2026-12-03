@@ -1,4 +1,8 @@
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, CompressedLegacyState, DEFAULT_CORE_MERGE_SKILL_EXPORT, DEFAULT_CORE_ZOMBIE_BLUEPRINT_ENTITY_EXPORT,
+    DEFAULT_CORE_ZOMBIE_SKILL_EXPORT, EntityIdx, PassivePause, PassiveRequest, PlrId, RunUpdates, RuntimeCorpseKind,
+    SkillHookPlan, SkillHookPlanEntry, SlotValue,
+};
 
 // 通过同一调用凭据捕获原版与武器技能，不复制效果公式。
 #[tswn_skill_capture::capture_skills(standard_zombie)]

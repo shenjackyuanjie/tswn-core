@@ -1,5 +1,9 @@
 //! RC 的抽卡、观察、成长与存活受击反雷共用原生行动和伤害链。
-use super::super::*;
+use crate::runtime::combat::{
+    BuiltinActiveSkill, CombatRuntime, DEFAULT_CORE_SUMMON_KIND_EXPORT, DamageSharePolicy, EntityIdx, EntityRecord,
+    PLAIN_BERSERK_STATE_KEY, PlayerKindFlags, PlayerTemplate, QueuedEffect, RunUpdate, RunUpdates, SkillLoadout, StateEntry,
+    StatePayload,
+};
 use crate::runtime::entity::RosmonticRuntime;
 
 const SMALL_KEY: &str = "小@rc";

@@ -1,6 +1,6 @@
 //! 咦 Boss 的固定数值、召唤与拜谢压制。
-use super::super::*;
-use super::yi::*;
+use super::yi::{BAIXIE, ID};
+use crate::runtime::combat::{EntityIdx, RunUpdates, RuntimeRunner, default_custom_runtime_import_config};
 
 fn battle() -> (RuntimeRunner, EntityIdx) {
     let config = default_custom_runtime_import_config().unwrap();

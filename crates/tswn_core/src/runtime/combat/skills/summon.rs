@@ -1,4 +1,9 @@
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_MINION_COUNTER_ENTITY_EXPORT, DEFAULT_CORE_SUMMON_BLUEPRINT_ENTITY_EXPORT,
+    DEFAULT_CORE_SUMMON_ENTITY_EXPORT, EntityIdx, EntityRecord, EntitySlotId, EntitySlotStorage, PLAIN_FIRE_STATE_KEY,
+    PLAIN_SAITAMA_BOSS_STATE_KEY, PlayerRuntime, PlayerTemplate, QueuedEffect, RunUpdates, RuntimeFrame, SkillLoadout, SlotValue,
+    StateStore,
+};
 
 // 通过同一调用凭据捕获原版与武器技能，不复制效果公式。
 #[tswn_skill_capture::capture_skills(standard_summon)]

@@ -1,4 +1,8 @@
-use super::super::*;
+use crate::runtime::combat::{
+    BuiltinActiveSkill, CombatRuntime, DEFAULT_CORE_HASTE_STATE_EXPORT, DEFAULT_CORE_IRON_STATE_EXPORT, DamageKind, EntityIdx,
+    EntityRecord, PLAIN_FIRE_STATE_KEY, PLAIN_HASTE_STATE_KEY, PLAIN_IRON_STATE_KEY, PlainAttackOnDamage, PlrId,
+    PreparedBuiltinSkillAction, PreparedTargetList, QueuedEffect, RunUpdate, RunUpdates, RuntimeFrame, StateEntry, StatePayload,
+};
 
 // 通过同一调用凭据捕获原版与武器技能，不复制效果公式。
 #[tswn_skill_capture::capture_skills(standard_offense)]
@@ -852,6 +856,7 @@ impl CombatRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runtime::RuntimeRunner;
 
     /// 测试辅助：推进至多 128 步并跳过纯空帧，返回下一可见批次及其胜者编号。
     fn next_visible_batch(runner: &mut RuntimeRunner) -> (RuntimeFrame, Option<usize>) {

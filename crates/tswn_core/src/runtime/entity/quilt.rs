@@ -1,5 +1,5 @@
 //! 被子衍生物的计数器与临时标记；随实体一起克隆与恢复。
-use super::super::EntityIdx;
+use crate::runtime::EntityIdx;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct QuiltMinionState {

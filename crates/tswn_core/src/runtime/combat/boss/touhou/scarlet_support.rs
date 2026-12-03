@@ -1,5 +1,9 @@
 //! 大妖精的支援与牺牲、红美铃的气和连拳、小恶魔的逆召唤。
-use super::super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_CHARM_STATE_EXPORT, DEFAULT_CORE_HASTE_STATE_EXPORT, DEFAULT_CORE_SUMMON_KIND_EXPORT,
+    DamageSharePolicy, EntityIdx, PLAIN_HASTE_STATE_KEY, PlainAttackOnDamage, PlayerTemplate, QueuedEffect, RunUpdate,
+    RunUpdates, SkillLoadout, StateEntry, StatePayload,
+};
 use crate::runtime::entity::RosmonticRuntime;
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(scarlet_support)]

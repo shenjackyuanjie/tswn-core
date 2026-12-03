@@ -3,7 +3,14 @@ pub mod methods;
 #[cfg(test)]
 pub mod tests;
 
-use super::super::*;
+use crate::runtime::combat::{
+    BuiltinActiveSkill, CombatRuntime, DEFAULT_CORE_COUNTER_SKILL_EXPORT, DEFAULT_CORE_DEFEND_SKILL_EXPORT,
+    DEFAULT_CORE_HIDE_SKILL_EXPORT, DEFAULT_CORE_MERGE_SKILL_EXPORT, DEFAULT_CORE_PROTECT_SKILL_EXPORT,
+    DEFAULT_CORE_REFLECT_SKILL_EXPORT, DEFAULT_CORE_RERAISE_SKILL_EXPORT, DEFAULT_CORE_SHIELD_SKILL_EXPORT,
+    DEFAULT_CORE_SUMMON_KIND_EXPORT, DEFAULT_CORE_UPGRADE_SKILL_EXPORT, DEFAULT_CORE_ZOMBIE_SKILL_EXPORT, DamageSharePolicy,
+    EntityIdx, PlayerKindFlags, PlayerRuntime, PlayerTemplate, PreparedBuiltinSkillAction, QueuedEffect, RunUpdate, RunUpdates,
+    SelectedBuiltinSkill,
+};
 use crate::runtime::entity::{RestaurantIngredient, RestaurantRuntime};
 use methods::METHODS;
 const ID: &str = "会员制餐厅";
@@ -169,7 +176,7 @@ impl CombatRuntime {
                 };
                 if event.dialogue
                     || event.skill_name.is_some()
-                    || super::super::skill_capture::captured_skill_name(&event.message).is_some()
+                    || crate::runtime::combat::skill_capture::captured_skill_name(&event.message).is_some()
                 {
                     return None;
                 }

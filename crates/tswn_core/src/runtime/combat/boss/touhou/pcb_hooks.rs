@@ -1,5 +1,8 @@
 //! 第二批东方 Boss 的行动计时、减伤、招架、受伤和复活钩子。
-use super::super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_SLOW_STATE_EXPORT, DamageKind, EntityIdx, PlainAttackOnDamage, RunUpdates, RuntimeDefendValue,
+    StateEntry, StatePayload,
+};
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(pcb_hooks)]
 impl CombatRuntime {

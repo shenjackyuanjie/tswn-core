@@ -1,5 +1,7 @@
 //! 咦 Boss 与衍生物拜谢：闪避反击、猴咦射日与 MP 压制。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_SUMMON_KIND_EXPORT, EntityIdx, PlayerTemplate, QueuedEffect, RunUpdate, RunUpdates,
+};
 use crate::runtime::entity::BaixieRuntime;
 
 /// Boss 名字。

@@ -93,7 +93,7 @@ mod tests {
         assert_eq!(serial, rank_distribution(raw, 128, None, 4).unwrap());
         assert_eq!(
             serial.counts[0][0],
-            super::super::win_rate_summary(raw, 128, None, 1).unwrap().wins
+            crate::cli_api::win_rate_summary(raw, 128, None, 1).unwrap().wins
         );
         assert_eq!((serial.total, serial.unresolved), (128, 0));
         for rank in 0..3 {

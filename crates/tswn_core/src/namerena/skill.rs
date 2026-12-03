@@ -778,8 +778,8 @@ fn normalize_skill_name(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::weapon::WeaponKind;
     use super::*;
+    use crate::namerena::weapon::WeaponKind;
 
     #[test]
     fn weapon_skills_append_to_the_legacy_lanes() {

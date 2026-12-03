@@ -1,5 +1,5 @@
 //! MD5大作战 Boss 的行动计数、展示数值与一次性垂死标记。
-use super::super::EntityIdx;
+use crate::runtime::EntityIdx;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Md5Runtime {

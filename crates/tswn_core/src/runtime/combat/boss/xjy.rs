@@ -5,7 +5,9 @@
 //! 队列，随机流与消息顺序与原版一致。
 #![allow(dead_code)]
 
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_SUMMON_KIND_EXPORT, EntityIdx, PlayerTemplate, QueuedEffect, RunUpdate, RunUpdates,
+};
 
 /// 角色名（小写键名）。
 pub const ID: &str = "新纪元";

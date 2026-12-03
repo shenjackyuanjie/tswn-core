@@ -15,8 +15,11 @@ use crate::runtime::{
     RuntimePlayerSnapshot, RuntimeRunner,
 };
 
-use super::dto::*;
 use crate::cli_api::CliApiResult;
+use crate::cli_api::battle::dto::{
+    BattleOptions, BattlePlayerState, BattleReplayClip, BattleReplayFrame, BattleReplayRow, BattleReplayTextPart, BattleResult,
+    BattleStatus, BattleStopReason, BattleUpdate, BattleUpdateParamPayload, SkillSnapshot,
+};
 
 /// 按名字渲染图标 base64；未启用 PNG 构建时内部契约要求不可达，公开入口必须先拒绝 include_icons。
 #[cfg(not(feature = "png_render"))]

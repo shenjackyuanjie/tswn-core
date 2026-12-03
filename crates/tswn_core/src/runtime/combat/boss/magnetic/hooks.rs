@@ -1,5 +1,7 @@
 //! 磁场角色的受击转阶段、复活、反击与可驱散计时。
-use super::super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_CLONE_KIND_EXPORT, EntityIdx, PlainAttackOnDamage, RunUpdates, RuntimeDefendValue,
+};
 // 被动触发同样保存技能入口，餐厅从真实日志重放当前实现。
 #[tswn_skill_capture::capture_skills(magnetic_hooks)]
 impl CombatRuntime {

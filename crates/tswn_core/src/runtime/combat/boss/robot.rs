@@ -1,5 +1,7 @@
 //! 故障 AI 在操作结算后反应，复用原生技能、状态和独立台词段。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, EntityIdx, PLAIN_BERSERK_STATE_KEY, RunUpdate, RunUpdates, StateEntry, StatePayload,
+};
 const DAMAGE: &[&str] = &[
     "🐋：用户生气了",
     "🐋：啧，用户直接爆粗了",
@@ -200,7 +202,7 @@ impl CombatRuntime {
                 .skill_name
                 .clone()
                 .or_else(|| events.iter().filter(|v| v.caster == source).find_map(|v| v.skill_name.clone()))
-                .or_else(|| super::super::skill_capture::captured_skill_name(&e.message))
+                .or_else(|| crate::runtime::combat::skill_capture::captured_skill_name(&e.message))
                 .unwrap_or_else(|| "普攻".to_owned());
             if shown.contains(&(source, robot)) {
                 e.message = "".into();
@@ -297,7 +299,8 @@ impl CombatRuntime {
                         call.caster = robot;
                         *call.caster_state = self.entities.get(robot).unwrap().runtime.clone();
                         self.restaurant_replay(&call, t, u);
-                    } else if let Some(k) = super::restaurant::SKILL_NAMES.iter().position(|s| *s == name) {
+                    } else if let Some(k) = crate::runtime::combat::boss::restaurant::SKILL_NAMES.iter().position(|s| *s == name)
+                    {
                         self.restaurant_cast(robot, Some(robot), k as u8, t, u);
                     }
                 }

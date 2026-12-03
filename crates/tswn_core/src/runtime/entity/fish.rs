@@ -1,5 +1,5 @@
 //! 沙冰鱼 Boss 的行动计数与魔力压制名单。
-use super::super::EntityIdx;
+use crate::runtime::EntityIdx;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FishRuntime {

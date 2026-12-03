@@ -1,5 +1,8 @@
 //! 地狱剑技、战神召唤及双方普攻后的协同追击。
-use super::super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_COUNTER_SKILL_EXPORT, DEFAULT_CORE_PROTECT_SKILL_EXPORT, EntityIdx, PLAIN_FIRE_STATE_KEY,
+    PlainAttackOnDamage, RunUpdates, SkillLoadout,
+};
 #[tswn_skill_capture::capture_skills(magnetic_hell)]
 impl CombatRuntime {
     pub fn magnetic_hell_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {

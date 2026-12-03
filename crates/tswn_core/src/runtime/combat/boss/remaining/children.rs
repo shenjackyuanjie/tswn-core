@@ -1,5 +1,5 @@
 //! 机械支援和游戏开发部伙伴均走原生召唤物死亡、伤害与归属链。
-use super::super::super::*;
+use crate::runtime::combat::{CombatRuntime, EntityIdx, PlainAttackOnDamage, RunUpdates};
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(remaining_children)]
 impl CombatRuntime {

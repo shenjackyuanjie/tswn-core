@@ -1,5 +1,5 @@
 //! 灵梦的结界和梦想天生，魔理沙的八卦炉、偷取与两段彗星。
-use super::super::super::*;
+use crate::runtime::combat::{CombatRuntime, EntityIdx, PlainAttackOnDamage, RunUpdates, StatePayload};
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(reimu_marisa)]
 impl CombatRuntime {

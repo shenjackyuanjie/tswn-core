@@ -1616,7 +1616,7 @@ impl CombatRuntime {
             }
         };
         #[cfg(feature = "effective-skill-stats")]
-        let mut scan = super::super::effective_skill_stats::Scan::new(self, actor, smart);
+        let mut scan = crate::runtime::effective_skill_stats::Scan::new(self, actor, smart);
         for active_index in 0..scan_len {
             let (fixed_lane, builtin_skill, level) = if let Some((cache, levels, levels_len)) = cached_scan {
                 // SAFETY: 两个指针来自 actor 当前 SkillLoadout。扫描失败路径只推进 RNG，
@@ -1663,18 +1663,22 @@ impl CombatRuntime {
                 if let Some(action) = self.prepare_plain_builtin_skill_action(actor, smart, selected) {
                     #[cfg(feature = "effective-skill-stats")]
                     {
-                        use super::super::effective_skill_stats::ScanResult;
+                        use crate::runtime::effective_skill_stats::ScanResult;
                         scan.record(builtin_skill, level, ScanResult::Committed);
                         scan.finish(true);
                     }
                     return Some(action);
                 }
                 #[cfg(feature = "effective-skill-stats")]
-                scan.record(builtin_skill, level, super::super::effective_skill_stats::ScanResult::NoTarget);
+                scan.record(
+                    builtin_skill,
+                    level,
+                    crate::runtime::effective_skill_stats::ScanResult::NoTarget,
+                );
             } else {
                 #[cfg(feature = "effective-skill-stats")]
                 {
-                    use super::super::effective_skill_stats::ScanResult;
+                    use crate::runtime::effective_skill_stats::ScanResult;
                     scan.record(
                         builtin_skill,
                         level,

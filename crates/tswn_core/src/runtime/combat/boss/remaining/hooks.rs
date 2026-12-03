@@ -1,5 +1,5 @@
 //! 最后一批 Boss 的指令、减伤和分阶段复活，反击标记阻断递归。
-use super::super::super::*;
+use crate::runtime::combat::{CombatRuntime, EntityIdx, PlainAttackOnDamage, RunUpdates, RuntimeDefendValue, RuntimeFrame};
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(remaining_hooks)]
 impl CombatRuntime {

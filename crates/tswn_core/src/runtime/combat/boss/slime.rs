@@ -1,4 +1,7 @@
-use super::super::*;
+use crate::runtime::combat::{
+    BuiltinActiveSkill, CloneBuildData, CombatRuntime, CompressedLegacyState, EntityIdx, PlayerTemplate, PreparedBattleInit,
+    RunUpdate, RunUpdates, RuntimeCorpseKind, SkillLoadout,
+};
 
 use crate::runtime::lang::{get_lang, keys};
 use crate::runtime::update::RunUpdateHp;

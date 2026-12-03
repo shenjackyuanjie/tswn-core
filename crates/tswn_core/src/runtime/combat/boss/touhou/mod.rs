@@ -12,7 +12,9 @@ pub mod scarlet_support;
 #[cfg(test)]
 pub mod tests;
 
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DamageKind, EntityIdx, PlainAttackOnDamage, PlayerKindFlags, RunUpdate, RunUpdates, StateEntry, StatePayload,
+};
 use crate::runtime::entity::RosmonticRuntime;
 
 // 自动记录实际技能入口，菜品直接重用此处实现。

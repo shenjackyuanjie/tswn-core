@@ -61,19 +61,21 @@ pub mod yi;
 pub mod yi_tests;
 pub mod yuri;
 
-impl super::CombatRuntime {
+use crate::runtime::combat::{CombatRuntime, EntityIdx, RunUpdate, RunUpdates};
+
+impl CombatRuntime {
     /// 将独立台词投影成带角色引用和语气的单独战报行。
     pub fn boss_structured_dialogue(
         &self,
-        actor: super::EntityIdx,
-        target: Option<super::EntityIdx>,
+        actor: EntityIdx,
+        target: Option<EntityIdx>,
         text: &'static str,
-        updates: &mut super::RunUpdates,
+        updates: &mut RunUpdates,
     ) {
         if updates.segment_had_updates() {
             updates.add_newline();
         }
-        let event = super::RunUpdate::new(text, actor.0 as usize, target.unwrap_or(actor).0 as usize, 1).as_dialogue();
+        let event = RunUpdate::new(text, actor.0 as usize, target.unwrap_or(actor).0 as usize, 1).as_dialogue();
         updates.add(if target.is_some() {
             event
         } else {

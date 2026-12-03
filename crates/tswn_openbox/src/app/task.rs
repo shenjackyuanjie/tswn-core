@@ -205,8 +205,8 @@ fn format_duration(secs: f64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::state::Tool;
     use super::*;
+    use crate::app::state::Tool;
 
     #[test]
     fn running_task_keeps_writing_to_the_page_that_started_it() {

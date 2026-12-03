@@ -1,5 +1,5 @@
 //! 琪露诺：冰属性攻击、逐技能概率与使用后变化的绝对零度。
-use super::super::*;
+use crate::runtime::combat::{CombatRuntime, DamageKind, EntityIdx, PlainAttackOnDamage, PlayerRuntime, RunUpdate, RunUpdates};
 
 pub const ID: &str = "cirno";
 

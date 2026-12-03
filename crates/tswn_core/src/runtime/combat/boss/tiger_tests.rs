@@ -1,6 +1,6 @@
 //! TigerStar 的固定属性与主要技能。
-use super::super::*;
 use crate::runtime::combat::boss::tiger::ID;
+use crate::runtime::combat::{EntityIdx, RunUpdates, RuntimeRunner, default_custom_runtime_import_config};
 
 fn battle() -> (RuntimeRunner, EntityIdx) {
     let config = default_custom_runtime_import_config().unwrap();

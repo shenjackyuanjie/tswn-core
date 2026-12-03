@@ -1,4 +1,7 @@
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_CHARM_STATE_EXPORT, EntityIdx, PLAIN_CHARM_STATE_KEY, PLAIN_COVID_INFECTION_STATE_KEY, ProcMask,
+    QueuedEffect, RunUpdates, RuntimeFrame, RuntimeRunner, SkillPriority, StateEntry, StatePayload,
+};
 
 /// 测试辅助：推进 RNG 直到下一随机字节等于 `roll`，最多尝试 4096 次。
 fn set_next_roll(runtime: &mut CombatRuntime, roll: u8) {

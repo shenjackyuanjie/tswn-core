@@ -42,7 +42,7 @@ fn rv_reflection_chain_stops_and_charms_save_lethal_hits() {
     assert_eq!(rt.ros_state(a).rv_charms, 0);
 }
 
-use super::super::*;
+use crate::runtime::combat::{EntityIdx, RunUpdates, RuntimeRunner, default_custom_runtime_import_config};
 fn battle() -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let r = RuntimeRunner::from_custom_mixed_namerena_raw(
         "ReturnVoid@!\n\nalpha\n\nseed:rv".to_owned(),

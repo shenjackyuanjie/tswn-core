@@ -1,5 +1,8 @@
 //! 涵虚的主动技能、实际失血被动和菜的倒计时均进入原生战斗快照。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_SUMMON_KIND_EXPORT, DamageSharePolicy, EntityIdx, EntityRecord, PlainAttackOnDamage,
+    PlayerTemplate, QueuedEffect, RunUpdate, RunUpdates,
+};
 use crate::runtime::entity::RosmonticRuntime;
 const VEGETABLE: &str = "菜@ReturnVoid";
 

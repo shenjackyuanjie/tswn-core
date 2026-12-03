@@ -1,5 +1,5 @@
 //! 冴月麟的八段台词与 megia 的两阶段剑技。
-use super::super::*;
+use crate::runtime::combat::{CombatRuntime, DamageKind, EntityIdx, PlainAttackOnDamage, PlayerKindFlags, RunUpdate, RunUpdates};
 
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(rosmontic)]

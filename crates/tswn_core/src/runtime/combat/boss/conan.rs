@@ -1,5 +1,5 @@
 //! 柯南（conan）Boss：推理阶段选敌与秒杀处决。
-use super::super::*;
+use crate::runtime::combat::{CombatRuntime, EntityIdx, PreparedTargetList, RunUpdate, RunUpdates};
 use crate::runtime::lang::keys;
 
 // 自动记录实际技能入口，菜品直接重用此处实现。

@@ -5,7 +5,7 @@ pub mod ironbird;
 #[cfg(test)]
 pub mod tests;
 
-use super::super::*;
+use crate::runtime::combat::{CombatRuntime, EntityIdx, PlainAttackOnDamage, PlayerKindFlags, PlayerTemplate, RunUpdates};
 use crate::runtime::entity::MagneticRuntime;
 #[tswn_skill_capture::capture_skills(magnetic)]
 impl CombatRuntime {

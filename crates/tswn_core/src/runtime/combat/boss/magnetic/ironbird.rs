@@ -1,5 +1,5 @@
 //! 亚飞Ⅲ模拟实际角色的技能表，修复和改造始终作用于其自己的模拟名单。
-use super::super::super::*;
+use crate::runtime::combat::{CombatRuntime, DamageSharePolicy, EntityIdx, QueuedEffect, RunUpdates};
 use crate::runtime::entity::RosmonticRuntime;
 #[tswn_skill_capture::capture_skills(magnetic_ironbird)]
 impl CombatRuntime {

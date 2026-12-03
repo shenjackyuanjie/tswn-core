@@ -1,6 +1,6 @@
 //! MD5大作战的固定属性、展示数值与主要技能播报。
-use super::super::*;
 use crate::runtime::combat::boss::md5::{ID, SKILL_LEVEL, SKILLS};
+use crate::runtime::combat::{EntityIdx, RunUpdate, RunUpdates, RuntimeRunner, default_custom_runtime_import_config};
 
 fn battle() -> (RuntimeRunner, EntityIdx) {
     let config = default_custom_runtime_import_config().unwrap();

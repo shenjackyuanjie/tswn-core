@@ -1,7 +1,9 @@
 //! 餐厅的真实技能、免疫与快照回放回归。
-use super::super::super::*;
 use super::methods::METHODS;
 use super::{PLAIN_ATTACK, SKILL_NAMES};
+use crate::runtime::combat::{
+    EntityIdx, PLAIN_BERSERK_STATE_KEY, RunUpdate, RunUpdates, RuntimeRunner, StateEntry, default_custom_runtime_import_config,
+};
 use crate::runtime::entity::RestaurantIngredient;
 fn battle(names: &str) -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let r = RuntimeRunner::from_custom_mixed_namerena_raw(

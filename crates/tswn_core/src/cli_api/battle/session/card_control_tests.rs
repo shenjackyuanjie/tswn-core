@@ -181,7 +181,8 @@ fn streaming_resume_matches_batch_and_potions_expire_per_actor() {
     assert!(overlap, "两个角色的药水必须能同时生效");
     assert!(counts.values().all(|n| *n >= 2));
     let replay =
-        super::super::battle_replay_with_actions(RAW, options(), &crate::runtime::decode_actions(&commands).unwrap()).unwrap();
+        crate::cli_api::battle::battle_replay_with_actions(RAW, options(), &crate::runtime::decode_actions(&commands).unwrap())
+            .unwrap();
     assert_eq!(replay.frames, frames);
     assert_eq!(replay.final_states, session.current_states());
     assert_eq!(replay.paused_actor, session.paused_actor());
@@ -218,7 +219,7 @@ fn replay_accepts_commands_for_clones_created_after_initialization() {
         session.submit_action(actor, skill, mp).unwrap();
         commands.extend([actor as u32, skill, mp]);
         frames.extend(pause(&mut session));
-        let replay = super::super::battle_replay_with_actions(
+        let replay = crate::cli_api::battle::battle_replay_with_actions(
             raw,
             replay_options.clone(),
             &crate::runtime::decode_actions(&commands).unwrap(),
