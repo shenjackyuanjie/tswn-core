@@ -8,6 +8,7 @@
 
 - **独立随机流与 9 项属性构建**：`Character::from_name(raw)` 按 `name@team` 派生 9 项属性 `attrs: [u32; 9]`（顺序为攻、防、速、敏、魔、抗、智、势、HP；其中「势」取自智后三数中位数，经 `momentum_from_raw` 换算为 `36..=255` 原生显示值并记录在 `momentum` 字段）与 70 槽技能表；**已移除 MP 字段与门槛限制**，增益状态记录于 `positive: PositiveEffects`；包括 `@!` 在内的所有后缀只作为普通队伍字符串参与派生。
 - **70 槽技能容量与洗牌池**：`skills::SKILL_CAPACITY` 为 `70`。编号 `0..35` 保留原版 35 个技能名称，`35`（`skills::SACRIFICE`）为「舍身攻击」，`36..70` 预留为空；洗牌池由已注册项加 5 个空位组成，目录另标注物理 / 法术 `DamageType`。`SkillSet::select` / `select_where` 仅按名字顺序、熟练度与合法性抽选，不消耗资源。
+- **主动技能执行**：`actions`、`active_skills` 与 `status` 接通0～24号原版主动技能及35号舍身攻击，统一处理合法目标、命中、控制、恢复、多段攻击及召唤。技能只按原有熟练度扫描；25～34号被动槽不参与此扫描，其被动钩子尚待迁移。
 - **物法伤害链、确定性天气、净化与逐回合执行**：
   - `damage::{DamageType, DamageCause, DamageRequest, apply}` 统一物理与法术两类实际伤害入口，并在天气条件满足时结算冰冻或回避；
   - `weather::{WEATHER_CAPACITY, WeatherKind, WeatherPlan, catalog}` 基于规范排序的初始参战阵容、固定 seed 与最高势预生成沙尘暴 / 暴雪 / 飓风 / 暴雨排程；
@@ -24,6 +25,7 @@
 | `skills::{SKILL_CAPACITY, SACRIFICE, NAMES, is_active, catalog, SkillDefinition, SkillSet}` | 70 槽目录（含 `damage_type`）、熟练度生成与无 MP `SkillSet::select` / `select_where` |
 | `damage::{DamageType, DamageCause, DamageRequest, DamageResult, skill_can_hit, apply}` | 物理 / 法术两类伤害结算与天气效果入口 |
 | `weather::{WEATHER_CAPACITY, WeatherKind, WeatherSlot, WeatherSegment, WeatherPlan, catalog}` | 35 槽天气目录（沙尘暴 / 暴雪 / 飓风 / 暴雨）与开局确定性天气排程 |
+| `actions` / `active_skills` / `status` | 主动技能、逐段HP事件、召唤实体和控制状态；冰冻日志以本次伤害结果为准 |
 | `purify::{SKILL_ID, DAMAGE_MULTIPLIER, PurifyOutcome, resolve}` | 净化（1.5 倍法术威力补偿与驱散增益）独立结算 |
 | `battle::{Battle, Snapshot, Member}` 与 `runner::{Event, Step}` | 2.0 独立战斗上下文与 `step()` / `is_done()` 逐回合推进（按有效速度直接抽取行动者，无 MP/SP） |
 | `combat::{physical_power, dodged, sacrifice, sacrifice_with_weather, SacrificeOutcome}` | 物理威力计算、回避判定与舍身攻击结算 |

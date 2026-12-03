@@ -127,7 +127,8 @@ fn storm_misses_hostile_skills_but_preserves_friendly_skills_and_existing_damage
             },
             Some(WeatherKind::Sandstorm),
         );
-        assert_eq!(r.actual, 20);
+        assert_eq!(r.actual, if cause == DamageCause::BasicAttack { 0 } else { 20 });
+        assert_eq!(r.weather_evaded, cause == DamageCause::BasicAttack);
     }
 }
 #[test]

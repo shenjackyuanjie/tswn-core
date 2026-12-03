@@ -71,7 +71,7 @@ pub fn sacrifice_with_weather(
     if weather == Some(WeatherKind::Downpour) {
         return Err("暴雨期间无法发动技能".into());
     }
-    let power = physical_power(actor.attrs[0] as i32, rng);
+    let power = (f64::from(physical_power(actor.stat(0), rng)) * actor.attack_multiplier()).ceil() as i32;
     let defended = (f64::from(power) / (f64::from(actor.attrs[1]) + 64.0)).ceil() as i32;
     let own = damage::apply(
         actor,

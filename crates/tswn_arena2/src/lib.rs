@@ -1,4 +1,6 @@
 //! 名字竞技场2.0的独立规则入口，不链接原版引擎或任何特殊角色实现。
+pub mod actions;
+pub mod active_skills;
 #[cfg(test)]
 mod attribute_tests;
 pub mod battle;
@@ -7,7 +9,10 @@ pub mod damage;
 pub mod purify;
 pub mod rng;
 pub mod runner;
+#[cfg(test)]
+mod skill_frequency_tests;
 pub mod skills;
+pub mod status;
 pub mod weather;
 #[cfg(test)]
 mod weather_action_tests;
@@ -23,6 +28,9 @@ pub struct PositiveEffects {
     pub haste_bonus: i32,
     pub haste_turns: u8,
     pub charge: bool,
+    pub charge_turns: u8,
+    pub iron_turns: u8,
+    pub accumulate: bool,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Character {
@@ -34,6 +42,9 @@ pub struct Character {
     pub hp: i32,
     /// 2.0不含MP，增益由独立字段保存供净化驱散。
     pub positive: PositiveEffects,
+    /// 原版控制和持续效果由独立状态保存，不恢复MP或SP字段。
+    pub negative: status::NegativeEffects,
+    pub pending_backstab: Option<usize>,
     /// 势从智后的下一组三数中位数计算，显示时不缩回36～100。
     pub momentum: u8,
     /// 按角色下一次行动机会消耗，不按日志或画面刷新消耗。
@@ -80,6 +91,8 @@ impl Character {
             team: team.into(),
             hp: attrs[8] as i32,
             positive: PositiveEffects::default(),
+            negative: status::NegativeEffects::default(),
+            pending_backstab: None,
             attrs,
             momentum: attrs[7] as u8,
             frozen_turns: 0,

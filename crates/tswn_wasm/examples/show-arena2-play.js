@@ -1,7 +1,7 @@
 import { renderPlayers, statsPanelHtml, buildFrameRows } from "./show-render.js?v=20261203-weather-sp";
 import { buildIconClassCss } from "./show-utils.js?v=20261119-id-prefix";
 import { buildPlayerDetailHtml } from "./show-detail.js?v=20261203-weather-sp";
-import { arena2States, arena2Frame, arena2Weather } from "./show-arena2-view.js?v=20261203-weather-sp";
+import { arena2States, arena2Frame, arena2Weather } from "./show-arena2-view.js?v=20261203-skills-fix";
 
 /** 复用原版输入、状态表和结构化日志，2.0只拥有独立战斗状态。 */
 export function createArena2Workspace({host,loadApi,input,inputPanel,inputStatus,start,pause,normal,fast,turbo,refresh}) {
@@ -76,7 +76,7 @@ export function createArena2Workspace({host,loadApi,input,inputPanel,inputStatus
       states=[];members.replaceChildren();delete members.dataset.playerLayoutKey;
       members.dataset.seedLine=raw.split(/\r?\n/).find(line=>line.startsWith("seed:"))?.slice(5)??"";
       render(snapshot);log.replaceChildren();lastWeather=undefined;detail.hidden=true;
-      meta.textContent="当前执行普攻、净化和舍身攻击；其他已登记技能效果仍待迁移。";
+      meta.textContent="主动技能按名字熟练度发动；暴雨期间禁用。";
       inputPanel.hidden=true;playing=true;speed="normal";syncControls();pump(generation);
     }catch(error){release();inputPanel.hidden=false;message(String(error?.message??error));}
     finally{if(generation===token)start.disabled=false;}

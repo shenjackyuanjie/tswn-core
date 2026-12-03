@@ -7,7 +7,7 @@
  * @typedef {import("./show-types.js").InvolvedSet} InvolvedSet
  */
 
-import { createArena2Workspace } from "./show-arena2-play.js?v=20261203-weather-sp";
+import { createArena2Workspace } from "./show-arena2-play.js?v=20261203-skills-fix";
 import { setupArena2Switch } from "./show-arena2.js?v=20261203-weather-sp";
 import { createShowPlayback } from "./show-playback.js";
 import { createThemeControls, setupPlayerHighlight, isEditableKeyTarget, copyTextToClipboard } from "./show-ui.js";

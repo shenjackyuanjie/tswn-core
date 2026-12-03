@@ -39,3 +39,21 @@ test('天气独占一行，名称后显示该段的实际效果',()=>{
   assert.ok(weatherText.startsWith('天气：'+arena2Weather(kind).name+'——'));
  }
 });
+
+test('多段技能使用明确的事件主体与逐段HP，召唤物沿用本体头像',()=>{
+ const child={...member('child'),owner_id:0,minion_kind:'clone'};
+ const next={members:[member('受到15点<script>',97),member('robot',85),child]};
+ const frame={round:2,skill:0,weather:null,snapshot:next,events:[
+  {caster:1,target:0,subject:0,text:snapshot.members[0].character.raw+'受到3点法术伤害',damage:3,hp_before:100,hp_after:97},
+  {caster:0,target:1,subject:0,skill:0,text:snapshot.members[0].character.raw+'使用火球术',damage:null},
+  {caster:0,target:1,subject:1,text:'robot@!受到15点法术伤害',damage:15,hp_before:100,hp_after:85},
+  {caster:0,target:2,subject:2,text:'child@!加入战斗',damage:null},
+ ]};
+ const view=arena2Frame(frame,arena2States(snapshot),[{name:'火球术'}]);
+ assert.equal(view.rows[0].clips[1].parts[0].player_id,0);
+ assert.equal(view.rows[0].clips[2].parts[0].hp_before,100);
+ assert.equal(view.rows[0].clips[2].parts[0].hp_after,85);
+ assert.equal(view.states[2].icon_class_id,view.states[0].icon_class_id);
+ const html=buildFrameRows(view,2,arena2States(snapshot),new Map(view.states.map(s=>[s.id,s]))).map(c=>c.html).join('');
+ assert.match(html,/skill-token[^>]*>火球术/);assert.match(html,/child/);assert.doesNotMatch(html,/<script>/);
+});

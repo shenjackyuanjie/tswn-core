@@ -41,12 +41,14 @@ pub const NAMES: [&str; 36] = [
     "隐匿",
     "舍身攻击",
 ];
+/// 当前原版主动技能与舍身攻击均有独立结算；被动槽不参与行动抽选。
+pub fn implemented(id: usize) -> bool { is_active(id) }
 pub fn is_active(id: usize) -> bool { id < 25 || id == SACRIFICE }
 /// 沿用原版攻/魔威力来源；反弹由实际反弹的伤害事件继承类型。
 pub fn damage_type(id: usize) -> Option<crate::damage::DamageType> {
     use crate::damage::DamageType::{Physical, Spell};
     match id {
-        0..=5 | 8 | 10 | 14 | 17 => Some(Spell),
+        0..=5 | 8 | 9 | 10 | 14 | 17 => Some(Spell),
         6 | 7 | 21 | 30 | 35 => Some(Physical),
         _ => None,
     }
@@ -68,7 +70,7 @@ pub fn catalog() -> Vec<SkillDefinition> {
             id,
             name: NAMES.get(id).copied(),
             active: is_active(id),
-            implemented: matches!(id, 17 | 35),
+            implemented: implemented(id),
             damage_type: damage_type(id),
         })
         .collect()
@@ -110,6 +112,12 @@ impl SkillSet {
         }
         order.retain(|&id| id < NAMES.len());
         Self { levels, order }
+    }
+    /// 生命周期技能可衰减已有熟练度，不改变名字初始生成或技能顺序。
+    pub fn set_level(&mut self, id: usize, level: u32) {
+        if let Some(value) = self.levels.get_mut(id) {
+            *value = level;
+        }
     }
     pub fn levels(&self) -> &[u32] { &self.levels }
     pub fn level(&self, id: usize) -> Option<u32> { self.levels.get(id).copied() }

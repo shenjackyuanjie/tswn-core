@@ -1,8 +1,7 @@
-//! 2.0独立逐回合执行器；未迁移的技能效果不冒充已实现，不调用旧版战斗。
+//! 2.0独立逐回合执行器，按熟练度扫描全部已接入主动技能。
 use crate::{
     battle::{Battle, Snapshot},
-    combat,
-    damage::{DamageCause, DamageType},
+    damage::DamageType,
     weather::WeatherKind,
 };
 use serde::Serialize;
@@ -10,9 +9,13 @@ use serde::Serialize;
 pub struct Event {
     pub caster: usize,
     pub target: Option<usize>,
+    pub subject: usize,
+    pub skill: Option<usize>,
     pub text: String,
     pub damage: Option<i32>,
     pub damage_type: Option<DamageType>,
+    pub hp_before: Option<i32>,
+    pub hp_after: Option<i32>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Step {
@@ -26,34 +29,32 @@ pub struct Step {
     pub done: bool,
     pub truncated: bool,
 }
-fn event(caster: usize, target: Option<usize>, text: String, damage: Option<i32>, kind: Option<DamageType>) -> Event {
-    Event {
-        caster,
-        target,
-        text,
-        damage,
-        damage_type: kind,
-    }
-}
 impl Battle {
     pub fn winner_team(&self) -> Option<usize> {
-        let mut teams = self.members.iter().filter(|m| m.character.hp > 0).map(|m| m.team_index);
+        let mut teams = self
+            .members
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.character.hp > 0 && m.minion_kind.as_deref() != Some("phantom"))
+            .map(|(id, _)| self.effective_team(id));
         let first = teams.next()?;
         teams.all(|team| team == first).then_some(first)
     }
     pub fn is_done(&self) -> bool {
         self.finished || self.members.iter().all(|m| m.character.hp <= 0) || self.winner_team().is_some()
     }
-    /// 每步按存活者的有效速度直接抽行动者，无行动点累积或消耗。
+    /// 有效速度直接用作抽样权重，加速和迟缓不需要行动点字段。
     pub fn choose_actor(&mut self) -> Option<usize> {
         let weights: Vec<usize> = self
             .members
             .iter()
             .map(|m| {
-                if m.character.hp <= 0 {
+                let c = &m.character;
+                if c.hp <= 0 {
                     0
                 } else {
-                    (i64::from(m.character.attrs[2]) + 160 + i64::from(m.character.positive.haste_bonus)).clamp(1, 65535) as usize
+                    let speed = (i64::from(c.attrs[2]) + 160 + i64::from(c.positive.haste_bonus)).clamp(1, 65535);
+                    (if c.negative.slow_turns > 0 { speed / 2 } else { speed }).max(1) as usize
                 }
             })
             .collect();
@@ -71,142 +72,95 @@ impl Battle {
             }
         })
     }
-    /// 冰冻只跳过被抽到的这次行动机会。
     pub fn step(&mut self) -> Result<Option<Step>, String> {
         if self.is_done() {
             return Ok(None);
+        }
+        // 幻影随本体消失；稳定实体编号供回放、状态与召唤归属共同使用。
+        for id in 0..self.members.len() {
+            if self.members[id].minion_kind.as_deref() == Some("phantom")
+                && self.members[id].owner_id.is_some_and(|owner| self.members[owner].character.hp <= 0)
+            {
+                self.members[id].character.hp = 0;
+            }
         }
         let actor = self.choose_actor();
         let weather = self.weather();
         let mut events = Vec::new();
         let mut selected = None;
         if let Some(a) = actor {
-            let name = self.members[a].character.raw.clone();
-            if !self.begin_action(a)? {
-                events.push(event(a, None, format!("{name}被冰冻，跳过本次行动"), None, None));
-            } else {
-                let foes: Vec<_> = self
-                    .members
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(id, m)| (m.character.hp > 0 && m.team_index != self.members[a].team_index).then_some(id))
-                    .collect();
-                if !foes.is_empty() {
-                    let t = foes[self.action_rng.range(foes.len())];
-                    let target_name = self.members[t].character.raw.clone();
-                    let c = &self.members[a].character;
-                    // 暴雨直接普攻，禁止技能抽选和对应的熟练度随机消费。
-                    if weather != Some(WeatherKind::Downpour) {
-                        selected = c.skills.select_where(&mut self.action_rng, |id| id == 17 || (id == 35 && c.hp > 1));
+            let before = self.members[a].character.clone();
+            self.tick_poison(a, &mut events)?;
+            if self.members[a].character.hp > 0 {
+                if !self.begin_action(a)? {
+                    self.note(a, a, "被冰冻，跳过本次行动", &mut events);
+                } else if self.members[a].character.negative.berserk_turns > 0 {
+                    let targets: Vec<_> = self
+                        .members
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(id, m)| (id != a && m.character.hp > 0).then_some(id))
+                        .collect();
+                    if let Some(t) = self.pick(&targets) {
+                        self.basic_attack(a, t, &mut events)?;
                     }
-                    match selected {
-                        Some(35) => {
-                            let result = self.sacrifice(a, t)?;
-                            events.push(event(a, Some(t), format!("{name}发动舍身攻击"), None, None));
-                            events.push(event(
-                                a,
-                                Some(a),
-                                format!("{name}受到{}点物理自伤", result.self_damage),
-                                Some(result.self_damage),
-                                Some(DamageType::Physical),
-                            ));
-                            events.push(event(
-                                a,
-                                Some(t),
-                                if result.target_dodged {
-                                    format!("{target_name}回避了攻击")
-                                } else {
-                                    format!("{target_name}受到{}点物理伤害", result.target_damage)
-                                },
-                                Some(result.target_damage),
-                                Some(DamageType::Physical),
-                            ));
+                } else {
+                    // 天气先限制技能合法性；普通熟练度只抽一次，不额外添加MP/SP门槛。
+                    let pending = self.members[a]
+                        .character
+                        .pending_backstab
+                        .filter(|&t| t < self.members.len() && self.members[t].character.hp > 0);
+                    if weather != Some(WeatherKind::Downpour) && pending.is_some() {
+                        let t = pending.unwrap();
+                        self.members[a].character.pending_backstab = None;
+                        selected = Some(21);
+                        self.announce(a, t, 21, &mut events);
+                        let mut power = 0.0f64;
+                        for _ in 0..3 {
+                            power = power.max(self.power(a, DamageType::Physical));
                         }
-                        Some(17) => {
-                            let result = self.purify(a, t)?;
-                            events.push(event(a, Some(t), format!("{name}使用净化"), None, None));
-                            events.push(event(
-                                a,
-                                Some(t),
-                                if result.dodged {
-                                    format!("{target_name}回避了净化")
+                        self.strike_power(a, t, Some(21), DamageType::Physical, power * 4.0, 0, true, &mut events)?;
+                    } else {
+                        let targets: Vec<Vec<usize>> = (0..crate::skills::SKILL_CAPACITY)
+                            .map(|id| {
+                                if crate::skills::implemented(id) {
+                                    self.skill_targets(a, id)
                                 } else {
-                                    format!("{target_name}受到{}点法术伤害", result.damage.actual)
-                                },
-                                Some(result.damage.actual),
-                                Some(DamageType::Spell),
-                            ));
-                            if result.dispelled {
-                                events.push(event(a, Some(t), format!("{target_name}的增益被驱散"), None, None));
+                                    Vec::new()
+                                }
+                            })
+                            .collect();
+                        if weather != Some(WeatherKind::Downpour) {
+                            selected = self.members[a]
+                                .character
+                                .skills
+                                .select_where(&mut self.action_rng, |id| !targets[id].is_empty());
+                        }
+                        if let Some(id) = selected {
+                            let t = self.pick(&targets[id]).expect("合法技能应至少有一个目标");
+                            self.cast_skill(a, t, id, &mut events)?;
+                        } else {
+                            let foes = self.candidates(a, false, true);
+                            if let Some(t) = self.pick(&foes) {
+                                self.basic_attack(a, t, &mut events)?;
                             }
                         }
-                        _ => {
-                            let c = &self.members[a].character;
-                            let target = &self.members[t].character;
-                            let spell = f64::from(c.attrs[4]) / f64::from(target.attrs[5] + 64)
-                                > f64::from(c.attrs[0]) / f64::from(target.attrs[1] + 64);
-                            let kind = if spell { DamageType::Spell } else { DamageType::Physical };
-                            let attack = c.attrs[if spell { 4 } else { 0 }] as i32;
-                            let power = combat::physical_power(attack, &mut self.action_rng);
-                            let divisor = target.attrs[if spell { 5 } else { 1 }] + 64;
-                            let missed = if spell {
-                                combat::dodged(
-                                    (c.attrs[4] + c.attrs[3]) as i32,
-                                    (target.attrs[5] + target.attrs[3]) as i32,
-                                    &mut self.action_rng,
-                                )
-                            } else {
-                                combat::dodged(c.attrs[3] as i32, target.attrs[3] as i32, &mut self.action_rng)
-                            };
-                            let amount = if missed {
-                                0
-                            } else {
-                                (f64::from(power) / f64::from(divisor)).ceil() as i32
-                            };
-                            let r = self.deal_damage(a, t, amount, kind, DamageCause::BasicAttack)?;
-                            let label = if spell { "法术" } else { "物理" };
-                            events.push(event(a, Some(t), format!("{name}发起{label}攻击"), None, None));
-                            events.push(event(
-                                a,
-                                Some(t),
-                                if missed {
-                                    format!("{target_name}回避了攻击")
-                                } else {
-                                    format!("{target_name}受到{}点{label}伤害", r.actual)
-                                },
-                                Some(r.actual),
-                                Some(kind),
-                            ));
-                        }
-                    }
-                    if self.members[t].character.hp <= 0 {
-                        events.push(event(a, Some(t), format!("{target_name}被击倒了"), None, None));
-                    }
-                    if self.members[t].character.frozen_turns > 0 && self.members[t].character.hp > 0 {
-                        events.push(event(a, Some(t), format!("{target_name}处于冰冻状态"), None, None));
                     }
                 }
             }
-            let positive = &mut self.members[a].character.positive;
-            if positive.haste_turns > 0 {
-                positive.haste_turns -= 1;
-                if positive.haste_turns == 0 {
-                    positive.haste_bonus = 0;
-                }
-            }
+            self.tick_statuses(a, &before);
         }
         let winner_team = self.winner_team();
         let truncated = winner_team.is_none() && self.round >= self.weather_plan.max_rounds;
         let done = winner_team.is_some() || truncated;
         self.finished = done;
-        let snapshot = self.snapshot();
-        let step = Step {
+        let frame = Step {
             round: self.round,
             weather,
             actor,
             skill: selected,
             events,
-            snapshot,
+            snapshot: self.snapshot(),
             winner_team,
             done,
             truncated,
@@ -214,7 +168,7 @@ impl Battle {
         if !done {
             self.round += 1;
         }
-        Ok(Some(step))
+        Ok(Some(frame))
     }
 }
 #[cfg(test)]

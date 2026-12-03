@@ -27,6 +27,14 @@ pub struct DamageResult {
 pub fn skill_can_hit(weather: Option<WeatherKind>, hostile: bool) -> bool {
     weather != Some(WeatherKind::Downpour) && !(weather == Some(WeatherKind::Sandstorm) && hostile)
 }
+/// 沙尘暴阻止全部普攻及敌对新技能，已经存在的持续伤害照常结算。
+pub fn weather_blocks_damage(weather: Option<WeatherKind>, cause: DamageCause, hostile: bool) -> bool {
+    match cause {
+        DamageCause::BasicAttack => weather == Some(WeatherKind::Sandstorm),
+        DamageCause::Skill(_) | DamageCause::Reflection => !skill_can_hit(weather, hostile),
+        DamageCause::Ongoing => false,
+    }
+}
 pub struct DamageRequest {
     pub amount: i32,
     pub damage_type: DamageType,
@@ -35,8 +43,7 @@ pub struct DamageRequest {
     pub minimum_hp: i32,
 }
 pub fn apply(target: &mut Character, request: DamageRequest, weather: Option<WeatherKind>) -> DamageResult {
-    let weather_evaded =
-        matches!(request.cause, DamageCause::Skill(_) | DamageCause::Reflection) && !skill_can_hit(weather, request.hostile);
+    let weather_evaded = weather_blocks_damage(weather, request.cause, request.hostile);
     // 飓风在护盾和减伤之前放大指定类别的伤害，自伤、持续伤害和反弹共用此处。
     let multiplier = if weather.and_then(WeatherKind::boosted_damage) == Some(request.damage_type) {
         2
@@ -47,7 +54,8 @@ pub fn apply(target: &mut Character, request: DamageRequest, weather: Option<Wea
     let actual = if weather_evaded || target.hp <= 0 {
         0
     } else {
-        let defended = attempted.saturating_sub(target.positive.iron.max(0));
+        // 减伤后的伤害必须钳制为零，负数吸收量会反向凭空增加护盾。
+        let defended = attempted.saturating_sub(target.positive.iron.max(0)).max(0);
         let absorbed = defended.min(target.positive.shield.max(0));
         target.positive.shield -= absorbed;
         (defended - absorbed).min((target.hp - request.minimum_hp.max(0)).max(0))

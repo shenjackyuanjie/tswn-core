@@ -33,13 +33,14 @@ pub fn resolve(
     if weather == Some(WeatherKind::Downpour) {
         return Err("暴雨期间无法发动技能".into());
     }
-    let base_power = combat::physical_power(actor.attrs[4] as i32, rng);
+    let base_power = combat::physical_power(actor.stat(4), rng);
     let missed = !damage::skill_can_hit(weather, hostile)
         || combat::dodged(actor.attrs[4] as i32, (target.attrs[3] + target.attrs[5]) as i32, rng);
     let amount = if missed {
         0
     } else {
-        (f64::from(base_power) * DAMAGE_MULTIPLIER / (f64::from(target.attrs[5]) + 64.0)).ceil() as i32
+        (f64::from(base_power) * actor.attack_multiplier() * DAMAGE_MULTIPLIER / (f64::from(target.attrs[5]) + 64.0)).ceil()
+            as i32
     };
     let damage = damage::apply(
         target,
@@ -55,6 +56,7 @@ pub fn resolve(
     let dispelled = damage.actual > 0 && target.positive != PositiveEffects::default();
     if damage.actual > 0 {
         target.positive = PositiveEffects::default();
+        target.pending_backstab = None;
     }
     Ok(PurifyOutcome {
         base_power,

@@ -12,6 +12,8 @@ use serde::Serialize;
 pub struct Member {
     pub team_index: usize,
     pub character: Character,
+    pub owner_id: Option<usize>,
+    pub minion_kind: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Snapshot {
@@ -93,6 +95,8 @@ impl Battle {
                 group.into_iter().map(move |character| Member {
                     team_index: team,
                     character,
+                    owner_id: None,
+                    minion_kind: None,
                 })
             })
             .collect();
@@ -120,9 +124,9 @@ impl Battle {
         Ok(())
     }
     fn check_pair(&self, actor: usize, target: usize) -> Result<bool, String> {
-        let a = self.members.get(actor).ok_or("使用者编号无效")?;
-        let t = self.members.get(target).ok_or("目标编号无效")?;
-        Ok(a.team_index != t.team_index)
+        self.members.get(actor).ok_or("使用者编号无效")?;
+        self.members.get(target).ok_or("目标编号无效")?;
+        Ok(self.effective_team(actor) != self.effective_team(target))
     }
     /// 冰冻只消耗受影响角色自己的下一次行动机会。
     pub fn begin_action(&mut self, actor: usize) -> Result<bool, String> {
