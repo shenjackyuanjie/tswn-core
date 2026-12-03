@@ -42,8 +42,8 @@
 | `arena2_attribute_order()`                                 | 2.0 属性顺序（`攻..智、势、HP` 共 9 项）                              |
 | `arena2_weather_capacity()` / `arena2_weather_catalog()`   | 2.0 天气容量（35）与天气目录（沙尘暴 / 暴雪）                         |
 | `arena2_weather_schedule(raw, seed, max_rounds)`           | 只读查询固定参战阵容与 seed 的确定性天气排程                          |
-| `Arena2Battle`                                             | 2.0 独立战斗上下文（快照、天气排程、推进、冰冻消耗、物法伤害与舍身）  |
-| `arena2_name_profile(raw)` / `arena2_sacrifice_preview(...)` | 2.0 独立名字九项属性/熟练度构建与舍身攻击单次试算预览                 |
+| `Arena2Battle`                                             | 2.0 独立战斗上下文（`step` / `is_done`、快照、天气、冰冻消耗、物法伤害、净化与舍身） |
+| `arena2_name_profile(raw)` / `arena2_sacrifice_preview(...)` | 2.0 独立名字九项属性/熟练度构建（无 MP）与舍身攻击单次试算预览          |
 
 ### BattleSession（正式对局 API）
 
@@ -274,7 +274,7 @@ show 页面右下角控制栏还支持 `C/P/F/T/I/R/S/D` 字母快捷键；字�
 | `show-replay.js`                     | 逐帧回放逻辑 + 结算表格（支持 HP 条显示）                                                                                          |
 | `show-boss-picker.js` / `show-settings.css` | 桌面四列（窄屏三列）Boss 选择菜单与桌面/手机端「对局设置」栏交互样式                                                         |
 | `show-clever-score-test.js` / `show-clever-score-worker.js` | `!test!` 交互评分与多组胜率测试（支持 Clever 策略、技能倍率与「评分验证」）                                           |
-| `show-arena2.js` / `show-arena2.css` | 顶栏「名字竞技场2.0」绿色工作区切换开关，隐藏原版界面但不销毁会话状态                                                              |
+| `show-arena2.js` / `show-arena2-play.js` / `show-arena2-view.js` / `show-arena2.css` | 顶栏「名字竞技场2.0」滑动开关及独立 2.0 逐回合工作区（复用原版输入框与状态/战报渲染） |
 | `show-cooking.js`                    | 会员制餐厅烹饪方法词条匹配与悬停读音/释义提示                                                                                      |
 
 在仓库根目录执行以下命令。脚本会构建 WASM 并启动本地服务，默认打开 `http://127.0.0.1:8000/examples/` 的完整回放页。功能演示位于同一服务的 `/examples/demo.html`。

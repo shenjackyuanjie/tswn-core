@@ -20,7 +20,7 @@
 ### Clever 策略与 2.0 独立规则（KODU16 扩展）
 
 - **Clever v3 混合模型与技能储备**：发布 `clever-mixed-v3` 混合策略模型与固定策略 Boss，按原版份额储备技能次数（`skill_reserve`）并支持 WASM 侧通过 `BattleSession.set_clever_skill_multiplier` 设置储备倍率，新增 `clever_model_info` / `clever_policy_logits` 诊断接口；见 [Clever 搜索说明](docs/clever-search.md)。
-- **名字竞技场 2.0 独立规则（`tswn_arena2`）**：新增独立 crate `tswn_arena2`（仅依赖 `serde`，不链接原版 Boss 或特殊角色表），实现 9 项属性（智后接「势」`36..=255` 与 HP 顺延）、70 槽技能容量与名字熟练度派生、物理/法术 `DamageType` 伤害链、开局确定性沙尘暴/暴雪天气排程及「舍身攻击」独立结算；WASM 导出 `arena2_skill_capacity` / `arena2_skill_catalog` / `arena2_attribute_order` / `arena2_weather_capacity` / `arena2_weather_catalog` / `arena2_weather_schedule` / `Arena2Battle` / `arena2_name_profile` / `arena2_sacrifice_preview`，见 [2.0 规则说明](docs/arena2.md)。
+- **名字竞技场 2.0 独立规则（`tswn_arena2`）**：新增独立 crate `tswn_arena2`（仅依赖 `serde`，不链接原版 Boss 或特殊角色表），实现 9 项属性（智后接「势」`36..=255` 与 HP 顺延）、70 槽技能容量与无 MP 名字熟练度抽取、物理/法术 `DamageType` 伤害链、1.5 倍威力补偿净化（`purify`）、开局确定性沙尘暴/暴雪天气排程、`runner` 逐回合推进及「舍身攻击」独立结算；WASM 导出 `arena2_skill_capacity` / `arena2_skill_catalog` / `arena2_attribute_order` / `arena2_weather_capacity` / `arena2_weather_catalog` / `arena2_weather_schedule` / `Arena2Battle`（含 `step` / `is_done` / `purify`）/ `arena2_name_profile` / `arena2_sacrifice_preview`，网页端以滑动开关切入 2.0 工作区并复用原版输入框与状态/战报样式（见 [2.0 规则说明](docs/arena2.md)）。
 
 ### WASM 网页示例与交互体验
 

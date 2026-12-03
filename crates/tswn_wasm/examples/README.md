@@ -36,7 +36,7 @@
   - `show-routing.js` — URL 输入与分享链接参数处理
   - `show-boss-picker.js` — 挑战 Boss 下拉菜单（桌面四列、宽 ≤420px 三列网格，复用 Boss 头像与名称提示）
   - `show-clever-score-test.js` / `show-clever-score-worker.js` — `!test!` 交互评分与多组胜率测试（支持 Clever 混合 v3、技能倍率与「评分验证」开关）
-  - `show-arena2.js` / `show-arena2.css` — 顶栏「名字竞技场2.0」绿色工作区切换开关，保存/恢复原版控件禁用与折叠快照
+  - `show-arena2.js` / `show-arena2-play.js` / `show-arena2-view.js` / `show-arena2.css` — 顶栏「名字竞技场2.0」滑动开关（`role="switch"`）、独立 2.0 回合工作区与执行控制器，复用原版输入框、角色状态表与结构化战报渲染
   - `show-cooking.js` — 会员制餐厅 122 种烹饪方法长词优先匹配与悬停读音/释义提示
   - `show-live-rate.js` / `show-rate-worker.js` / `show-rate-chart.js` / `show-rate-lines.js` / `show-rate-multi.js` / `show-rate-summary.js` / `show-rate-window.js` / `show-rate-gif.js` — 实时胜率与多队排名后台采样、图表、滑窗与 PNG/GIF 导出
 - 支持 normal / fast / turbo 三种播放速度。
@@ -61,7 +61,7 @@
 
 开始对战时「对局设置」自动收起，打开名字输入面板时自动展开。桌面端可用右上角箭头（`#toggleSettingsBtn`）手动收展，收起后战报自动变宽。手机端（视口 ≤900px）在输入面板内「对局设置」按钮下方或底部控制栏「对局设置」按钮处打开侧边设置面板，并可通过面板顶部 `.mobile-settings-close` 按钮收起。勾选「挑战 Boss」后，点由 `show-boss-picker.js` 渲染的四列（≤420px 三列）带头像菜单选择对手，再开始对战。所选 Boss 作为单独一队加入，分享链接包含实际参战阵容。编辑框保留原来的名字，`!test!` 按输入的队伍测评。
 
-设置栏顶部的「名字竞技场2.0」开关（`show-arena2.js`）默认关闭；开启后切入绿色主题空白工作区并暂时隐藏和禁用原版页面节点，关闭时按进入前快照恢复控件状态与游标，不销毁原版会话，详见 [2.0 初始规则](../../../docs/arena2.md)。设置栏中的策略选择（原版策略 / Clever 混合 v3）、技能倍率（`0.1～100`）及「评分验证」开关说明见 [Clever 策略说明](../../../docs/clever-search.md)。
+设置栏顶部的「名字竞技场2.0」滑动开关（`show-arena2.js`，`role="switch"`）默认关闭；开启后切入绿色主题工作区（`show-arena2-play.js`、`show-arena2-view.js`），直接复用原版输入框、`Battle` 逐回合推进、角色状态表（隐藏 MP 栏并展示「势」）与结构化战报展示，关闭时恢复原版控件状态与回放游标，详见 [2.0 初始规则](../../../docs/arena2.md)。设置栏中的策略选择（原版策略 / Clever 混合 v3）、技能倍率（`0.1～100`）及「评分验证」开关说明见 [Clever 策略说明](../../../docs/clever-search.md)。
 
 #### 实时胜率
 
