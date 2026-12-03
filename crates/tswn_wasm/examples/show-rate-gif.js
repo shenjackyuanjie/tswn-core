@@ -3,6 +3,7 @@ const word = n => [n & 255, n >> 8];
 
 // 固定使用 9 位 LZW 码，在字典需要升位前清空，便于逐帧写入 GIF。
 function compress(pixels) {
+  if (!pixels.length) return new Uint8Array(0);
   const bytes = [];
   const dictionary = new Map();
   let bits = 0, buffered = 0, next = 258;

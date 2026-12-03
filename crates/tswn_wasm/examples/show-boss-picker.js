@@ -85,8 +85,9 @@ export function setupBossPicker(select, toggle, loadIcon) {
     if (toggle.checked && selected) loadButtonIcon(selected);
     previewName.textContent = select.selectedOptions[0]?.textContent ?? "选择 Boss";
     trigger.title = select.value + "@!";
-    if (selected?.querySelector("img")?.getAttribute("src")) {
-      previewIcon.src = selected.querySelector("img").getAttribute("src");
+    const selectedSrc = selected?.querySelector("img")?.getAttribute("src");
+    if (selectedSrc) {
+      previewIcon.src = selectedSrc;
       previewIcon.hidden = false;
     } else previewIcon.hidden = true;
     for (const button of buttons) {
