@@ -158,7 +158,7 @@ impl CombatRuntime {
     }
 
     /// 绝对零度至多九个目标，冰冻目标逐次乘 1.6；施放后魔力加九、智慧除十一。
-    pub(super) fn cirno_absolute_zero(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn cirno_absolute_zero(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         let targets = self.cirno_targets(actor, 9);
         if targets.is_empty() {
             return;

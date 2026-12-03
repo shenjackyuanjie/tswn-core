@@ -1,5 +1,5 @@
 //! 本批八个 Boss 的实际招式、计时、召唤、驱散、死亡与快照回归。
-use super::super::*;
+use super::super::super::*;
 fn battle(name: &str) -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let config = default_custom_runtime_import_config().unwrap();
     let runner = RuntimeRunner::from_custom_mixed_namerena_raw(format!("{name}@!\n\nalpha\n\nseed:2"), config).unwrap();

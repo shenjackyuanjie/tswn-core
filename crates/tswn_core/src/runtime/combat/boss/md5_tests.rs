@@ -161,14 +161,14 @@ fn defeat_line_matches_md5() {
     rt.entities.get_mut(boss).unwrap().runtime.hp = 0;
     let mut u = RunUpdates::new();
     rt.drain_plain_lethal_damage_into(alpha, boss, &mut u);
-    assert!(messages(&u).iter().any(|line| *line == "[1]被击败了"));
+    assert!(messages(&u).contains(&"[1]被击败了"));
 }
 
 #[test]
 fn icon_route_uses_puzzle_badge() {
     let rgba = crate::namerena::icon_render::render_icon_vec_from_name("md5@!");
     assert_eq!(rgba.len(), 1024);
-    assert!(rgba.chunks_exact(4).any(|pixel| pixel[3] > 0));
+    assert!(rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0));
 }
 
 /// 多目标实战推进不挂起，覆盖优先级链与反应链的组合。

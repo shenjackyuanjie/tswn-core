@@ -3,7 +3,7 @@ use super::super::*;
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(rumia)]
 impl CombatRuntime {
-    pub(crate) fn reflect_rumia_into(&mut self, target: EntityIdx, caster: EntityIdx, updates: &mut RunUpdates) {
+    pub fn reflect_rumia_into(&mut self, target: EntityIdx, caster: EntityIdx, updates: &mut RunUpdates) {
         if !self.is_rosmontic_boss(target, "rumia") || !self.entities.get(caster).is_some_and(|e| e.is_active()) {
             return;
         }
@@ -26,7 +26,7 @@ impl CombatRuntime {
     }
 
     /// 毁灭模式只在存活且 HP 不超过 100 时触发一次，并立即推进一个行动周期。
-    pub(crate) fn upgrade_rumia_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
+    pub fn upgrade_rumia_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
         if !self.is_rosmontic_boss(target, "rumia") {
             return;
         }
@@ -46,7 +46,7 @@ impl CombatRuntime {
         self.boss_structured_dialogue(target, None, "[0]：[!毁灭模式!]，启动", updates);
     }
 
-    pub(crate) fn drain_rumia_action_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn drain_rumia_action_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         let cost = i32::from(self.rng.next_u8() & 15) + 8;
         let can_cast = self.entities.get(actor).unwrap().runtime.magic_point >= cost;
         let moons = self.entities.get(actor).unwrap().runtime.rosmontic.as_ref().unwrap().rumia_moons;

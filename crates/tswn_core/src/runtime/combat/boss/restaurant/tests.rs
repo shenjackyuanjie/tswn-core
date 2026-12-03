@@ -1,5 +1,7 @@
 //! 餐厅的真实技能、免疫与快照回放回归。
-use super::super::*;
+use super::super::super::*;
+use super::methods::METHODS;
+use super::{PLAIN_ATTACK, SKILL_NAMES};
 use crate::runtime::entity::RestaurantIngredient;
 fn battle(names: &str) -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let r = RuntimeRunner::from_custom_mixed_namerena_raw(
@@ -182,7 +184,7 @@ fn restaurant_generic_capture_handles_snap_and_healing() {
 }
 fn ingredient(key: u8, source: Option<EntityIdx>) -> RestaurantIngredient {
     RestaurantIngredient {
-        label: super::restaurant::SKILL_NAMES[key as usize].to_owned(),
+        label: SKILL_NAMES[key as usize].to_owned(),
         skill: Some(key),
         invocation: None,
         source,
@@ -204,7 +206,7 @@ fn restaurant_plain_attack_is_an_ingredient_cast_by_chef() {
         .find(|i| i.label == "普攻")
         .unwrap()
         .clone();
-    assert_eq!(item.skill, Some(super::restaurant::PLAIN_ATTACK));
+    assert_eq!(item.skill, Some(PLAIN_ATTACK));
     assert!(item.source.is_none() && item.invocation.is_none());
     rt.restaurant_cook(restaurant, &mut events);
     assert!(rt.restaurant_state(restaurant).ingredients.iter().all(|i| i.label == "普攻"));
@@ -216,7 +218,7 @@ fn restaurant_plain_attack_is_an_ingredient_cast_by_chef() {
     expected.entities.get_mut(chef).unwrap().runtime.alive = true;
     expected.drain_plain_default_attack_into(chef, target, false, &mut RunUpdates::new());
     events = RunUpdates::new();
-    rt.restaurant_cast(restaurant, Some(target), super::restaurant::PLAIN_ATTACK, target, &mut events);
+    rt.restaurant_cast(restaurant, Some(target), PLAIN_ATTACK, target, &mut events);
     assert_eq!(
         rt.entities.get(target).unwrap().runtime.hp,
         expected.entities.get(target).unwrap().runtime.hp
@@ -279,16 +281,16 @@ fn restaurant_chef_is_hidden_from_snapshots_and_events() {
 /// 烹饪无重复端菜提示，普攻、主动技能与自身增益的喂菜只展示食客结果。
 #[test]
 fn restaurant_food_logs_only_show_recipient_results() {
-    for key in [0, 11, 18, 25, super::restaurant::PLAIN_ATTACK] {
+    for key in [0, 11, 18, 25, PLAIN_ATTACK] {
         let (mut runner, restaurant, target) = battle("alpha");
         let rt = runner.runtime_mut();
         rt.entities.get_mut(target).unwrap().runtime.hp = 10000;
         rt.entities.get_mut(target).unwrap().template.max_hp = 10000;
         let item = RestaurantIngredient {
-            label: if key == super::restaurant::PLAIN_ATTACK {
+            label: if key == PLAIN_ATTACK {
                 "普攻".to_owned()
             } else {
-                super::restaurant::SKILL_NAMES[key as usize].to_owned()
+                SKILL_NAMES[key as usize].to_owned()
             },
             skill: Some(key),
             invocation: None,
@@ -402,8 +404,8 @@ fn restaurant_three_ingredients_and_snapshot() {
     assert!(name.starts_with("火球术") && name.ends_with("雷击术"));
     let middle = name.strip_prefix("火球术").unwrap().strip_suffix("雷击术").unwrap();
     let (method1, method2) = middle.split_once("冰冻术").unwrap();
-    assert!(super::restaurant_methods::METHODS.contains(&method1));
-    assert!(super::restaurant_methods::METHODS.contains(&method2));
+    assert!(METHODS.contains(&method1));
+    assert!(METHODS.contains(&method2));
     let bytes = serde_json::to_vec(&s).unwrap();
     let restored: crate::runtime::entity::RestaurantRuntime = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(s, restored);

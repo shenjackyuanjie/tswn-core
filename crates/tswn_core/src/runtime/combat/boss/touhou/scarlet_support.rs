@@ -1,11 +1,11 @@
 //! 大妖精的支援与牺牲、红美铃的气和连拳、小恶魔的逆召唤。
-use super::super::*;
+use super::super::super::*;
 use crate::runtime::entity::RosmonticRuntime;
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(scarlet_support)]
 impl CombatRuntime {
     /// 使用同名幻影蓝图派生属性，但移除普通幻术／血祭的技能与分摊策略。
-    pub(super) fn ros_spawn(&mut self, actor: EntityIdx, role: u8, updates: &mut RunUpdates) -> EntityIdx {
+    pub fn ros_spawn(&mut self, actor: EntityIdx, role: u8, updates: &mut RunUpdates) -> EntityIdx {
         let owner = self.entities.get(actor).unwrap();
         let hp = match role {
             1 => owner.template.max_hp / 12,
@@ -63,7 +63,7 @@ impl CombatRuntime {
         idx
     }
 
-    pub(super) fn ros_child_action(&mut self, actor: EntityIdx, role: u8, updates: &mut RunUpdates) {
+    pub fn ros_child_action(&mut self, actor: EntityIdx, role: u8, updates: &mut RunUpdates) {
         if role >= 4 {
             self.pcb_child_action(actor, role, updates);
             return;
@@ -114,7 +114,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn ros_daiyousei(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_daiyousei(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         let target = targets[0];
         match skill {
             0 => {
@@ -195,7 +195,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn ros_hong(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_hong(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         let target = targets[0];
         match skill {
             1 => {
@@ -255,7 +255,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn ros_koakuma(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_koakuma(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         match skill {
             1 => {
                 self.ros_state(actor).levels[1] = 0;

@@ -235,7 +235,7 @@ impl CombatRuntime {
             return i32::from(self.rng.next_u8() % 64) < diff - 7;
         }
         if diff >= 1 {
-            return self.rng.next_u8() % 64 == 0;
+            return self.rng.next_u8().is_multiple_of(64);
         }
         false
     }

@@ -104,7 +104,7 @@ fn scale_time(p: &mut StatePayload, factor: i32) {
     }
 }
 impl CombatRuntime {
-    pub(crate) fn has_robot_boss(&self) -> bool {
+    pub fn has_robot_boss(&self) -> bool {
         self.has_boss_entities && self.entities.iter().any(|(id, _)| self.is_rosmontic_boss(id, "robot"))
     }
     fn robot_quote(&mut self, id: EntityIdx, pool: &[&'static str], u: &mut RunUpdates) {
@@ -118,7 +118,7 @@ impl CombatRuntime {
         u.add_newline();
     }
     /// 每个操作来源只反应一次，多段伤害不会重复触发；响应日志不再次进入扫描。
-    pub(crate) fn robot_finish_operation(&mut self, u: &mut RunUpdates) {
+    pub fn robot_finish_operation(&mut self, u: &mut RunUpdates) {
         if !self.has_robot_boss() {
             return;
         }
@@ -295,7 +295,7 @@ impl CombatRuntime {
                     };
                     if let Some(mut call) = call.clone() {
                         call.caster = robot;
-                        call.caster_state = Box::new(self.entities.get(robot).unwrap().runtime.clone());
+                        *call.caster_state = self.entities.get(robot).unwrap().runtime.clone();
                         self.restaurant_replay(&call, t, u);
                     } else if let Some(k) = super::restaurant::SKILL_NAMES.iter().position(|s| *s == name) {
                         self.restaurant_cast(robot, Some(robot), k as u8, t, u);

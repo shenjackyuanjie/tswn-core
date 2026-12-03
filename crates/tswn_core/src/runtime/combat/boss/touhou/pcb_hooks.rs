@@ -1,9 +1,9 @@
 //! 第二批东方 Boss 的行动计时、减伤、招架、受伤和复活钩子。
-use super::super::*;
+use super::super::super::*;
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(pcb_hooks)]
 impl CombatRuntime {
-    pub(super) fn begin_pcb_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn begin_pcb_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         if self.is_rosmontic_boss(actor, "chen") {
             let enter = self.rng.next_u8() & 15 == 0;
             let leave = self.rng.next_u8() & 7 == 0;
@@ -77,7 +77,7 @@ impl CombatRuntime {
     }
 
     /// 神现只按受益者自己的实际行动倒计时；施放当回合也算一回合。
-    pub(super) fn end_pcb_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn end_pcb_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         let Some(s) = self
             .entities
             .get_mut(actor)
@@ -95,7 +95,7 @@ impl CombatRuntime {
     }
 
     /// 在普通护盾前处理常驻防御；先耗掉招架再反击，防止双方招架递归。
-    pub(crate) fn pcb_defend(&mut self, target: EntityIdx, value: &mut RuntimeDefendValue, updates: &mut RunUpdates) -> bool {
+    pub fn pcb_defend(&mut self, target: EntityIdx, value: &mut RuntimeDefendValue, updates: &mut RunUpdates) -> bool {
         let Some(damage) = value.damage().filter(|d| *d > 0) else {
             return false;
         };
@@ -129,7 +129,7 @@ impl CombatRuntime {
     }
 
     /// 结晶护盾在攻击防御前生成，按受击前缺失生命计算。
-    pub(crate) fn pcb_letty_shield(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
+    pub fn pcb_letty_shield(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
         if self.is_rosmontic_boss(target, "letty") && self.rng.next_u8() < 128 {
             let e = self.entities.get_mut(target).unwrap();
             if e.runtime.hp > 0 {
@@ -139,7 +139,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(crate) fn pcb_after_damage(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
+    pub fn pcb_after_damage(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
         if self.is_rosmontic_boss(target, "yuyuko") {
             let s = self.ros_state(target);
             if s.break_on_damage && s.charged_skill.take().is_some() {
@@ -150,7 +150,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(crate) fn revive_pcb_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) -> bool {
+    pub fn revive_pcb_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) -> bool {
         if !self.is_rosmontic_boss(target, "yuyuko") {
             return false;
         }
@@ -168,7 +168,7 @@ impl CombatRuntime {
     }
 
     /// 式神死亡只向直接召唤者返还一次属性，重复死亡检查不得叠加。
-    pub(crate) fn pcb_child_died(&mut self, target: EntityIdx) {
+    pub fn pcb_child_died(&mut self, target: EntityIdx) {
         let Some(e) = self.entities.get_mut(target) else {
             return;
         };
@@ -197,7 +197,7 @@ impl CombatRuntime {
     }
 
     /// 迟缓叠层与行动延迟分开指定，以对应笼中鸟、诱蛾灯和伦敦人偶。
-    pub(super) fn pcb_slow(&mut self, actor: EntityIdx, target: EntityIdx, layers: i32, delay: i32, updates: &mut RunUpdates) {
+    pub fn pcb_slow(&mut self, actor: EntityIdx, target: EntityIdx, layers: i32, delay: i32, updates: &mut RunUpdates) {
         let id = self.registry.state_id_by_export_name(DEFAULT_CORE_SLOW_STATE_EXPORT).unwrap();
         let priority = self.registry.state(id).unwrap().priority;
         let e = self.entities.get_mut(target).unwrap();
@@ -212,7 +212,7 @@ impl CombatRuntime {
         self.ros_message(actor, target, "[1]进入[迟缓]状态", updates);
     }
 
-    pub(super) fn pcb_destroy(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
+    pub fn pcb_destroy(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
         let e = self.entities.get(target).unwrap();
         if e.runtime.hp > 0 && e.runtime.hp * 4 < e.template.max_hp {
             self.ros_message(actor, target, "[0]触发[「掌中的破坏者」]，[1]被毁灭了", updates);

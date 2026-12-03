@@ -1,12 +1,18 @@
 //! Huaji 磁场角色的逐槽选招与共享连击；伤害继续经过原生防御和死亡链。
+pub mod hell;
+pub mod hooks;
+pub mod ironbird;
+#[cfg(test)]
+pub mod tests;
+
 use super::super::*;
 use crate::runtime::entity::MagneticRuntime;
 #[tswn_skill_capture::capture_skills(magnetic)]
 impl CombatRuntime {
-    pub(super) fn magnetic_state(&mut self, actor: EntityIdx) -> &mut MagneticRuntime {
+    pub fn magnetic_state(&mut self, actor: EntityIdx) -> &mut MagneticRuntime {
         self.ros_state(actor).magnetic.get_or_insert_with(Default::default)
     }
-    pub(crate) fn magnetic_million(&self, actor: EntityIdx) -> bool {
+    pub fn magnetic_million(&self, actor: EntityIdx) -> bool {
         self.entities
             .get(actor)
             .and_then(|e| e.runtime.rosmontic.as_ref())
@@ -14,7 +20,7 @@ impl CombatRuntime {
             .is_some_and(|s| s.million_power)
     }
     /// 永久修改八围后同步子分身构造参数，避免模拟体再次召唤时缺少蓝图。
-    pub(super) fn magnetic_sync_template(template: &mut PlayerTemplate) {
+    pub fn magnetic_sync_template(template: &mut PlayerTemplate) {
         let attrs = [
             template.attack,
             template.defense,
@@ -42,7 +48,7 @@ impl CombatRuntime {
         template.clone_build = Some(crate::runtime::entity::CloneBuildData::from_legacy(attrs, [0; 8], 0.0, &status));
     }
     /// 战神使用自己的行动与联动追击，模拟体则复用其实际复制到的技能表。
-    pub(super) fn magnetic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) -> bool {
+    pub fn magnetic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) -> bool {
         if self
             .entities
             .get(actor)
@@ -117,7 +123,7 @@ impl CombatRuntime {
             _ => true,
         }
     }
-    pub(super) fn magnetic_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {
+    pub fn magnetic_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {
         let name = self.entities.get(actor).unwrap().template.name.clone();
         match name.as_str() {
             "tigershark" => self.magnetic_tiger_cast(actor, skill, updates),
@@ -128,7 +134,7 @@ impl CombatRuntime {
         }
     }
     /// 连击各段重新抽取威力，递减命中；首段较强的地狱分割共用同一链。
-    pub(super) fn magnetic_combo(
+    pub fn magnetic_combo(
         &mut self,
         actor: EntityIdx,
         target: EntityIdx,
@@ -153,7 +159,7 @@ impl CombatRuntime {
             self.ros_hit(actor, target, true, atp, true, PlainAttackOnDamage::None, updates);
         }
     }
-    pub(super) fn magnetic_area(
+    pub fn magnetic_area(
         &mut self,
         actor: EntityIdx,
         count: usize,
@@ -167,7 +173,7 @@ impl CombatRuntime {
             self.ros_hit(actor, t, true, atp, false, effect, updates);
         }
     }
-    pub(super) fn magnetic_heal(&mut self, actor: EntityIdx, scale: f64, slot: usize, updates: &mut RunUpdates) {
+    pub fn magnetic_heal(&mut self, actor: EntityIdx, scale: f64, slot: usize, updates: &mut RunUpdates) {
         let target = self.captured_skill_target(actor).or_else(|| {
             self.world
                 .flat_alive()
@@ -189,7 +195,7 @@ impl CombatRuntime {
             }
         }
     }
-    pub(super) fn magnetic_tiger_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {
+    pub fn magnetic_tiger_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {
         if skill == 2 {
             self.magnetic_heal(actor, 1.0, 2, updates);
             return;
@@ -232,7 +238,7 @@ impl CombatRuntime {
             _ => {}
         }
     }
-    pub(super) fn magnetic_dark_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {
+    pub fn magnetic_dark_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {
         match skill {
             1 => self.magnetic_heal(actor, 1.5, 1, updates),
             2 => {
@@ -298,7 +304,7 @@ impl CombatRuntime {
         }
     }
     /// 普攻先保留同一次威力，黑暗的震禅轮回及地狱／战神互相追击随后结算。
-    pub(super) fn magnetic_default(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn magnetic_default(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         let Some(t) = self.select_plain_default_attack_target(actor, true) else {
             return;
         };

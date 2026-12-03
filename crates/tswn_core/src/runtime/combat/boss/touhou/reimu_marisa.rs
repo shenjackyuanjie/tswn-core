@@ -1,9 +1,9 @@
 //! 灵梦的结界和梦想天生，魔理沙的八卦炉、偷取与两段彗星。
-use super::super::*;
+use super::super::super::*;
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(reimu_marisa)]
 impl CombatRuntime {
-    pub(super) fn ros_reimu(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_reimu(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         match skill {
             1 => {
                 if self.ros_state(actor).dream == 0 {
@@ -75,7 +75,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn ros_marisa(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_marisa(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         let target = targets[0];
         match skill {
             0 => {
@@ -90,7 +90,7 @@ impl CombatRuntime {
                     let stolen = amount.min((value - 1).max(0));
                     self.ros_stat(target, index, 1.0, -stolen);
                     // 参考实现低属性分支先把目标设为 1，再读取，因此不会给自己加属性。
-                    if value >= amount + 1 {
+                    if value > amount {
                         self.ros_stat(actor, index, 1.0, stolen);
                     }
                     const TEXT: [&str; 7] = [

@@ -6,14 +6,14 @@ const VEGETABLE: &str = "菜@ReturnVoid";
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(return_void)]
 impl CombatRuntime {
-    pub(crate) fn is_return_void_actor(&self, id: EntityIdx) -> bool {
+    pub fn is_return_void_actor(&self, id: EntityIdx) -> bool {
         self.is_rosmontic_boss(id, "ReturnVoid")
             || self
                 .entities
                 .get(id)
                 .is_some_and(|e| e.runtime.is_minion() && e.template.id_key_name == VEGETABLE)
     }
-    pub(crate) fn rv_immune(&self, id: EntityIdx) -> bool {
+    pub fn rv_immune(&self, id: EntityIdx) -> bool {
         self.is_rosmontic_boss(id, "ReturnVoid")
             && self
                 .entities
@@ -22,7 +22,7 @@ impl CombatRuntime {
                 .is_some_and(|s| s.rv_dodge_turns > 0)
     }
     /// 累计实际失血；治疗不回退层数，自损和交换生命也能增加层数。
-    pub(crate) fn rv_record_loss(&mut self, id: EntityIdx, loss: i32) {
+    pub fn rv_record_loss(&mut self, id: EntityIdx, loss: i32) {
         if loss <= 0 || !self.is_rosmontic_boss(id, "ReturnVoid") {
             return;
         }
@@ -31,7 +31,7 @@ impl CombatRuntime {
         self.entities.get_mut(id).unwrap().refresh_runtime_stats_from_template();
     }
     /// 只对涵虚向更低当前 HP 的目标造成的伤害减伤；反射伤害保持两倍实际值。
-    pub(crate) fn return_void_damage(&self, caster: EntityIdx, target: EntityIdx, amount: i32) -> i32 {
+    pub fn return_void_damage(&self, caster: EntityIdx, target: EntityIdx, amount: i32) -> i32 {
         if amount > 0 && caster != target && self.is_rosmontic_boss(caster, "ReturnVoid") {
             let c = self.entities.get(caster).unwrap();
             if !c.runtime.rosmontic.as_ref().is_some_and(|s| s.rv_reflect_chain)
@@ -43,7 +43,7 @@ impl CombatRuntime {
         amount
     }
     /// 反伤链不再触发反伤或吸血，避免两名涵虚相互反射无限递归。
-    pub(crate) fn return_void_after_damage(&mut self, caster: EntityIdx, target: EntityIdx, actual: i32, u: &mut RunUpdates) {
+    pub fn return_void_after_damage(&mut self, caster: EntityIdx, target: EntityIdx, actual: i32, u: &mut RunUpdates) {
         if actual <= 0 {
             return;
         }
@@ -80,7 +80,7 @@ impl CombatRuntime {
         }
     }
     /// 护符依原版效果抵挡一次死亡；不会额外触发翻面。
-    pub(crate) fn rv_reraise(&mut self, id: EntityIdx, u: &mut RunUpdates) -> bool {
+    pub fn rv_reraise(&mut self, id: EntityIdx, u: &mut RunUpdates) -> bool {
         if !self.is_rosmontic_boss(id, "ReturnVoid")
             || self.entities.get(id).unwrap().runtime.hp > 0
             || self.ros_state(id).rv_charms == 0
@@ -96,7 +96,7 @@ impl CombatRuntime {
         true
     }
     /// 开始下一次自身行动时结束上一回合反伤，菜在第三次后续行动开始时投掷。
-    pub(crate) fn begin_return_void_action(&mut self, id: EntityIdx, u: &mut RunUpdates) {
+    pub fn begin_return_void_action(&mut self, id: EntityIdx, u: &mut RunUpdates) {
         if !self.is_rosmontic_boss(id, "ReturnVoid") {
             return;
         }
@@ -124,7 +124,7 @@ impl CombatRuntime {
             self.drain_summon_explode_self_death_into(child, u);
         }
     }
-    pub(crate) fn end_return_void_action(&mut self, id: EntityIdx) {
+    pub fn end_return_void_action(&mut self, id: EntityIdx) {
         if !self.is_rosmontic_boss(id, "ReturnVoid") {
             return;
         }
@@ -137,7 +137,7 @@ impl CombatRuntime {
         self.entities.get_mut(id).unwrap().refresh_runtime_stats_from_template();
     }
     /// 七个主动技能等概率选择，菜本身不执行普通行动。
-    pub(crate) fn drain_return_void_action_into(&mut self, id: EntityIdx, u: &mut RunUpdates) {
+    pub fn drain_return_void_action_into(&mut self, id: EntityIdx, u: &mut RunUpdates) {
         if !self.is_rosmontic_boss(id, "ReturnVoid") || !self.entities.get(id).is_some_and(EntityRecord::is_active) {
             return;
         }
@@ -149,7 +149,7 @@ impl CombatRuntime {
         };
         self.rv_skill(id, choice, u);
     }
-    pub(crate) fn rv_skill(&mut self, id: EntityIdx, choice: u8, u: &mut RunUpdates) {
+    pub fn rv_skill(&mut self, id: EntityIdx, choice: u8, u: &mut RunUpdates) {
         const NAMES: [&str; 7] = [
             "[0]使用[涵虚不等式]",
             "[0]使用[粗细涵伯]",
@@ -249,7 +249,7 @@ impl CombatRuntime {
         self.entities.get_mut(id).unwrap().refresh_runtime_stats_from_template();
     }
     /// 菜的实际战斗属性为零，禁用召唤物默认分摊伤害，只保留可被攻击的实体。
-    pub(crate) fn rv_spawn_vegetable(&mut self, id: EntityIdx, u: &mut RunUpdates) -> EntityIdx {
+    pub fn rv_spawn_vegetable(&mut self, id: EntityIdx, u: &mut RunUpdates) -> EntityIdx {
         let team = self.entities.get(id).unwrap().runtime.team;
         let kind = self.registry.player_kind_id_by_export_name(DEFAULT_CORE_SUMMON_KIND_EXPORT).unwrap();
         let mut t = PlayerTemplate::with_kind(0, "菜", kind, team, 160, 0);

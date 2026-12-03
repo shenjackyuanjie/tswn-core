@@ -1,10 +1,10 @@
 //! 爱丽丝的人偶编队、舞台剧、自爆与八云蓝的式神召唤。
-use super::super::*;
+use super::super::super::*;
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(alice_ran)]
 impl CombatRuntime {
     /// 直接读取仍存活的人偶，死亡或自爆后即可再次召唤，不依赖易失计数器。
-    pub(super) fn pcb_dolls(&self, actor: EntityIdx) -> Vec<EntityIdx> {
+    pub fn pcb_dolls(&self, actor: EntityIdx) -> Vec<EntityIdx> {
         self.entities
             .iter()
             .filter_map(|(id, e)| {
@@ -17,7 +17,7 @@ impl CombatRuntime {
             .collect()
     }
 
-    pub(super) fn ros_alice(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_alice(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         if skill == 1 || skill == 2 {
             let dolls = self.pcb_dolls(actor);
             let count = dolls.len();
@@ -85,7 +85,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn ros_ran(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_ran(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         match skill {
             0 => {
                 self.ros_state(actor).levels[0] = 0;

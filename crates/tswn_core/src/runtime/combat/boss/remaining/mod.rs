@@ -1,10 +1,16 @@
 //! 紫、AL1S 与兔狐小队的逐槽行动选择和公共状态。
+pub mod children;
+pub mod hooks;
+pub mod skills;
+#[cfg(test)]
+pub mod tests;
+
 use super::super::*;
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(remaining)]
 impl CombatRuntime {
     /// 支援只在自己的战斗队伍内找人，避免两边同名 Boss 串队。
-    pub(super) fn squad_member(&self, actor: EntityIdx, name: &str) -> Option<EntityIdx> {
+    pub fn squad_member(&self, actor: EntityIdx, name: &str) -> Option<EntityIdx> {
         let team = self.plain_effective_team(actor);
         // 同队可同时放入两种难度，部署与复活只关联对应版本。
         let original = self.entities.get(actor).is_some_and(|e| e.template.id_key_name.ends_with("_@!"));
@@ -18,7 +24,7 @@ impl CombatRuntime {
             })
             .map(|(id, _)| id)
     }
-    pub(super) fn remaining_children(&self, actor: EntityIdx, role: u8) -> Vec<EntityIdx> {
+    pub fn remaining_children(&self, actor: EntityIdx, role: u8) -> Vec<EntityIdx> {
         self.entities
             .iter()
             .filter(|(_, e)| {
@@ -27,7 +33,7 @@ impl CombatRuntime {
             .map(|(id, _)| id)
             .collect()
     }
-    pub(crate) fn ros_power(&mut self, actor: EntityIdx, factor: f64, add: f64) {
+    pub fn ros_power(&mut self, actor: EntityIdx, factor: f64, add: f64) {
         let s = self.ros_state(actor);
         let old = if s.power_bits == 0 {
             1.0
@@ -37,7 +43,7 @@ impl CombatRuntime {
         s.power_bits = (old * factor + add).to_bits();
         self.entities.get_mut(actor).unwrap().refresh_runtime_stats_from_template();
     }
-    pub(super) fn ros_attract(&mut self, actor: EntityIdx, factor: f64) {
+    pub fn ros_attract(&mut self, actor: EntityIdx, factor: f64) {
         let s = self.ros_state(actor);
         let old = if s.attract_scale_bits == 0 {
             1.0
@@ -47,10 +53,10 @@ impl CombatRuntime {
         s.attract_scale_bits = (old * factor).to_bits();
         self.entities.get_mut(actor).unwrap().refresh_runtime_stats_from_template();
     }
-    pub(crate) fn ros_advance(&mut self, actor: EntityIdx, points: i32) {
+    pub fn ros_advance(&mut self, actor: EntityIdx, points: i32) {
         self.entities.get_mut(actor).unwrap().runtime.move_state.speed_points += points;
     }
-    pub(super) fn squad_blind(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) -> bool {
+    pub fn squad_blind(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) -> bool {
         // 闪光本身也需要命中；目盲期间不能再向对手施加目盲。
         if self.miss_squad_blinded_attack(actor, target, updates) {
             return false;
@@ -80,12 +86,12 @@ impl CombatRuntime {
         self.ros_message(actor, target, "[1]陷入[目盲]", updates);
         true
     }
-    pub(super) fn squad_taunt(&mut self, actor: EntityIdx) {
+    pub fn squad_taunt(&mut self, actor: EntityIdx) {
         self.ros_state(actor).taunt_turns = 4;
         self.entities.get_mut(actor).unwrap().refresh_runtime_stats_from_template();
     }
     /// 最后一批拥有专属普攻，不能退回通用的技能攻击。
-    pub(super) fn remaining_default(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn remaining_default(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         let name = self.entities.get(actor).unwrap().template.name.clone();
         if name == "AL1S" {
             let (phase, energy) = {
@@ -194,7 +200,7 @@ impl CombatRuntime {
         }
     }
     /// 原版按顺序逐槽抽样；主动技的条件在扣 MP 前检查。
-    pub(super) fn remaining_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) -> bool {
+    pub fn remaining_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) -> bool {
         let e = self.entities.get(actor).unwrap();
         let role = e.runtime.rosmontic.as_ref().map_or(0, |s| s.child_kind);
         if role >= 30 {
@@ -240,7 +246,7 @@ impl CombatRuntime {
         self.remaining_default(actor, updates);
         true
     }
-    pub(super) fn remaining_allowed(&self, actor: EntityIdx, skill: usize) -> bool {
+    pub fn remaining_allowed(&self, actor: EntityIdx, skill: usize) -> bool {
         let e = self.entities.get(actor).unwrap();
         let s = e.runtime.rosmontic.as_ref().unwrap();
         match (e.template.name.as_str(), skill) {
@@ -278,7 +284,7 @@ impl CombatRuntime {
             _ => true,
         }
     }
-    pub(super) fn select_squad_heal(&self, actor: EntityIdx) -> Vec<EntityIdx> {
+    pub fn select_squad_heal(&self, actor: EntityIdx) -> Vec<EntityIdx> {
         // 菜品的治疗也固定给本次食客，保留原技能的后续结算。
         if let Some(target) = self.captured_skill_target(actor) {
             return vec![target];

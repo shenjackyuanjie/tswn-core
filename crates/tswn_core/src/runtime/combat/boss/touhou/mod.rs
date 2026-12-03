@@ -1,11 +1,24 @@
 //! 东方角色的共享选择、属性、召唤状态与行动结算。
+pub mod alice_ran;
+pub mod flandre_letty_chen;
+pub mod pcb_hooks;
+pub mod pcb_summons;
+#[cfg(test)]
+pub mod pcb_tests;
+pub mod phantom_youmu_yuyuko;
+pub mod reimu_marisa;
+pub mod scarlet_mansion;
+pub mod scarlet_support;
+#[cfg(test)]
+pub mod tests;
+
 use super::super::*;
 use crate::runtime::entity::RosmonticRuntime;
 
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(touhou)]
 impl CombatRuntime {
-    pub(crate) fn has_rosmontic_action(&self, actor: EntityIdx) -> bool {
+    pub fn has_rosmontic_action(&self, actor: EntityIdx) -> bool {
         self.entities.get(actor).is_some_and(|e| {
             e.runtime.rosmontic.as_ref().is_some_and(|s| s.child_kind != 0)
                 || (e.runtime.flags.contains(PlayerKindFlags::BOSS)
@@ -50,7 +63,7 @@ impl CombatRuntime {
         })
     }
 
-    pub(crate) fn ros_state(&mut self, actor: EntityIdx) -> &mut RosmonticRuntime {
+    pub fn ros_state(&mut self, actor: EntityIdx) -> &mut RosmonticRuntime {
         self.entities
             .get_mut(actor)
             .unwrap()
@@ -59,11 +72,11 @@ impl CombatRuntime {
             .get_or_insert_with(Default::default)
     }
 
-    pub(super) fn ros_atp(&mut self, actor: EntityIdx, magic: bool) -> f64 {
+    pub fn ros_atp(&mut self, actor: EntityIdx, magic: bool) -> f64 {
         self.entities.get(actor).unwrap().runtime.get_at(magic, &mut self.rng)
     }
 
-    pub(super) fn ros_enemies(&mut self, actor: EntityIdx, count: usize) -> Vec<EntityIdx> {
+    pub fn ros_enemies(&mut self, actor: EntityIdx, count: usize) -> Vec<EntityIdx> {
         // 菜品固定作用于食客，避免原技能再次随机选中其他角色。
         if let Some(target) = self.captured_skill_target(actor) {
             return vec![target];
@@ -81,13 +94,13 @@ impl CombatRuntime {
         targets
     }
 
-    pub(super) fn ros_message(&self, actor: EntityIdx, target: EntityIdx, text: &'static str, updates: &mut RunUpdates) {
+    pub fn ros_message(&self, actor: EntityIdx, target: EntityIdx, text: &'static str, updates: &mut RunUpdates) {
         updates.add_newline();
         updates.add(RunUpdate::new(text, actor.0 as usize, target.0 as usize, 1));
     }
 
     /// 自定义技能仍走引擎的防御、受伤、死亡和召唤物链。
-    pub(super) fn ros_hit(
+    pub fn ros_hit(
         &mut self,
         actor: EntityIdx,
         target: EntityIdx,
@@ -110,7 +123,7 @@ impl CombatRuntime {
     }
 
     /// 同时写入当前值与属性覆盖，避免后续疾走或迟缓刷新丢失变化。
-    pub(super) fn ros_stat(&mut self, actor: EntityIdx, index: usize, factor: f64, delta: i32) {
+    pub fn ros_stat(&mut self, actor: EntityIdx, index: usize, factor: f64, delta: i32) {
         if self.is_restaurant(actor) {
             return;
         }
@@ -135,7 +148,7 @@ impl CombatRuntime {
         *value = (f64::from(*value) * factor) as i32 + delta;
     }
 
-    pub(super) fn ros_default(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn ros_default(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         if self.is_rosmontic_boss(actor, "marisa") {
             let add = (self.rng.next_u8() & 3) + 1;
             let s = self.ros_state(actor);
@@ -156,7 +169,7 @@ impl CombatRuntime {
     }
 
     /// 回合前只推进真正获行动的角色；时停和梦想计数不受其他人的回合影响。
-    pub(crate) fn begin_rosmontic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn begin_rosmontic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         self.begin_remaining_action(actor, updates);
         self.begin_pcb_action(actor, updates);
         let Some(e) = self.entities.get_mut(actor) else {
@@ -184,7 +197,7 @@ impl CombatRuntime {
     }
 
     /// 结界四次自身行动后解除；燃烧的剩余威力分两轮衰减并走真实伤害链。
-    pub(crate) fn end_rosmontic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn end_rosmontic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         self.end_magnetic_action(actor, updates);
         self.end_remaining_action(actor);
         self.end_pcb_action(actor, updates);
@@ -226,7 +239,7 @@ impl CombatRuntime {
     }
 
     /// 驱散只清除可解除的结界和气场，不重置已经消耗的招式或五行进度。
-    pub(crate) fn dispel_rosmontic_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
+    pub fn dispel_rosmontic_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
         self.dispel_magnetic_into(target, updates);
         let Some(s) = self
             .entities
@@ -254,7 +267,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn ros_immune(&mut self, target: EntityIdx, key: &str) -> bool {
+    pub fn ros_immune(&mut self, target: EntityIdx, key: &str) -> bool {
         if self.is_restaurant(target) {
             return true;
         }
@@ -276,7 +289,7 @@ impl CombatRuntime {
     }
 
     /// 支援清除所有负面状态，包含本批新增的燃烧，不清除友方增益。
-    pub(super) fn ros_cleanse(&mut self, target: EntityIdx) {
+    pub fn ros_cleanse(&mut self, target: EntityIdx) {
         let e = self.entities.get_mut(target).unwrap();
         let keys: Vec<_> = e
             .states
@@ -300,7 +313,7 @@ impl CombatRuntime {
         e.refresh_runtime_stats_from_template();
     }
 
-    pub(super) fn drain_touhou_action_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn drain_touhou_action_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         if self.remaining_action(actor, updates) {
             return;
         }
@@ -361,7 +374,7 @@ impl CombatRuntime {
         self.ros_default(actor, updates);
     }
 
-    pub(super) fn ros_skill_allowed(&mut self, actor: EntityIdx, skill: usize) -> bool {
+    pub fn ros_skill_allowed(&mut self, actor: EntityIdx, skill: usize) -> bool {
         let e = self.entities.get(actor).unwrap();
         let s = e.runtime.rosmontic.as_ref().unwrap();
         match e.template.name.as_str() {
@@ -496,7 +509,7 @@ impl CombatRuntime {
     }
 
     /// 独立招式入口也供行为回归直接覆盖各阶段，不依赖概率碰运气。
-    pub(super) fn ros_cast(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_cast(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         if targets.is_empty() || !self.entities.get(actor).is_some_and(|e| e.is_active()) {
             return;
         }

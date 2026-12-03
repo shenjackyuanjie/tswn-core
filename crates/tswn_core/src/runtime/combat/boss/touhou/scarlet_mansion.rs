@@ -1,9 +1,9 @@
 //! 帕秋莉五行连锁、咲夜时停连击和蕾米莉亚的鲜红印记。
-use super::super::*;
+use super::super::super::*;
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(scarlet_mansion)]
 impl CombatRuntime {
-    pub(super) fn ros_patchouli(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_patchouli(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         const TEXT: [&str; 11] = [
             "[0]使用[金符「银龙」]",
             "[0]使用[土金符「翡翠巨石」]",
@@ -91,7 +91,7 @@ impl CombatRuntime {
     }
 
     /// 燃烧首击维持一轮；再次点燃叠加未结算威力并重置为两轮。
-    pub(crate) fn apply_rosmontic_burn(&mut self, caster: EntityIdx, target: EntityIdx, damage: i32, updates: &mut RunUpdates) {
+    pub fn apply_rosmontic_burn(&mut self, caster: EntityIdx, target: EntityIdx, damage: i32, updates: &mut RunUpdates) {
         if damage <= 4 || !self.entities.get(target).is_some_and(|e| e.runtime.hp > 0) || self.ros_immune(target, "firex") {
             return;
         }
@@ -104,7 +104,7 @@ impl CombatRuntime {
         self.ros_message(caster, target, "[1]被[点燃]了", updates);
     }
 
-    pub(super) fn ros_sakuya(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_sakuya(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         match skill {
             0 => {
                 self.ros_state(actor).levels[0] = 0;
@@ -168,7 +168,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn ros_remilia(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_remilia(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         match skill {
             1 => {
                 let charge = self.entities.get(actor).unwrap().runtime.charge.active;

@@ -1,13 +1,17 @@
 //! 会员制餐厅两回合做菜喂菜，材料记录保留真实技能来源，虚拟厨师不加入行动队列。
+pub mod methods;
+#[cfg(test)]
+pub mod tests;
+
 use super::super::*;
-use super::restaurant_methods::METHODS;
 use crate::runtime::entity::{RestaurantIngredient, RestaurantRuntime};
+use methods::METHODS;
 const ID: &str = "会员制餐厅";
 const DISH: &str = "restaurant-dish";
 const CHEF: &str = "restaurant-chef";
 // 普攻只从实际日志入库，不加入无日志时的原版三十五技能随机池。
-pub(super) const PLAIN_ATTACK: u8 = 35;
-pub(super) const SKILL_NAMES: [&str; 35] = [
+pub const PLAIN_ATTACK: u8 = 35;
+pub const SKILL_NAMES: [&str; 35] = [
     "火球术",
     "冰冻术",
     "雷击术",
@@ -63,7 +67,7 @@ fn merge_skill_changes(before: &serde_json::Value, after: &serde_json::Value, cu
 }
 impl CombatRuntime {
     /// 准备模板覆盖占位身份后重建餐厅索引，每场战斗重新计算额度。
-    pub(crate) fn restaurant_init(&mut self) {
+    pub fn restaurant_init(&mut self) {
         self.restaurant_bosses = self
             .entities
             .iter()
@@ -80,19 +84,19 @@ impl CombatRuntime {
             self.entities.get_mut(id).unwrap().states.immune_to_effects = true;
         }
     }
-    pub(crate) fn is_restaurant(&self, id: EntityIdx) -> bool { self.is_rosmontic_boss(id, ID) }
-    pub(crate) fn is_restaurant_actor(&self, id: EntityIdx) -> bool {
+    pub fn is_restaurant(&self, id: EntityIdx) -> bool { self.is_rosmontic_boss(id, ID) }
+    pub fn is_restaurant_actor(&self, id: EntityIdx) -> bool {
         self.is_restaurant(id)
             || self
                 .entities
                 .get(id)
                 .is_some_and(|e| e.template.id_key_name == DISH || e.template.id_key_name == CHEF)
     }
-    pub(crate) fn restaurant_state(&mut self, id: EntityIdx) -> &mut RestaurantRuntime {
+    pub fn restaurant_state(&mut self, id: EntityIdx) -> &mut RestaurantRuntime {
         self.ros_state(id).restaurant.get_or_insert_with(Default::default)
     }
     /// 任意直接改血、改队、属性或专属增益都在回合边界恢复；菜的进度独立保存。
-    pub(crate) fn restaurant_restore(&mut self, id: EntityIdx) -> bool {
+    pub fn restaurant_restore(&mut self, id: EntityIdx) -> bool {
         if !self.is_restaurant(id)
             || self
                 .entities
@@ -118,7 +122,7 @@ impl CombatRuntime {
         true
     }
     /// 输出中的虚拟厨师统一投影为餐厅，内部伤害结算和施法属性保持独立。
-    pub(crate) fn restaurant_hide_chef(&self, updates: &mut RunUpdates) {
+    pub fn restaurant_hide_chef(&self, updates: &mut RunUpdates) {
         if self.restaurant_bosses.is_empty() {
             return;
         }
@@ -152,7 +156,7 @@ impl CombatRuntime {
         }
     }
     /// 机制与连锁反馈完成后再精简喂菜日志，避免改变反击等依赖事件的判定。
-    pub(crate) fn restaurant_present_food_results(&self, updates: &mut RunUpdates) {
+    pub fn restaurant_present_food_results(&self, updates: &mut RunUpdates) {
         if self.restaurant_bosses.is_empty() {
             return;
         }
@@ -189,7 +193,7 @@ impl CombatRuntime {
             .collect();
     }
     /// 收集真正发生的技能日志，不把餐厅、菜与喂菜衍生事件再作为材料。
-    pub(crate) fn restaurant_finish_round(&mut self, u: &RunUpdates) {
+    pub fn restaurant_finish_round(&mut self, u: &RunUpdates) {
         if self.restaurant_bosses.is_empty() {
             return;
         }
@@ -275,7 +279,7 @@ impl CombatRuntime {
         }
     }
     /// 拒绝采样余数，包含 122 种方法在内的所有候选均等概率。
-    pub(crate) fn restaurant_pick(&mut self, n: usize) -> usize {
+    pub fn restaurant_pick(&mut self, n: usize) -> usize {
         assert!(n > 0);
         let range = 1_u64 << 32;
         let bound = range - range % n as u64;
@@ -286,7 +290,7 @@ impl CombatRuntime {
             }
         }
     }
-    pub(crate) fn drain_restaurant_action_into(&mut self, id: EntityIdx, u: &mut RunUpdates) {
+    pub fn drain_restaurant_action_into(&mut self, id: EntityIdx, u: &mut RunUpdates) {
         if !self.is_restaurant(id) {
             return;
         }
@@ -299,7 +303,7 @@ impl CombatRuntime {
         }
     }
     /// 烹饪会移除入选敌人，但始终留下一个非召唤本体；不能移除者也不会作为人物材料。
-    pub(crate) fn restaurant_cook(&mut self, id: EntityIdx, u: &mut RunUpdates) {
+    pub fn restaurant_cook(&mut self, id: EntityIdx, u: &mut RunUpdates) {
         // 满六道时不能抓取人物或消耗烹饪随机数，制作本身不增加完成额度。
         self.restaurant_prune_dishes(id);
         if self.restaurant_state(id).stopped || self.restaurant_dish_count(id) >= 6 {
@@ -392,7 +396,7 @@ impl CombatRuntime {
         self.restaurant_make_dish(id, items, u);
     }
     /// 三项食材用两个独立方法连接，整个菜名作为一个结构化高亮 token。
-    pub(crate) fn restaurant_make_dish(&mut self, id: EntityIdx, items: Vec<RestaurantIngredient>, u: &mut RunUpdates) {
+    pub fn restaurant_make_dish(&mut self, id: EntityIdx, items: Vec<RestaurantIngredient>, u: &mut RunUpdates) {
         self.restaurant_prune_dishes(id);
         if self.restaurant_state(id).stopped || self.restaurant_dish_count(id) >= 6 {
             return;
@@ -434,7 +438,7 @@ impl CombatRuntime {
         ));
     }
     /// 厨师有完整 300/90 模板但不进入世界存活表、选敌池或调度器。
-    pub(crate) fn restaurant_chef(&mut self, id: EntityIdx) -> EntityIdx {
+    pub fn restaurant_chef(&mut self, id: EntityIdx) -> EntityIdx {
         if let Some(c) = self.restaurant_state(id).chef {
             return c;
         }
@@ -459,14 +463,7 @@ impl CombatRuntime {
         c
     }
     /// 真实施法者即便已经成菜或死亡，仍以该实体属性结算；只临时恢复发动所需的存活标记。
-    pub(crate) fn restaurant_cast(
-        &mut self,
-        id: EntityIdx,
-        source: Option<EntityIdx>,
-        key: u8,
-        target: EntityIdx,
-        u: &mut RunUpdates,
-    ) {
+    pub fn restaurant_cast(&mut self, id: EntityIdx, source: Option<EntityIdx>, key: u8, target: EntityIdx, u: &mut RunUpdates) {
         if self.is_restaurant(target) {
             self.ros_message(id, target, "[1]免疫了菜品效果", u);
             return;
@@ -545,12 +542,7 @@ impl CombatRuntime {
         self.restaurant_hide_chef(u);
     }
     /// 专属技能按原函数重放，原施法者死亡时临时恢复发动上下文。
-    pub(crate) fn restaurant_replay(
-        &mut self,
-        call: &crate::runtime::skill_call::SkillCall,
-        target: EntityIdx,
-        u: &mut RunUpdates,
-    ) {
+    pub fn restaurant_replay(&mut self, call: &crate::runtime::skill_call::SkillCall, target: EntityIdx, u: &mut RunUpdates) {
         let Some(e) = self.entities.get(call.caster) else {
             return;
         };
@@ -635,7 +627,7 @@ impl CombatRuntime {
         let _ = caster;
     }
     /// 成功分身才增加十次完整循环，日志重放和失败的分身均不计数。
-    pub(crate) fn restaurant_cloned(&mut self, actor: EntityIdx) {
+    pub fn restaurant_cloned(&mut self, actor: EntityIdx) {
         for id in self.restaurant_bosses.clone() {
             if self.plain_effective_team(actor) != self.plain_effective_team(id) {
                 let s = self.restaurant_state(id);
@@ -678,7 +670,7 @@ impl CombatRuntime {
         }
     }
     /// 真正确认死亡后由击倒者吃下；召唤物也可吃，但不增加十道菜额度。
-    pub(crate) fn restaurant_dish_defeated(&mut self, killer: EntityIdx, dish: EntityIdx, u: &mut RunUpdates) {
+    pub fn restaurant_dish_defeated(&mut self, killer: EntityIdx, dish: EntityIdx, u: &mut RunUpdates) {
         if killer == dish
             || !self.entities.get(killer).is_some_and(|e| e.runtime.alive && e.runtime.hp > 0)
             || !self
@@ -701,7 +693,7 @@ impl CombatRuntime {
         self.restaurant_eat(id, dish, killer, u);
     }
     /// 完成一次喂菜后消耗菜；达到初始敌方人数十倍的完整循环数再自爆退场。
-    pub(crate) fn restaurant_feed(&mut self, id: EntityIdx, u: &mut RunUpdates) {
+    pub fn restaurant_feed(&mut self, id: EntityIdx, u: &mut RunUpdates) {
         self.restaurant_prune_dishes(id);
         let Some(dish) = self.restaurant_state(id).dish else {
             return;
