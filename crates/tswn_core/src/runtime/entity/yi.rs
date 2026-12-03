@@ -1,5 +1,5 @@
 //! 咦 Boss 的行动计数与拜谢印记。
-use super::super::EntityIdx;
+use crate::runtime::EntityIdx;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct YiRuntime {

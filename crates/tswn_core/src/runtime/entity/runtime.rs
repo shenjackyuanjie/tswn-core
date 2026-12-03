@@ -753,7 +753,7 @@ impl EntityRecord {
             self.runtime.wisdom += (20.0 * power).round() as i32;
         }
         // 出勤只维持到第二次实际行动结束，不写进永久模板。
-        if self.runtime.squall.as_ref().is_some_and(|s| s.attendance) {
+        if self.runtime.boss.as_deref().and_then(|b| b.squall.as_ref()).is_some_and(|s| s.attendance) {
             self.runtime.defense *= 2;
             self.runtime.resistance *= 2;
         }
@@ -770,9 +770,8 @@ impl EntityRecord {
             self.runtime.resistance = self.runtime.resistance * multiplier + state.rumia_def_bonus;
         }
         // 专属变化在普通状态重建后恢复，燃烧本身不会赋予行动能力。
-        let boss_state = self.runtime.rosmontic.clone();
         let r = &mut self.runtime;
-        if let Some(s) = &boss_state {
+        if let Some(s) = r.boss.as_deref().and_then(|b| b.rosmontic.as_ref()) {
             for (i, value) in [
                 &mut r.attack,
                 &mut r.defense,
@@ -846,7 +845,7 @@ impl EntityRecord {
                 r.defense /= 3;
                 r.resistance /= 3;
             }
-            let mut attract = r.attract();
+            let mut attract = f64::from_bits(r.attract_bits);
             if s.attract_scale_bits != 0 {
                 attract *= f64::from_bits(s.attract_scale_bits);
             }
@@ -857,7 +856,7 @@ impl EntityRecord {
                 attract *= 4.0;
             }
             r.attract_bits = attract.to_bits();
-            // 来源：KODU16。神现只翻倍六围，智力与 MP 不变，解除后从模板恢复。
+            // 神现只翻倍六围，智力与 MP 不变，解除后从模板恢复。
             if s.divine_turns > 0 {
                 r.attack *= 2;
                 r.defense *= 2;
@@ -1073,24 +1072,24 @@ impl EntityRecord {
         {
             at_boost *= 1.5;
         }
-        // 气场的威力倍率独立于普通聚气，驱散后可恢复基底。
-        if let Some(s) = &self.runtime.rosmontic
-            && s.aura
-        {
-            let bonus = if s.aura_bonus { 1.0 } else { 0.0 };
-            if self.template.name == "hong" {
-                at_boost *= 1.8 + bonus;
+        // 气场的威力倍率独立于普通聚气，驱散后可恢复基底；化猫、永久部署与磁场加成在此统一结算。
+        if let Some(s) = self.runtime.boss.as_deref().and_then(|b| b.rosmontic.as_ref()) {
+            if s.aura {
+                let bonus = if s.aura_bonus { 1.0 } else { 0.0 };
+                match self.template.name.as_str() {
+                    "hong" => at_boost *= 1.8 + bonus,
+                    "remilia" => at_boost *= 1.7 + bonus + 0.5 * f64::from(s.scarlet),
+                    _ => {}
+                }
             }
-            if self.template.name == "remilia" {
-                at_boost *= 1.7 + bonus + 0.5 * f64::from(s.scarlet);
+            // 化猫额外提升威力，与速敏变化独立保存。
+            if s.cat {
+                at_boost *= 2.0;
             }
-        }
-        // 化猫额外提升威力，与速敏变化独立保存。
-        if self.runtime.rosmontic.as_ref().is_some_and(|s| s.cat) {
-            at_boost *= 2.0;
-        }
-        // 永久部署、愤怒和强化魔法的威力随属性重建恢复。
-        if let Some(s) = &self.runtime.rosmontic {
+            if s.squad_power_bits != 0 {
+                at_boost *= f64::from_bits(s.squad_power_bits);
+            }
+            // 永久部署、愤怒和强化魔法的威力随属性重建恢复。
             if s.power_bits != 0 {
                 at_boost *= f64::from_bits(s.power_bits);
             }

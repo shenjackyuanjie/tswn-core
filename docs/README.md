@@ -17,6 +17,8 @@
 - 构建脚本与验收命令：[脚本索引](../scripts/README.md)。
 - 项目起源、原始 Dart 与兼容排查复盘：[历史资料](archive/README.md)。
 - 胜率预测模块：[tswn-pwp 设计索引](design/README.md)。
+- Clever 策略与 2.0 规则：[Clever 学习策略与搜索回退](clever-search.md)（含 [逐技能评价](clever-skill-evaluation.md)、[GPU 试训记录](training/clever-gpu-trial-2026-11-27.md)）、[名字竞技场 2.0 初始规则](arena2.md)。
+- 扩展 Boss 与机制文档：[会员制餐厅](boss-restaurant.md)、[涵虚（ReturnVoid）](boss-returnvoid.md)、[战斗机制与 Boss 索引](mechanics/README.md)，以及 [2026-12-03 同步与架构整理](upstream-sync-2026-12-03.md)。
 
 ## 目录导航
 
@@ -26,7 +28,8 @@
 | [guides/](guides/README.md) | 使用、构建、验证与迁移指南 |
 | [reference/](reference/README.md) | 公共 API 契约与输入输出格式 |
 | [design/](design/README.md) | 现行架构取舍、状态字段审计与特征编码规格 |
-| [mechanics/](mechanics/README.md) | 分身、技能衰减、name_factor / rq 等机制分析 |
+| [mechanics/](mechanics/README.md) | 分身、技能衰减、name_factor / rq、判胜语义与 Boss 机制分析 |
+| [training/](training/clever-gpu-trial-2026-11-27.md) | Clever GPU 试训实验、过拟合停止依据与基线评估记录 |
 | [perf/](perf/README.md) | 性能方法、调查报告、历史基线、固定输入与原始数据 |
 | [diff/](diff/README.md) | JS / Rust 差分报告与样例 |
 | [releases/](releases/README.md) | 按版本保存的更新记录，包括标为开发中的记录 |

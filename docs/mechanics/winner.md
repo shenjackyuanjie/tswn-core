@@ -54,7 +54,7 @@ pub fn sync_winner(&mut self, entities: &EntityArena) -> Option<usize> {
 | 可交互 / 数据集 | `run_minimal_round_with_capture::<true>`、`RuntimeRunner::run_until_winner` | `sync_winner`（全量扫描实体表） |
 | 批量胜率评分 | `run_minimal_round_with_capture::<false>`、`RuntimeRunner::run_to_completion_prevalidated` | `sync_winner_from_alive_views`（只读存活视图，不扫实体表） |
 
-可交互路径在每个子回合开始前（`combat/round.rs` 的 `run_minimal_round_once_with_capture`）和回合结束时
+可交互路径在每个子回合开始前（`combat/round/mod.rs` 的 `run_minimal_round_once_with_capture`）和回合结束时
 （`finish_round_with_capture`）各判一次。批量路径为了热路径性能省掉实体表扫描，但**必须给出与全量扫描完全相同的结论**；
 两条路径必须产生相同的胜者及输入队伍映射；路径分歧就等于“同一局对出两个胜者”。
 
@@ -128,7 +128,7 @@ legacy `Engine.y.a.Q` 与 Rust `WorldArena.alive_group_count` 语义一致：
 
 **判胜不属于它的合法用途。** 需要“当前存活队伍”时，用 `team_alive` 的非空槽位或实体表 `runtime.alive`。
 
-另有一处相关用法：[post-action 状态循环](../../crates/tswn_core/src/runtime/combat/round.rs#L329) 在行动者已死亡且 `alive_group_count() <= 1` 时提前跳出。那是对 legacy 行为的有意对齐，与判胜无关，本文不改动；修改它需要先拿到能区分 legacy 行为的用例。
+另有一处相关用法：[post-action 状态循环](../../crates/tswn_core/src/runtime/combat/round/mod.rs#L568) 在行动者已死亡且 `alive_group_count() <= 1` 时提前跳出。那是对 legacy 行为的有意对齐，与判胜无关，本文不改动；修改它需要先拿到能区分 legacy 行为的用例。
 
 ## 4. 历史缺陷与修复
 
@@ -209,6 +209,6 @@ node scripts/md5_winner_probe.cjs ..\fast-namerena\md5.js --names tests/sqp5900.
 | 判胜 | [world.rs](../../crates/tswn_core/src/runtime/world.rs#L367-L408) `sync_winner` / `sync_winner_from_alive_views` | `T.Grp.prototype.dj`（17726-17749） |
 | 存活视图维护 | [world.rs](../../crates/tswn_core/src/runtime/world.rs) `add_spawned_alive` / `revive_alive` / `remove_alive` | `T.Grp.prototype.aZ`（17707-17725）、`dj` |
 | 队伍计数 | [world.rs](../../crates/tswn_core/src/runtime/world.rs#L273) `alive_group_count` | `Engine.y.a.Q`（初始化 17267、递减 17742、使用 18883） |
-| 回合循环 | [round.rs](../../crates/tswn_core/src/runtime/combat/round.rs) `run_minimal_round_with_capture` | `T.Engine.prototype.O`（17514-17588） |
+| 回合循环 | [round/mod.rs](../../crates/tswn_core/src/runtime/combat/round/mod.rs) `run_minimal_round_with_capture` | `T.Engine.prototype.O`（17514-17588） |
 | 复活技能 | [skills/lifecycle.rs](../../crates/tswn_core/src/runtime/combat/skills/lifecycle.rs) | `T.SklRevive.prototype.v`（15702-15748） |
 | 回归测试 | [winner_path_divergence_tests.rs](../../crates/tswn_core/src/runtime/tests/winner_path_divergence_tests.rs)、[world.rs 单测](../../crates/tswn_core/src/runtime/world.rs#L592) | [md5_winner_probe.cjs](../../scripts/md5_winner_probe.cjs) |

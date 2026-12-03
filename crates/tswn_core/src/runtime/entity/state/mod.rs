@@ -111,6 +111,9 @@ pub enum StatePayload {
     TestSubjectNoEntity,
 }
 
+/// 魅惑状态的解构视图：(组 ID, 有效队伍, 来源队伍, 目标, 步数)。
+pub type CharmStateValue = (usize, Option<usize>, Option<usize>, Option<u32>, i32);
+
 impl StateEntry {
     /// 构造只带兼容键的空状态条目。
     pub fn legacy(legacy_order_key: u32) -> Self {
@@ -538,7 +541,7 @@ impl StateEntry {
     }
 
     /// 读取魅惑的 (组 ID, 有效队伍, 来源队伍, 目标, 步数)；非该状态返回 None。
-    pub fn charm_value(&self) -> Option<(usize, Option<usize>, Option<usize>, Option<u32>, i32)> {
+    pub fn charm_value(&self) -> Option<CharmStateValue> {
         match &self.payload {
             StatePayload::Charm {
                 group_id,

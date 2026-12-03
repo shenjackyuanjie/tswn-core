@@ -201,7 +201,7 @@ fn action_input(candidate: &SearchCandidate, level: u32) -> Option<PolicyAction>
 }
 
 /// 行动者用候选准备时快照；其他实体及状态保持回合边界，与本次训练数据一致。
-pub(crate) fn score_turn(runtime: &CombatRuntime, turn: &SearchTurn) -> Option<Vec<f32>> {
+pub fn score_turn(runtime: &CombatRuntime, turn: &SearchTurn) -> Option<Vec<f32>> {
     let actor = turn.actor?;
     let team = turn.team?;
     let actor_runtime = turn.actor_runtime.as_ref()?;
@@ -269,7 +269,7 @@ fn action_stock(actor_stock: &[f32; 50], key: usize) -> [f32; 2] {
 
 fn weights() -> &'static [f32] {
     static DECODED: OnceLock<Vec<f32>> = OnceLock::new();
-    DECODED.get_or_init(|| WEIGHTS.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect())
+    DECODED.get_or_init(|| WEIGHTS.as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes).collect())
 }
 fn normalize(values: &[f32], mean: &[f32], std: &[f32]) -> Vec<f32> {
     values

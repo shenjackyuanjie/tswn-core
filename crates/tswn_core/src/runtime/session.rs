@@ -207,7 +207,7 @@ impl RuntimeRunner {
         let is_minion = minion_kind.is_some();
         let input_team_index = self.input_groups.iter().position(|group| group.contains(&entity_idx)).or_else(|| {
             is_minion
-                .then(|| entity.runtime.root_owner)
+                .then_some(entity.runtime.root_owner)
                 .and_then(|root_owner| self.input_groups.iter().position(|group| group.contains(&root_owner)))
         });
         let clone_build = entity.template.clone_build.as_ref();
@@ -319,139 +319,141 @@ fn step_suffix(step: i32) -> String { if step > 0 { format!(" ({step})") } else 
 fn status_labels(entity: &EntityRecord) -> Vec<String> {
     let mut labels = Vec::new();
     // 显示独立状态，便于区分得意与传统疾走、逮捕与中毒。
-    if let Some(s) = &entity.runtime.quilt_minion {
-        if s.sleeping {
-            push_status_label(&mut labels, "钻进被子");
-        }
-        if !s.pride.is_empty() {
-            push_status_label(&mut labels, format!("得意 ×{}", s.pride.len()));
-        }
-    }
-    if !entity.runtime.quilt_arrests.is_empty() {
-        push_status_label(&mut labels, "逮捕");
-    }
-    if let Some(s) = &entity.runtime.rosmontic {
-        // 磁场护盾与阶段直接读取快照，独立于普通护盾的消耗方式。
-        if let Some(m) = &s.magnetic {
-            if entity.template.name == "ironbird" && m.shield_pool > 0 {
-                push_status_label(&mut labels, format!("能量护盾 {}", m.shield_pool));
+    if let Some(boss) = entity.runtime.boss.as_deref() {
+        if let Some(s) = &boss.quilt_minion {
+            if s.sleeping {
+                push_status_label(&mut labels, "钻进被子");
             }
-            if m.iron_turns > 0 {
-                push_status_label(&mut labels, format!("护体 {}", m.iron_turns));
-            }
-            if m.simulate_turns > 0 {
-                push_status_label(&mut labels, format!("模拟程式 {}", m.simulate_turns));
-            }
-            if m.haste_turns > 0 {
-                push_status_label(&mut labels, format!("修罗无踪道 {}", m.haste_turns));
-            }
-            if entity.template.name == "dark" {
-                push_status_label(&mut labels, format!("轮回阶段 {}", m.phase));
-            }
-            if m.super_turns > 0 {
-                push_status_label(&mut labels, format!("修罗轮回 {}", m.super_turns));
+            if !s.pride.is_empty() {
+                push_status_label(&mut labels, format!("得意 ×{}", s.pride.len()));
             }
         }
-        // 回放读取永久观察层数和短期增益，避免前进后退重新推算。
-        if s.rc_observations > 0 {
-            push_status_label(&mut labels, format!("观察次数 ×{}", s.rc_observations));
+        if !boss.quilt_arrests.is_empty() {
+            push_status_label(&mut labels, "逮捕");
         }
-        if s.rc_boost_turns > 0 {
-            push_status_label(&mut labels, format!("观察增益 {}", s.rc_boost_turns.min(2)));
+        if let Some(s) = &boss.rosmontic {
+            // 磁场护盾与阶段直接读取快照，独立于普通护盾的消耗方式。
+            if let Some(m) = &s.magnetic {
+                if entity.template.name == "ironbird" && m.shield_pool > 0 {
+                    push_status_label(&mut labels, format!("能量护盾 {}", m.shield_pool));
+                }
+                if m.iron_turns > 0 {
+                    push_status_label(&mut labels, format!("护体 {}", m.iron_turns));
+                }
+                if m.simulate_turns > 0 {
+                    push_status_label(&mut labels, format!("模拟程式 {}", m.simulate_turns));
+                }
+                if m.haste_turns > 0 {
+                    push_status_label(&mut labels, format!("修罗无踪道 {}", m.haste_turns));
+                }
+                if entity.template.name == "dark" {
+                    push_status_label(&mut labels, format!("轮回阶段 {}", m.phase));
+                }
+                if m.super_turns > 0 {
+                    push_status_label(&mut labels, format!("修罗轮回 {}", m.super_turns));
+                }
+            }
+            // 回放读取永久观察层数和短期增益，避免前进后退重新推算。
+            if s.rc_observations > 0 {
+                push_status_label(&mut labels, format!("观察次数 ×{}", s.rc_observations));
+            }
+            if s.rc_boost_turns > 0 {
+                push_status_label(&mut labels, format!("观察增益 {}", s.rc_boost_turns.min(2)));
+            }
+            // 回放直接读取随快照保存的专属计时与阶段。
+            if s.phase > 0 {
+                push_status_label(&mut labels, format!("阶段 {}", s.phase));
+            }
+            if s.conceal > 0 {
+                push_status_label(&mut labels, format!("隐蔽 {}", s.conceal));
+            }
+            if s.blind_turns > 0 {
+                push_status_label(&mut labels, format!("目盲 {}", s.blind_turns));
+            }
+            if s.locked_turns > 0 {
+                push_status_label(&mut labels, format!("弱点把握 {}", s.locked_turns));
+            }
+            if s.anger_turns > 0 {
+                push_status_label(&mut labels, format!("愤怒 {}", s.anger_turns));
+            }
+            if s.taunt_turns > 0 {
+                push_status_label(&mut labels, format!("嘲讽 {}", s.taunt_turns));
+            }
+            if s.shieldless {
+                push_status_label(&mut labels, "弃盾");
+            }
+            if s.plate {
+                push_status_label(&mut labels, "特殊防弹板");
+            }
+            if s.gap {
+                push_status_label(&mut labels, "隙间");
+            }
+            if s.cat {
+                push_status_label(&mut labels, "化猫");
+            }
+            if s.phantom_members > 0 {
+                push_status_label(&mut labels, format!("乐团 {}人", s.phantom_members.count_ones()));
+            }
+            if s.guard == 1 {
+                push_status_label(&mut labels, "招架");
+            }
+            if s.butterfly_prepared || s.butterfly_revived {
+                push_status_label(&mut labels, format!("反魂蝶 {}", s.butterfly_turns));
+            }
+            if s.divine_turns > 0 {
+                push_status_label(&mut labels, format!("神现 {}", s.divine_turns));
+            }
+            if s.charged_skill.is_some() && matches!(entity.template.name.as_str(), "flandre" | "yuyuko") {
+                push_status_label(&mut labels, "蓄力");
+            }
+            if s.dream > 0 {
+                push_status_label(&mut labels, format!("梦想天生 {}", s.dream));
+            }
+            if s.barrier_turns > 0 {
+                push_status_label(
+                    &mut labels,
+                    format!(
+                        "{} {}",
+                        if entity.template.name == "yukari" {
+                            "四重结界"
+                        } else {
+                            "二重结界"
+                        },
+                        s.barrier_turns
+                    ),
+                );
+            }
+            if s.aura {
+                push_status_label(&mut labels, "气场");
+            }
+            if s.scarlet > 0 {
+                push_status_label(&mut labels, format!("鲜红印记 {}", s.scarlet));
+            }
+            if s.time_stop > 0 {
+                push_status_label(&mut labels, "世界：时停中");
+            }
+            if s.burn_turns > 0 {
+                push_status_label(&mut labels, format!("烧伤 {}", s.burn_turns));
+            }
+            if entity.template.name == "marisa" && entity.runtime.flags.contains(PlayerKindFlags::BOSS) {
+                push_status_label(&mut labels, format!("八卦炉 {}", s.energy));
+            }
         }
-        // 回放直接读取随快照保存的专属计时与阶段。
-        if s.phase > 0 {
-            push_status_label(&mut labels, format!("阶段 {}", s.phase));
+        if let Some(s) = &boss.squall {
+            push_status_label(&mut labels, format!("测试样本 {}", s.samples));
+            if s.attendance {
+                push_status_label(&mut labels, "出勤：防抗翻倍");
+            }
+            if s.turn == 2 {
+                push_status_label(&mut labels, "正在出勤回来的路上");
+            }
+            if s.red {
+                push_status_label(&mut labels, "红温");
+            }
         }
-        if s.conceal > 0 {
-            push_status_label(&mut labels, format!("隐蔽 {}", s.conceal));
+        if boss.squall_taunt.is_some() {
+            push_status_label(&mut labels, "嘲讽变换");
         }
-        if s.blind_turns > 0 {
-            push_status_label(&mut labels, format!("目盲 {}", s.blind_turns));
-        }
-        if s.locked_turns > 0 {
-            push_status_label(&mut labels, format!("弱点把握 {}", s.locked_turns));
-        }
-        if s.anger_turns > 0 {
-            push_status_label(&mut labels, format!("愤怒 {}", s.anger_turns));
-        }
-        if s.taunt_turns > 0 {
-            push_status_label(&mut labels, format!("嘲讽 {}", s.taunt_turns));
-        }
-        if s.shieldless {
-            push_status_label(&mut labels, "弃盾");
-        }
-        if s.plate {
-            push_status_label(&mut labels, "特殊防弹板");
-        }
-        if s.gap {
-            push_status_label(&mut labels, "隙间");
-        }
-        if s.cat {
-            push_status_label(&mut labels, "化猫");
-        }
-        if s.phantom_members > 0 {
-            push_status_label(&mut labels, format!("乐团 {}人", s.phantom_members.count_ones()));
-        }
-        if s.guard == 1 {
-            push_status_label(&mut labels, "招架");
-        }
-        if s.butterfly_prepared || s.butterfly_revived {
-            push_status_label(&mut labels, format!("反魂蝶 {}", s.butterfly_turns));
-        }
-        if s.divine_turns > 0 {
-            push_status_label(&mut labels, format!("神现 {}", s.divine_turns));
-        }
-        if s.charged_skill.is_some() && matches!(entity.template.name.as_str(), "flandre" | "yuyuko") {
-            push_status_label(&mut labels, "蓄力");
-        }
-        if s.dream > 0 {
-            push_status_label(&mut labels, format!("梦想天生 {}", s.dream));
-        }
-        if s.barrier_turns > 0 {
-            push_status_label(
-                &mut labels,
-                format!(
-                    "{} {}",
-                    if entity.template.name == "yukari" {
-                        "四重结界"
-                    } else {
-                        "二重结界"
-                    },
-                    s.barrier_turns
-                ),
-            );
-        }
-        if s.aura {
-            push_status_label(&mut labels, "气场");
-        }
-        if s.scarlet > 0 {
-            push_status_label(&mut labels, format!("鲜红印记 {}", s.scarlet));
-        }
-        if s.time_stop > 0 {
-            push_status_label(&mut labels, "世界：时停中");
-        }
-        if s.burn_turns > 0 {
-            push_status_label(&mut labels, format!("烧伤 {}", s.burn_turns));
-        }
-        if entity.template.name == "marisa" && entity.runtime.flags.contains(PlayerKindFlags::BOSS) {
-            push_status_label(&mut labels, format!("八卦炉 {}", s.energy));
-        }
-    }
-    if let Some(s) = &entity.runtime.squall {
-        push_status_label(&mut labels, format!("测试样本 {}", s.samples));
-        if s.attendance {
-            push_status_label(&mut labels, "出勤：防抗翻倍");
-        }
-        if s.turn == 2 {
-            push_status_label(&mut labels, "正在出勤回来的路上");
-        }
-        if s.red {
-            push_status_label(&mut labels, "红温");
-        }
-    }
-    if entity.runtime.squall_taunt.is_some() {
-        push_status_label(&mut labels, "嘲讽变换");
     }
     if entity.runtime.accumulate.active {
         push_status_label(&mut labels, "聚气");

@@ -479,7 +479,7 @@ mod tests {
         fs::create_dir_all(root.join("input")).unwrap();
         fs::write(root.join("input/names.txt"), "alpha@teamA\nbeta@teamA\n").unwrap();
         let mut app = OpenboxApp {
-            tool: super::super::state::Tool::Ds4,
+            tool: crate::app::state::Tool::Ds4,
             ..Default::default()
         };
         app.ds4.root = root.display().to_string();

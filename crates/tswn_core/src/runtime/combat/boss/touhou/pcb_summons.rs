@@ -1,10 +1,13 @@
 //! 东方角色的人偶、分身与式神沿用原生召唤物归属和死亡链。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_PROTECT_SKILL_EXPORT, DamageKind, DamageSharePolicy, EntityIdx, PlainAttackOnDamage,
+    QueuedEffect, RunUpdates, SkillLoadout,
+};
 use crate::runtime::entity::RosmonticRuntime;
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(pcb_summons)]
 impl CombatRuntime {
-    pub(super) fn pcb_spawn(
+    pub fn pcb_spawn(
         &mut self,
         actor: EntityIdx,
         role: u8,
@@ -69,7 +72,7 @@ impl CombatRuntime {
     }
 
     /// 人偶每次行动重新选择目标，治疗人偶只面向仍存活的友军。
-    pub(super) fn pcb_child_action(&mut self, actor: EntityIdx, role: u8, updates: &mut RunUpdates) {
+    pub fn pcb_child_action(&mut self, actor: EntityIdx, role: u8, updates: &mut RunUpdates) {
         if role == 14 {
             let e = self.entities.get_mut(actor).unwrap();
             e.runtime.hp = e.template.max_hp;

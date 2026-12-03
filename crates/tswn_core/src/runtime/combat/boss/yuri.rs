@@ -1,5 +1,8 @@
 //! 尤里（yuri）Boss：心灵控制（魅惑）的目标选择与层数叠加。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_CHARM_STATE_EXPORT, EntityIdx, PLAIN_CHARM_STATE_KEY, PreparedTargetList, RunUpdate, RunUpdates,
+    StateEntry, StatePayload,
+};
 use crate::runtime::lang::keys;
 
 // 自动记录实际技能入口，菜品直接重用此处实现。

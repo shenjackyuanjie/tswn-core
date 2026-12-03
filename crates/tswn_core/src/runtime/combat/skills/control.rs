@@ -1,4 +1,9 @@
-use super::super::*;
+use crate::runtime::combat::{
+    CloneBuildData, CombatRuntime, DEFAULT_CORE_CLONE_KIND_EXPORT, DEFAULT_CORE_MINION_COUNTER_ENTITY_EXPORT,
+    DEFAULT_CORE_SHADOW_BLUEPRINT_ENTITY_EXPORT, DEFAULT_CORE_SUMMON_BLUEPRINT_ENTITY_EXPORT,
+    DEFAULT_CORE_ZOMBIE_BLUEPRINT_ENTITY_EXPORT, DamageKind, EntityIdx, MAGIC_POINT_CAP, PLAIN_ICE_STATE_KEY,
+    PlainAttackOnDamage, PlayerKindFlags, PlayerTemplate, PreparedTargetList, RunUpdates, RuntimeFrame, SlotValue,
+};
 
 // 通过同一调用凭据捕获原版与武器技能，不复制效果公式。
 #[tswn_skill_capture::capture_skills(standard_control)]

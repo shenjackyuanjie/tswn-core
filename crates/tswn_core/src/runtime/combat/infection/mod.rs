@@ -518,7 +518,7 @@ impl CombatRuntime {
         // MD5 对局沿用原版「被击败了」。
         let die_message = if is_combat_minion {
             "[1]消失了"
-        } else if target_entity.runtime.md5.is_some() {
+        } else if target_entity.runtime.boss.as_deref().is_some_and(|b| b.md5.is_some()) {
             "[1]被击败了"
         } else {
             "[1]被击倒了"

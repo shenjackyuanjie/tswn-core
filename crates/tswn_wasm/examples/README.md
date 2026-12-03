@@ -9,7 +9,7 @@
 - `show-metrics.js`：TTIS / TTFE、拉帧和渲染计时；`?perf=1` 才输出统计。
 - `show.js` / `show-replay.js`：可增长的播放计划、暂停/单步/历史检查点/重播。
 - `show-theme-compat.js`：原生主题声明与 Dark Reader 注入提醒，不参与战斗和播放状态。
-- `show.css`：样式入口，按原始层叠顺序导入 `show-base.css`、`show-players.css`、`show-replay.css`、`show-panels.css`。
+- `show.css`：样式入口，按原始层叠顺序导入 `show-base.css`、`show-players.css`、`show-replay.css`、`show-panels.css`（并附带 `show-settings.css`、`show-arena2.css`）。
 
 前端回归测试位于源码仓库的 `crates/tswn_wasm/tests/`，不随示例分发。在仓库根目录执行 `bun test ./crates/tswn_wasm/tests` 或 `node --test crates/tswn_wasm/tests/show-*.test.mjs`；页面行为测试和浏览器基线命令见 [性能基线](../../../docs/perf/reports/web-streaming-baseline.md)。
 
@@ -34,6 +34,11 @@
   - `show-detail.js` — 当前角色详情的纯渲染
   - `show-types.js` — 共用回放类型说明
   - `show-routing.js` — URL 输入与分享链接参数处理
+  - `show-boss-picker.js` — 挑战 Boss 下拉菜单（桌面四列、宽 ≤420px 三列网格，复用 Boss 头像与名称提示）
+  - `show-clever-score-test.js` / `show-clever-score-worker.js` — `!test!` 交互评分与多组胜率测试（支持 Clever 混合 v3、技能倍率与「评分验证」开关）
+  - `show-arena2.js` / `show-arena2-play.js` / `show-arena2-view.js` / `show-arena2.css` — 顶栏「名字竞技场2.0」滑动开关（`role="switch"`）、独立 2.0 回合工作区与执行控制器，复用原版输入框、角色状态表与结构化战报渲染
+  - `show-cooking.js` — 会员制餐厅 122 种烹饪方法长词优先匹配与悬停读音/释义提示
+  - `show-live-rate.js` / `show-rate-worker.js` / `show-rate-chart.js` / `show-rate-lines.js` / `show-rate-multi.js` / `show-rate-summary.js` / `show-rate-window.js` / `show-rate-gif.js` — 实时胜率与多队排名后台采样、图表、滑窗与 PNG/GIF 导出
 - 支持 normal / fast / turbo 三种播放速度。
 - 盾条不再提供隐藏按钮、`B` 快捷键或持久化开关，旧隐藏设置不会生效；护盾归零（当前与上一片段都是 0）时不留空条。
 - 右侧消息的两条条形各按自己的变化出现：只有护盾变化时**只画盾条**，直接占用体力条的位置；体力与护盾同时变化时体力条在下、盾条紧贴其上叠放（左端对齐、不重叠），消息 token 此时同时带 `has-hp has-shield` 并为两行留出行高。非扣血消息不会额外制造 HP 变化动画。
@@ -54,7 +59,9 @@
 
 #### 对局设置与 Boss 挑战
 
-开始对战时「对局设置」自动收起，打开名字输入面板时自动展开。桌面端可用右上角箭头手动收展，收起后战报自动变宽。手机端在输入框下方展开设置，也可从播放控制栏打开。勾选「挑战 Boss」后，点头像从菜单中选择对手，再开始对战。所选 Boss 作为单独一队加入，分享链接包含实际参战阵容。编辑框保留原来的名字，`!test!` 按输入的队伍测评。
+开始对战时「对局设置」自动收起，打开名字输入面板时自动展开。桌面端可用右上角箭头（`#toggleSettingsBtn`）手动收展，收起后战报自动变宽。手机端（视口 ≤900px）在输入面板内「对局设置」按钮下方或底部控制栏「对局设置」按钮处打开侧边设置面板，并可通过面板顶部 `.mobile-settings-close` 按钮收起。勾选「挑战 Boss」后，点由 `show-boss-picker.js` 渲染的四列（≤420px 三列）带头像菜单选择对手，再开始对战。所选 Boss 作为单独一队加入，分享链接包含实际参战阵容。编辑框保留原来的名字，`!test!` 按输入的队伍测评。
+
+设置栏顶部的「名字竞技场2.0」滑动开关（`show-arena2.js`，`role="switch"`）默认关闭；开启后切入绿色主题工作区（`show-arena2-play.js`、`show-arena2-view.js`），直接复用原版输入框、`Battle` 逐回合推进、角色状态表（隐藏 MP 栏并展示「势」）与结构化战报展示，关闭时恢复原版控件状态与回放游标，详见 [2.0 初始规则](../../../docs/arena2.md)。设置栏中的策略选择（原版策略 / Clever 混合 v3）、技能倍率（`0.1～100`）及「评分验证」开关说明见 [Clever 策略说明](../../../docs/clever-search.md)。
 
 #### 实时胜率
 
@@ -101,7 +108,7 @@ beta
 gamma
 ```
 
-两队或更多队共用同一批对局，在累计 1000 和 10000 场时显示每队从第一名到末名的概率。悬停单元格可查看场数。单队评分在相同检查点显示评分与技能／动作频率，频率按被测本体每百场产生的对应消息次数计，可超过 100%。两种测试都在 Worker 中运行，可以停止并保留已显示的结果。
+两队或更多队共用同一批对局，在累计 1000 和 10000 场时显示每队从第一名到末名的概率。悬停单元格可查看场数。单队评分在相同检查点显示评分与技能／动作频率，频率按被测本体每百场产生的对应消息次数计，可超过 100%。输入面板的策略决定全部 10000 场 profile 对局的战斗方式：由 `show-clever-score-test.js` 驱动 `show-clever-score-worker.js` 运行。选择 Clever 时，双方均使用混合模型 v3（未覆盖专属技能回退旧搜索 16/128/4 预算），并读取页面设置的 `skillMultiplier`；勾选「评分验证」（`legacyOpponents`）后仅被测侧及队友使用 Clever、对手使用原版。选择原版则双方均走原版。测试只在累计 1000 场（10%）和 10000 场（100%）展示结果。两种测试都在 Worker 中运行，可以停止并保留已显示的结果。
 
 #### 控制栏快捷键
 

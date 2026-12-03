@@ -1,5 +1,7 @@
 //! 验证第二批八个 Boss 的实际伤害、状态推进、召唤归属和回放复用。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DamageKind, EntityIdx, PlainAttackOnDamage, RunUpdates, RuntimeRunner, default_custom_runtime_import_config,
+};
 fn battle(name: &str) -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let c = default_custom_runtime_import_config().unwrap();
     let r = RuntimeRunner::from_custom_mixed_namerena_raw(format!("{name}@!\n\nalpha\n\nseed:2"), c).unwrap();

@@ -1,5 +1,5 @@
 //! 验证重制后的实际状态、伤害、固定出勤行动及快照，不冻结源码写法。
-use super::super::*;
+use crate::runtime::combat::{EntityIdx, RunUpdates, RuntimeRunner, default_custom_runtime_import_config};
 fn battle() -> (RuntimeRunner, EntityIdx, Vec<EntityIdx>) {
     let config = default_custom_runtime_import_config().unwrap();
     let runner =

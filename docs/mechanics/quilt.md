@@ -33,4 +33,4 @@
 
 ## 验证
 
-`crates/tswn_core/src/runtime/combat/boss_quilt_tests.rs` 覆盖固定数值、召唤与分摊、本体不可选中、多重魂合并；衍生物技能在 CLI 对局中按回合计触发（睡5觉／逮捕／得意／HOUQU_BLAST 均可在日志中看到）。
+`crates/tswn_core/src/runtime/combat/boss/quilt_tests.rs` 覆盖固定数值、召唤与分摊、本体不可选中、多重魂合并；衍生物技能在 CLI 对局中按回合计触发（睡5觉／逮捕／得意／HOUQU_BLAST 均可在日志中看到）。

@@ -263,7 +263,7 @@ mod tests {
         for view in &restored.views {
             assert_eq!(view.column_widths, expected);
             // 旧存储没有表格高度字段，回退自动分配。
-            assert_eq!(view.table_height, super::super::results::TABLE_HEIGHT_AUTO);
+            assert_eq!(view.table_height, crate::app::results::TABLE_HEIGHT_AUTO);
         }
     }
 
@@ -280,7 +280,7 @@ mod tests {
         eframe::set_value(&mut storage, UI_SETTINGS_KEY, &settings);
         let restored = OpenboxApp::from_storage(Some(&storage));
         let pair = &restored.views[Tool::Pair as usize];
-        assert_eq!(pair.table_height, super::super::results::TABLE_HEIGHT_AUTO);
+        assert_eq!(pair.table_height, crate::app::results::TABLE_HEIGHT_AUTO);
         assert_eq!(pair.column_widths[0], 260.0, "非法高度不应影响同一页的列宽");
     }
 

@@ -26,10 +26,10 @@ pub struct Battle {
     pub members: Vec<Member>,
     pub weather_plan: WeatherPlan,
     pub round: u32,
-    pub(crate) action_rng: Random,
-    pub(crate) action_cursor: usize,
-    pub(crate) speed_points: Vec<i32>,
-    pub(crate) finished: bool,
+    pub action_rng: Random,
+    pub action_cursor: usize,
+    pub speed_points: Vec<i32>,
+    pub finished: bool,
 }
 impl Battle {
     pub fn purify(&mut self, actor: usize, target: usize) -> Result<crate::purify::PurifyOutcome, String> {

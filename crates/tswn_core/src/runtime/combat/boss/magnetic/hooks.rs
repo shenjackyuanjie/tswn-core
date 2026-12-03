@@ -1,10 +1,12 @@
 //! 磁场角色的受击转阶段、复活、反击与可驱散计时。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_CLONE_KIND_EXPORT, EntityIdx, PlainAttackOnDamage, RunUpdates, RuntimeDefendValue,
+};
 // 被动触发同样保存技能入口，餐厅从真实日志重放当前实现。
 #[tswn_skill_capture::capture_skills(magnetic_hooks)]
 impl CombatRuntime {
     /// 临死反击需要记住真正的攻击者和致死伤害；百万力量同时封印后续复活。
-    pub(crate) fn record_magnetic_damage(&mut self, caster: EntityIdx, target: EntityIdx, amount: i32) {
+    pub fn record_magnetic_damage(&mut self, caster: EntityIdx, target: EntityIdx, amount: i32) {
         let curse = self.magnetic_million(caster)
             && self.entities.get(target).is_some_and(|e| amount >= e.runtime.hp && e.runtime.hp > 0);
         if curse {
@@ -20,7 +22,7 @@ impl CombatRuntime {
             s.last_damage = amount;
         }
     }
-    pub(crate) fn magnetic_set_killer(&mut self, caster: EntityIdx, target: EntityIdx) {
+    pub fn magnetic_set_killer(&mut self, caster: EntityIdx, target: EntityIdx) {
         if self.magnetic_million(caster) {
             self.magnetic_state(target).tiger_curse = true;
         }
@@ -33,14 +35,14 @@ impl CombatRuntime {
             s.last_caster = Some(caster);
         }
     }
-    pub(crate) fn magnetic_cursed(&self, target: EntityIdx) -> bool {
+    pub fn magnetic_cursed(&self, target: EntityIdx) -> bool {
         self.entities
             .get(target)
             .and_then(|e| e.runtime.rosmontic.as_ref())
             .and_then(|s| s.magnetic.as_ref())
             .is_some_and(|s| s.tiger_curse)
     }
-    pub(crate) fn magnetic_robot_shielded(&self, target: EntityIdx) -> bool {
+    pub fn magnetic_robot_shielded(&self, target: EntityIdx) -> bool {
         self.entities
             .get(target)
             .and_then(|e| e.runtime.rosmontic.as_ref())
@@ -53,7 +55,7 @@ impl CombatRuntime {
             .is_some_and(|s| s.iron_turns > 0)
     }
     /// 太极地狱拳把原威力按七三分给场上随机其他角色和攻击者；标记防止反射递归。
-    pub(crate) fn magnetic_pre_defend(&mut self, target: EntityIdx, value: &mut RuntimeDefendValue, updates: &mut RunUpdates) {
+    pub fn magnetic_pre_defend(&mut self, target: EntityIdx, value: &mut RuntimeDefendValue, updates: &mut RunUpdates) {
         let caster = value.caster();
         if !self.is_rosmontic_boss(target, "hell") || self.magnetic_million(caster) {
             return;
@@ -92,12 +94,7 @@ impl CombatRuntime {
         self.magnetic_state(target).reflecting = false;
     }
     /// 亚飞独立护盾不透支溢出伤害；力场同时保护全部模拟体。
-    pub(crate) fn magnetic_defend(
-        &mut self,
-        target: EntityIdx,
-        value: &mut RuntimeDefendValue,
-        updates: &mut RunUpdates,
-    ) -> bool {
+    pub fn magnetic_defend(&mut self, target: EntityIdx, value: &mut RuntimeDefendValue, updates: &mut RunUpdates) -> bool {
         let Some(mut damage) = value.damage() else { return false };
         let million = self.magnetic_million(value.caster());
         if !million && self.magnetic_robot_shielded(target) {
@@ -175,7 +172,7 @@ impl CombatRuntime {
         value.set_damage(damage);
         false
     }
-    pub(super) fn magnetic_break_iron(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
+    pub fn magnetic_break_iron(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
         let Some(s) = self
             .entities
             .get_mut(target)
@@ -193,7 +190,7 @@ impl CombatRuntime {
         self.rosmontic_message(target, "[0]的[护体状态]结束了", updates);
     }
     /// 黑暗第三阶段按自身行动消耗七次生命力，死亡复活不能重置此计数。
-    pub(crate) fn end_magnetic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn end_magnetic_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         let Some(s) = self
             .entities
             .get_mut(actor)
@@ -240,7 +237,7 @@ impl CombatRuntime {
             self.drain_plain_lethal_damage_into(actor, actor, updates);
         }
     }
-    pub(crate) fn dispel_magnetic_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
+    pub fn dispel_magnetic_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
         let Some(s) = self
             .entities
             .get_mut(target)
@@ -268,7 +265,7 @@ impl CombatRuntime {
             self.drain_plain_lethal_damage_into(target, target, updates);
         }
     }
-    pub(crate) fn magnetic_revive(&mut self, target: EntityIdx, updates: &mut RunUpdates) -> bool {
+    pub fn magnetic_revive(&mut self, target: EntityIdx, updates: &mut RunUpdates) -> bool {
         if self.entities.get(target).unwrap().runtime.hp > 0 || self.magnetic_cursed(target) {
             return false;
         }

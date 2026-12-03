@@ -295,8 +295,8 @@ fn filter_parses_multiple_signed_conditions() {
             "addr-all8=500.5"
         ]
     );
-    assert!(super::super::filter::Condition::parse("skill-sklunknown=60").is_err());
-    assert!(super::super::filter::Condition::parse("addr-unknown=60").is_err());
+    assert!(crate::filter::Condition::parse("skill-sklunknown=60").is_err());
+    assert!(crate::filter::Condition::parse("addr-unknown=60").is_err());
 }
 
 #[test]

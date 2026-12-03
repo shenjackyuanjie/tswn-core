@@ -15,8 +15,11 @@ use crate::runtime::{
     RuntimePlayerSnapshot, RuntimeRunner,
 };
 
-use super::dto::*;
 use crate::cli_api::CliApiResult;
+use crate::cli_api::battle::dto::{
+    BattleOptions, BattlePlayerState, BattleReplayClip, BattleReplayFrame, BattleReplayRow, BattleReplayTextPart, BattleResult,
+    BattleStatus, BattleStopReason, BattleUpdate, BattleUpdateParamPayload, SkillSnapshot,
+};
 
 /// 按名字渲染图标 base64；未启用 PNG 构建时内部契约要求不可达，公开入口必须先拒绝 include_icons。
 #[cfg(not(feature = "png_render"))]
@@ -513,7 +516,7 @@ impl BattleSession {
             ));
         }
         let mut seen = std::collections::HashSet::new();
-        for pair in packet.chunks_exact(2) {
+        for pair in packet.as_chunks::<2>().0 {
             let entity = self
                 .driver
                 .runner
@@ -529,7 +532,7 @@ impl BattleSession {
                 return Err(crate::cli_api::CliApiError::InvalidArgument("invalid initial HP".into()));
             }
         }
-        for pair in packet.chunks_exact(2) {
+        for pair in packet.as_chunks::<2>().0 {
             self.driver
                 .runner
                 .runtime_mut()

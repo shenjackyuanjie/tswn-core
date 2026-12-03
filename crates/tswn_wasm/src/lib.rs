@@ -101,7 +101,7 @@ pub fn clever_model_info() -> String { tswn_core::runtime::clever_policy::MODEL_
 #[wasm_bindgen]
 pub fn clever_policy_logits(context: Vec<f32>, actions: Vec<f32>) -> Result<Vec<f32>, JsValue> {
     let width = tswn_core::runtime::clever_policy::ACTION_WIDTH;
-    if actions.is_empty() || actions.len() % width != 0 {
+    if actions.is_empty() || !actions.len().is_multiple_of(width) {
         return Err(JsValue::from_str("invalid action feature length"));
     }
     let rows: Vec<Vec<f32>> = actions.chunks_exact(width).map(|row| row.to_vec()).collect();
@@ -380,6 +380,8 @@ pub fn pair_rate(
 
 #[wasm_bindgen]
 /// 对带靶子权重的搭档组合评分；head 控制最终汇总的头部搭档数量。
+// JS FFI 公开导出函数需保持既有平铺参数签名以兼容前端调用方。
+#[allow(clippy::too_many_arguments)]
 pub fn pair_rate_factored(
     target_groups: Vec<String>,
     target_factors: Vec<f64>,

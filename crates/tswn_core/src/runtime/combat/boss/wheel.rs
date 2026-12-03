@@ -11,8 +11,8 @@
 //!   - `isAvoidedBy` 恒为 false：交换既不掷回避，也不做交换免疫判定（不消耗这两处随机数）；
 //!   - `select`：在敌方存活者里取 hp 最高且合格者，没有合格目标时回退普通攻击的目标选择。
 //!   - `act`：对已选目标重验体力差；未达 64 时攻击同一目标，不重新抽选。
-//!   因此合格目标会执行「体力互换」（文案 `sklExchange` 在新版被改名为 `[0]使用[生命之轮]`，
-//!   与本 Boss 同名），`select` 返回 `None` 时走普通攻击（可被回避）。
+//!     因此合格目标会执行「体力互换」（文案 `sklExchange` 在新版被改名为 `[0]使用[生命之轮]`，
+//!     与本 Boss 同名），`select` 返回 `None` 时走普通攻击（可被回避）。
 //! - 技能：`createSkills` 只 push 一个 `_0xed8723` 实例并置 `level = 0x30`。
 //!   `_0xed8723` 继承通用技能基类 `_0x3a6405`，实现 `addToProcs` -> `postdamages`、
 //!   `postDamage` 标记待反击、`onCounter` 在批次结束时反打，播报 `sklCounter`
@@ -98,7 +98,7 @@ pub fn action_skills() -> &'static [(crate::namerena::BossActionSkill, u32)] { &
 /// `ac()` 写入的通用技能等级：反击 48 级。
 pub fn default_skill_levels() -> &'static [(usize, u32)] { &[(COUNTER_SKILL_KEY, COUNTER_SKILL_LEVEL)] }
 
-use super::super::*;
+use crate::runtime::combat::{CombatRuntime, EntityIdx, PlayerKindFlags, RunUpdate, RunUpdates};
 use crate::runtime::lang::keys;
 use crate::runtime::update::RunUpdateHp;
 
@@ -127,10 +127,10 @@ impl CombatRuntime {
             if idx == actor {
                 continue;
             }
-            if let Some(entity) = self.entities.get(idx) {
-                if entity.runtime.team != actor_team {
-                    candidates.push((idx, entity.runtime.hp));
-                }
+            if let Some(entity) = self.entities.get(idx)
+                && entity.runtime.team != actor_team
+            {
+                candidates.push((idx, entity.runtime.hp));
             }
         }
         select_target(actor_hp, &candidates)
@@ -238,6 +238,10 @@ impl CombatRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runtime::combat::{
+        DamageKind, ExtensionRegistryBuilder, PlainAttackOnDamage, PlayerKindPolicies, PlayerTemplate, PreparedCombatTemplate,
+        ProcMask, QueuedEffect, RuntimeRunner, SkillContext, SkillHandlerFn, SkillHookPlanEntry, SkillPriority, TargetPolicy,
+    };
 
     #[test]
     fn append_attr_and_display_name_match_artifact_tables() {

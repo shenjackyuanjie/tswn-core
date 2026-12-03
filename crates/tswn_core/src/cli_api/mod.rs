@@ -488,7 +488,7 @@ pub fn namer_pf(raw: &str, n: usize, modes: Option<Vec<String>>, keep_rq: bool, 
     };
     let labels = modes.iter().map(|mode| mode.label().to_string()).collect::<Vec<_>>();
 
-    Ok(groups
+    groups
         .into_iter()
         .map(|group| {
             let scores = modes
@@ -506,7 +506,7 @@ pub fn namer_pf(raw: &str, n: usize, modes: Option<Vec<String>>, keep_rq: bool, 
                 total_score,
             })
         })
-        .collect::<CliApiResult<Vec<_>>>()?)
+        .collect::<CliApiResult<Vec<_>>>()
 }
 
 /// 计算每组选手对靶子列表的平均/合计胜率；标签与选手数量对应。

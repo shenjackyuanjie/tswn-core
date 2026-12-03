@@ -166,7 +166,7 @@ pub struct BattleScratch {
     /// 百万分倍率；零表示默认1倍，仅改变Clever储备份额。
     pub clever_skill_multiplier_micros: u32,
     /// 搜索逐回合推演时的临时状态；普通对局为 None。
-    pub(crate) search_turn: Option<crate::runtime::search::SearchTurn>,
+    pub search_turn: Option<crate::runtime::search::SearchTurn>,
 }
 
 impl BattleScratch {

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tswn_core::runtime::{RuntimeCqpMatchup, runtime_cqp_matchups_observed};
 
-use super::super::parse::{first_duplicate_name_in_matchup, normalized_group_players};
+use crate::backend::parse::{first_duplicate_name_in_matchup, normalized_group_players};
 
 /// 配队矩阵的输入快照：选手、队友、靶子、权重与运行参数。
 pub struct PairMatrixInput<'a> {

@@ -325,10 +325,10 @@ impl CombatRuntime {
                         batch_id,
                         phase,
                     };
-                    if batch_id.is_some() {
-                        if let Some(phase) = phase {
-                            self.control.record_damage_phase(phase);
-                        }
+                    if batch_id.is_some()
+                        && let Some(phase) = phase
+                    {
+                        self.control.record_damage_phase(phase);
                     }
                     self.control.set_pending_passive(request.clone());
                     self.control.set_pending_updates(updates);

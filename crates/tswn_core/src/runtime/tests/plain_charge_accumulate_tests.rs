@@ -422,7 +422,7 @@ fn run_minimal_round_accumulate_uses_charge_bonus_until_late_charge_clear() {
     assert!(owner.runtime.accumulate.active);
     assert_eq!(owner.runtime.accumulate.charge_bonus(), 1.0);
     assert_eq!(owner.runtime.move_state.speed_points, 1000);
-    assert_eq!(owner.runtime.charge.active, false);
+    assert!(!owner.runtime.charge.active);
     assert_eq!(owner.runtime.at_boost_millionths, 2_700_000);
 }
 

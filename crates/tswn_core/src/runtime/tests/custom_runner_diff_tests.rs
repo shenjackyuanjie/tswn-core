@@ -33,7 +33,7 @@ fn custom_runner_multi_round_normalized_run_matches_strict_diff_golden() {
     assert!(!run.guard_exhausted);
     assert_eq!(run.total_score, 6);
     assert_eq!(run.rounds.len(), 3);
-    let expected_rounds = vec![
+    let expected_rounds = [
         NormalizedOutcome {
             winner_team: None,
             round: 1,

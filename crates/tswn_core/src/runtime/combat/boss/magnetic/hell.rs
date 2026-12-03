@@ -1,8 +1,11 @@
 //! 地狱剑技、战神召唤及双方普攻后的协同追击。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_COUNTER_SKILL_EXPORT, DEFAULT_CORE_PROTECT_SKILL_EXPORT, EntityIdx, PLAIN_FIRE_STATE_KEY,
+    PlainAttackOnDamage, RunUpdates, SkillLoadout,
+};
 #[tswn_skill_capture::capture_skills(magnetic_hell)]
 impl CombatRuntime {
-    pub(super) fn magnetic_hell_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {
+    pub fn magnetic_hell_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {
         if skill == 0 {
             self.magnetic_summon_wargod(actor, updates);
             return;
@@ -128,15 +131,15 @@ impl CombatRuntime {
         self.ros_state(child).levels = vec![78, 35, 50, 90];
         self.ros_state(actor).child = Some(child);
     }
-    pub(super) fn magnetic_wargod_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn magnetic_wargod_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         let cost = 8 + i32::from(self.rng.next_u8() & 15);
         if self.entities.get(actor).unwrap().runtime.magic_point >= cost {
-            if self.rng.r127() < 35 {
-                if let Some(t) = self.ros_enemies(actor, 1).first().copied() {
-                    self.entities.get_mut(actor).unwrap().runtime.magic_point -= cost;
-                    self.magnetic_wargod_critical(actor, t, updates);
-                    return;
-                }
+            if self.rng.r127() < 35
+                && let Some(t) = self.ros_enemies(actor, 1).first().copied()
+            {
+                self.entities.get_mut(actor).unwrap().runtime.magic_point -= cost;
+                self.magnetic_wargod_critical(actor, t, updates);
+                return;
             }
             if self.rng.r127() < 50 {
                 self.entities.get_mut(actor).unwrap().runtime.magic_point -= cost;
@@ -187,7 +190,7 @@ impl CombatRuntime {
             self.ros_hit(owner, t, true, atp, false, PlainAttackOnDamage::None, updates);
         }
     }
-    pub(super) fn magnetic_wargod_assist(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
+    pub fn magnetic_wargod_assist(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
         if self.entities.get(target).unwrap().runtime.hp <= 0 {
             return;
         }

@@ -1,5 +1,5 @@
 //! TigerStar Boss 的运行态：回合、我是M、红温与拜谢名单。
-use super::super::EntityIdx;
+use crate::runtime::EntityIdx;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TigerRuntime {

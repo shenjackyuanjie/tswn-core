@@ -1,6 +1,8 @@
 //! 琪露诺的数值、冰伤免疫、技能变化与跨局复位。
-use super::super::*;
-use crate::runtime::combat::boss::cirno::*;
+use super::cirno::ID;
+use crate::runtime::combat::{
+    DamageKind, EntityIdx, RunUpdates, RuntimeDefendValue, RuntimeRunner, default_custom_runtime_import_config,
+};
 
 fn battle() -> (RuntimeRunner, EntityIdx) {
     let config = default_custom_runtime_import_config().unwrap();

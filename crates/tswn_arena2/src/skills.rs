@@ -81,7 +81,7 @@ pub struct SkillSet {
 }
 impl SkillSet {
     /// 名字洗牌后仍取十六组四数最小值，沿用阈值、末位翻倍与槽位强化。
-    pub(crate) fn from_name(base: &[u8; 128], rng: &mut Random) -> Self {
+    pub fn from_name(base: &[u8; 128], rng: &mut Random) -> Self {
         assert!(NAMES.len() <= SKILL_CAPACITY, "技能注册不能超过70项");
         let mut order: Vec<_> = (0..NAMES.len()).chain(SKILL_CAPACITY..SKILL_CAPACITY + 5).collect();
         rng.shuffle(&mut order);
@@ -117,11 +117,9 @@ impl SkillSet {
     /// 2.0只按名字顺序、熟练度和技能合法性判定，不抽MP门槛或扣费。
     pub fn select(&self, rng: &mut Random) -> Option<usize> { self.select_where(rng, |_| true) }
     pub fn select_where(&self, rng: &mut Random, mut legal: impl FnMut(usize) -> bool) -> Option<usize> {
-        for &id in &self.order {
-            if is_active(id) && self.levels[id] > 0 && legal(id) && u32::from(rng.byte() & 127) < self.levels[id] {
-                return Some(id);
-            }
-        }
-        None
+        self.order
+            .iter()
+            .find(|&&id| is_active(id) && self.levels[id] > 0 && legal(id) && u32::from(rng.byte() & 127) < self.levels[id])
+            .copied()
     }
 }

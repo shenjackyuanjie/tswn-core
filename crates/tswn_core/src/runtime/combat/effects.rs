@@ -164,7 +164,12 @@ impl CombatRuntime {
                         updates,
                     );
                     // 拜谢的反弹命中后，也给被反弹的敌人加上拜谢。
-                    if self.entities.get(caster).is_some_and(|e| e.runtime.baixie.is_some()) {
+                    if self.has_boss_entities
+                        && self
+                            .entities
+                            .get(caster)
+                            .is_some_and(|e| e.runtime.boss.as_deref().is_some_and(|b| b.baixie.is_some()))
+                    {
                         self.mark_baixie_on(caster, target, updates);
                     }
                     // Vite 判胜会从反弹伤害中直接返回，不再扣除反弹者的行动点。

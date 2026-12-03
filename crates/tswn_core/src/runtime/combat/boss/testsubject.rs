@@ -41,7 +41,10 @@
 //! 之前执行，与马里奥复活同一条路径，因此同样不会和死亡特效、胜负判定打架。
 #![allow(dead_code)]
 
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DamageKind, EntityIdx, EntityRecord, PlainAttackOnDamage, PlayerKindFlags, RunUpdate, RunUpdates,
+    RuntimeFrame, StateEntry, StatePayload, TestSubjectSkill,
+};
 use crate::runtime::profile::{
     DEFAULT_CORE_TESTSUBJECT_NO_ENTITY_STATE_EXPORT, DEFAULT_CORE_TESTSUBJECT_SKULL_FRACTURE_STATE_EXPORT, PLAIN_FIRE_STATE_KEY,
     PLAIN_TESTSUBJECT_NO_ENTITY_STATE_KEY, PLAIN_TESTSUBJECT_SKULL_FRACTURE_STATE_KEY,
@@ -565,6 +568,10 @@ impl CombatRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runtime::combat::{
+        DEFAULT_CORE_BOSS_KIND_EXPORT, PlayerTemplate, PreparedCombatTemplate, PreparedPlainAction, SkillPriority,
+        TestSubjectRuntime, default_custom_runtime_import_config,
+    };
     use crate::runtime::lang::{get_lang, keys};
 
     /// 用默认 profile 构造实验体 Boss 与指定数量敌方英雄的战场。

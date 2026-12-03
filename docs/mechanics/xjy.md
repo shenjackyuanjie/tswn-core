@@ -16,4 +16,4 @@
 
 ## 验证
 
-`crates/tswn_core/src/runtime/combat/boss_xjy_tests.rs` 覆盖固定数值、`新纪元@新纪元` 图标与猎豹补员。
+`crates/tswn_core/src/runtime/combat/boss/xjy_tests.rs` 覆盖固定数值、`新纪元@新纪元` 图标与猎豹补员。

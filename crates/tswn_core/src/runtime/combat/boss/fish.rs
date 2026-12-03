@@ -1,5 +1,7 @@
 //! 沙冰鱼（Shabby_fish）Boss：净化、魔高压制与全体普攻。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_SHADOW_KIND_EXPORT, EntityIdx, PlayerTemplate, QueuedEffect, RunUpdate, RunUpdates,
+};
 
 /// Boss 名字。
 pub const ID: &str = "Shabby_fish";

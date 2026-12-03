@@ -1,5 +1,5 @@
 //! smdd Boss 的做局层数与 rp 层数。
-use super::super::EntityIdx;
+use crate::runtime::EntityIdx;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SmddRuntime {

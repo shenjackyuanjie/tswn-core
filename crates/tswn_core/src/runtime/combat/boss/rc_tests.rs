@@ -1,5 +1,8 @@
 //! RC 技能、永久观察、成长、伤害后反雷与真实回放回归。
-use super::super::*;
+use crate::runtime::combat::{
+    BuiltinActiveSkill, CombatRuntime, DamageKind, EntityIdx, PlainAttackOnDamage, PlainSkillPreActionOutcome, PlayerKindFlags,
+    PreparedBossSkillAction, PreparedPlainAction, RunUpdates, RuntimeRunner, default_custom_runtime_import_config,
+};
 
 fn battle() -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let r = RuntimeRunner::from_custom_mixed_namerena_raw(

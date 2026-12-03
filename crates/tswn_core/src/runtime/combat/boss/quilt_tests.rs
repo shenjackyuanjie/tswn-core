@@ -1,6 +1,8 @@
 //! 被子 Boss 的数值、召唤、伤害传导与不可选中验证。
-use super::super::*;
 use super::quilt::{Child, ID, OCCUPY_MONKEYS};
+use crate::runtime::combat::{
+    DamageKind, EntityIdx, PlayerKindFlags, RunUpdates, RuntimeDefendValue, RuntimeRunner, default_custom_runtime_import_config,
+};
 
 fn battle() -> (RuntimeRunner, EntityIdx, Vec<EntityIdx>) {
     let config = default_custom_runtime_import_config().unwrap();

@@ -1,5 +1,5 @@
 //! 验证输入投影、被动反应与无日志模拟的一致性。
-use super::super::*;
+use crate::runtime::combat::{EntityIdx, RunUpdates, RuntimeRunner, default_custom_runtime_import_config};
 fn setup() -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let r = RuntimeRunner::from_custom_mixed_namerena_raw(
         "robot@!\n\nalpha\n\nseed:robot".to_owned(),

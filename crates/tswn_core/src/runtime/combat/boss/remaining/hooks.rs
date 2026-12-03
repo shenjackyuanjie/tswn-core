@@ -1,18 +1,18 @@
 //! 最后一批 Boss 的指令、减伤和分阶段复活，反击标记阻断递归。
-use super::super::*;
+use crate::runtime::combat::{CombatRuntime, EntityIdx, PlainAttackOnDamage, RunUpdates, RuntimeDefendValue, RuntimeFrame};
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(remaining_hooks)]
 impl CombatRuntime {
     /// 沿真实召唤归属读取难度乘区，避免固定威力反击和召唤物漏掉数值调整。
-    pub(crate) fn squad_power_scale(&self, mut actor: EntityIdx) -> f64 {
+    pub fn squad_power_scale(&self, mut actor: EntityIdx) -> f64 {
         for _ in 0..self.entities.len() {
             let Some(e) = self.entities.get(actor) else {
                 break;
             };
-            if let Some(s) = &e.runtime.rosmontic {
-                if s.squad_power_bits != 0 {
-                    return f64::from_bits(s.squad_power_bits);
-                }
+            if let Some(s) = &e.runtime.rosmontic
+                && s.squad_power_bits != 0
+            {
+                return f64::from_bits(s.squad_power_bits);
             }
             if e.runtime.owner == actor {
                 break;
@@ -23,14 +23,14 @@ impl CombatRuntime {
     }
 
     /// 闪光目盲只让攻击落空，不拦截行动、治疗或召唤。
-    pub(crate) fn squad_attack_blinded(&self, actor: EntityIdx) -> bool {
+    pub fn squad_attack_blinded(&self, actor: EntityIdx) -> bool {
         self.entities
             .get(actor)
             .and_then(|e| e.runtime.rosmontic.as_ref())
             .is_some_and(|s| s.blind_turns > 0)
     }
     /// 必中攻击同样受目盲限制；自损消耗与已经挂上的持续伤害不经过此入口。
-    pub(crate) fn miss_squad_blinded_attack(&self, actor: EntityIdx, target: EntityIdx, u: &mut RunUpdates) -> bool {
+    pub fn miss_squad_blinded_attack(&self, actor: EntityIdx, target: EntityIdx, u: &mut RunUpdates) -> bool {
         if actor == target || !self.squad_attack_blinded(actor) {
             return false;
         }
@@ -39,7 +39,7 @@ impl CombatRuntime {
     }
 
     /// 机械和伙伴使用各自的强免疫名单，不把召唤物伪装成 Boss。
-    pub(crate) fn remaining_child_immune(&mut self, target: EntityIdx, key: &str) -> bool {
+    pub fn remaining_child_immune(&mut self, target: EntityIdx, key: &str) -> bool {
         let role = self
             .entities
             .get(target)
@@ -85,7 +85,7 @@ impl CombatRuntime {
         };
         listed && self.rng.next_u8() < 240
     }
-    pub(super) fn begin_remaining_action(&mut self, a: EntityIdx, u: &mut RunUpdates) {
+    pub fn begin_remaining_action(&mut self, a: EntityIdx, u: &mut RunUpdates) {
         if self.is_rosmontic_boss(a, "yukari") {
             self.ros_state(a).gap = true;
         }
@@ -106,13 +106,12 @@ impl CombatRuntime {
                     && e.runtime.rosmontic.as_ref().is_some_and(|s| s.child_kind == 31)
                     && self.plain_effective_team(e.runtime.owner) != self.plain_effective_team(a)
             });
-            if heli {
-                if let Some(t) = self.squad_member(a, "fox2") {
-                    if self.ros_state(t).levels[0] == 0 {
-                        self.ros_state(t).levels[0] = 1024;
-                        self.ros_advance(t, 1024);
-                    }
-                }
+            if heli
+                && let Some(t) = self.squad_member(a, "fox2")
+                && self.ros_state(t).levels[0] == 0
+            {
+                self.ros_state(t).levels[0] = 1024;
+                self.ros_advance(t, 1024);
             }
             if let Some(t) = self.squad_member(a, "fox3") {
                 let s = self.ros_state(t);
@@ -172,18 +171,19 @@ impl CombatRuntime {
                     self.ros_advance(t, -1024);
                 }
             }
-            if let Some(t) = self.squad_member(a, "ribbit4") {
-                if self.ros_state(t).conceal > 1 && flags & 8 == 0 {
-                    flags |= 8;
-                    self.ros_stat(t, 2, 0.8, 0);
-                    self.ros_stat(t, 0, 2.4, 0);
-                    self.ros_state(t).conceal += 2;
-                }
+            if let Some(t) = self.squad_member(a, "ribbit4")
+                && self.ros_state(t).conceal > 1
+                && flags & 8 == 0
+            {
+                flags |= 8;
+                self.ros_stat(t, 2, 0.8, 0);
+                self.ros_stat(t, 0, 2.4, 0);
+                self.ros_state(t).conceal += 2;
             }
             self.ros_state(a).commands = flags;
         }
     }
-    pub(super) fn end_remaining_action(&mut self, a: EntityIdx) {
+    pub fn end_remaining_action(&mut self, a: EntityIdx) {
         if self.is_rosmontic_boss(a, "yukari") && self.ros_state(a).barrier_turns == 1 {
             self.ros_attract(a, 1.0 / 1.12);
         }
@@ -217,7 +217,7 @@ impl CombatRuntime {
         }
     }
     /// 预防御阶段处理隐蔽、首次回避、地雷引爆与柚子的柜子。
-    pub(crate) fn remaining_pre_defend(&mut self, t: EntityIdx, v: &mut RuntimeDefendValue, u: &mut RunUpdates) {
+    pub fn remaining_pre_defend(&mut self, t: EntityIdx, v: &mut RuntimeDefendValue, u: &mut RunUpdates) {
         if v.atp().is_none() {
             return;
         }
@@ -262,7 +262,7 @@ impl CombatRuntime {
         }
     }
     /// 以最终伤害执行常驻减伤，死亡前完成反击与阶段阻断。
-    pub(crate) fn remaining_defend(&mut self, t: EntityIdx, v: &mut RuntimeDefendValue, u: &mut RunUpdates) -> bool {
+    pub fn remaining_defend(&mut self, t: EntityIdx, v: &mut RuntimeDefendValue, u: &mut RunUpdates) -> bool {
         let Some(damage) = v.damage() else { return false };
         let a = v.caster();
         if self.is_rosmontic_boss(t, "yukari") {
@@ -298,13 +298,13 @@ impl CombatRuntime {
                 return true;
             }
         }
-        if self.is_rosmontic_boss(t, "ribbit3") {
-            if let Some(heli) = self.remaining_children(t, 31).first().copied() {
-                v.set_damage(0);
-                self.ros_message(t, heli, "[1]代为承受伤害", u);
-                self.ros_hit(a, heli, false, f64::from(damage) * 128.0, true, PlainAttackOnDamage::None, u);
-                return true;
-            }
+        if self.is_rosmontic_boss(t, "ribbit3")
+            && let Some(heli) = self.remaining_children(t, 31).first().copied()
+        {
+            v.set_damage(0);
+            self.ros_message(t, heli, "[1]代为承受伤害", u);
+            self.ros_hit(a, heli, false, f64::from(damage) * 128.0, true, PlainAttackOnDamage::None, u);
+            return true;
         }
         let counter_active = self
             .entities
@@ -374,7 +374,7 @@ impl CombatRuntime {
         false
     }
     /// AL1S 两次转阶段均先回满生命，最后阶段才进入真正死亡链。
-    pub(crate) fn remaining_revive(&mut self, t: EntityIdx, u: &mut RunUpdates) -> bool {
+    pub fn remaining_revive(&mut self, t: EntityIdx, u: &mut RunUpdates) -> bool {
         if !self.is_rosmontic_boss(t, "AL1S") || self.entities.get(t).unwrap().runtime.hp > 0 {
             return false;
         }

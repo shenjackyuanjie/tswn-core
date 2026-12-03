@@ -20,4 +20,4 @@
 
 ## 验证
 
-`crates/tswn_core/src/runtime/combat/boss_smdd_tests.rs` 覆盖固定数值（含外显速度与 266 实际速度）、`nan@nan` 图标映射与七技能轮转。
+`crates/tswn_core/src/runtime/combat/boss/smdd_tests.rs` 覆盖固定数值（含外显速度与 266 实际速度）、`nan@nan` 图标映射与七技能轮转。

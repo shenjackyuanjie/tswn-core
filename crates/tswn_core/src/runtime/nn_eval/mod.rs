@@ -12,6 +12,8 @@
 //! `search_position_value` 走网络路径，否则保持启发式。
 use super::*;
 
+// 生成权重保留脚本导出的完整十进制浮点字面量，禁止 clippy 精度截断告警刷屏。
+#[allow(clippy::excessive_precision)]
 mod nn_weights;
 
 use std::sync::OnceLock;
@@ -115,8 +117,8 @@ fn nn_dump_search_only() -> bool {
 }
 
 thread_local! {
-    static VALUE_DUMP: std::cell::RefCell<Vec<(CombatRuntime, usize, ValueStage)>> = std::cell::RefCell::new(Vec::new());
-    static VALUE_DUMP_COUNT: std::cell::Cell<u64> = std::cell::Cell::new(0);
+    static VALUE_DUMP: std::cell::RefCell<Vec<(CombatRuntime, usize, ValueStage)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static VALUE_DUMP_COUNT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// 清空线程本地估值状态缓冲（每场战斗开始前调用）。
@@ -334,7 +336,7 @@ impl CombatRuntime {
                     feats[base + 38] = feats[base + 38].max(v);
                 }
                 StatePayload::Charm { step, .. } => {
-                    let v = (step.max(0).min(4) as f32) / 4.0;
+                    let v = (step.clamp(0, 4) as f32) / 4.0;
                     feats[base + 39] = feats[base + 39].max(v);
                 }
                 StatePayload::Slow { step } if step > 0 => {

@@ -1,16 +1,16 @@
 //! 冴月麟的八段台词与 megia 的两阶段剑技。
-use super::super::*;
+use crate::runtime::combat::{CombatRuntime, DamageKind, EntityIdx, PlainAttackOnDamage, PlayerKindFlags, RunUpdate, RunUpdates};
 
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(rosmontic)]
 impl CombatRuntime {
-    pub(crate) fn is_rosmontic_boss(&self, actor: EntityIdx, name: &str) -> bool {
+    pub fn is_rosmontic_boss(&self, actor: EntityIdx, name: &str) -> bool {
         self.entities
             .get(actor)
             .is_some_and(|e| e.runtime.flags.contains(PlayerKindFlags::BOSS) && e.template.name == name)
     }
 
-    pub(crate) fn rosmontic_message(&self, actor: EntityIdx, text: &'static str, updates: &mut RunUpdates) {
+    pub fn rosmontic_message(&self, actor: EntityIdx, text: &'static str, updates: &mut RunUpdates) {
         updates.add(RunUpdate::new(text, actor.0 as usize, actor.0 as usize, 1).without_replay_target());
     }
 
@@ -126,7 +126,7 @@ impl CombatRuntime {
     }
 
     /// 蓄力开始时挂了中断钩子，就算受击后进入低体力阶段也仍会被打断。
-    pub(crate) fn interrupt_megia_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
+    pub fn interrupt_megia_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
         if !self.is_rosmontic_boss(target, "megia") {
             return;
         }
@@ -137,7 +137,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(crate) fn revive_megia_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) -> bool {
+    pub fn revive_megia_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) -> bool {
         if !self.is_rosmontic_boss(target, "megia") {
             return false;
         }

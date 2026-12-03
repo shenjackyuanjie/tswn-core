@@ -248,9 +248,12 @@ impl PreparedBattleInit {
         );
         // 完成 Boss 类型与运行态覆盖后重建科研索引，避免把导入占位模板当作最终身份。
         runtime.squall_bosses.clear();
-        runtime
-            .squall_bosses
-            .extend(runtime.entities.iter().filter_map(|(idx, e)| e.runtime.squall.is_some().then_some(idx)));
+        runtime.squall_bosses.extend(
+            runtime
+                .entities
+                .iter()
+                .filter_map(|(idx, e)| e.runtime.boss.as_deref().is_some_and(|b| b.squall.is_some()).then_some(idx)),
+        );
         // 餐厅依赖最终 Boss 身份，不能从导入占位模板判断。
         runtime.restaurant_init();
         runtime.has_boss_entities = CombatRuntime::compute_has_boss_entities(&runtime.entities);
@@ -447,16 +450,7 @@ impl PreparedBattleInit {
         flags: PlayerKindFlags,
     ) -> PlayerTemplate {
         let status = &player.status;
-        // 备份保留输入身份，但使用对应角色的战斗机制名。
-        let runtime_name = if flags.contains(PlayerKindFlags::BOSS) && player.name.ends_with('_') {
-            player.combat_name()
-        } else {
-            &player.name
-        };
-        let mut template = PlayerTemplate::new(id, runtime_name, team, status.max_hp, status.attack)
-            .with_identity_names(player.id_key_name.clone(), player.clan_name.clone())
-            .with_display_name(player.display_name.clone())
-            .with_magic(status.magic)
+        let mut template = PlayerTemplate::from_namerena_base(player, id, team, flags)
             .with_magic_point(status.magic_point)
             .with_wisdom(status.wisdom)
             .with_speed(status.speed)

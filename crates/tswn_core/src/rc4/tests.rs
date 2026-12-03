@@ -66,9 +66,11 @@ fn peek_handles_output_collisions_and_wrapped_cursors() {
         ("输出下标不相撞", 0, 3, false),
         ("游标只使用低八位", u32::MAX, u32::MAX, false),
     ] {
-        let mut rng = RC4::default();
-        rng.i = i;
-        rng.j = j;
+        let mut rng = RC4 {
+            i,
+            j,
+            ..Default::default()
+        };
         if swap_zero_one {
             rng.main_val.swap(0, 1);
         }

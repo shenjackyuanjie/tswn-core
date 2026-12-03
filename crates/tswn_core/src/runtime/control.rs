@@ -284,7 +284,9 @@ pub fn decode_actions(actions: &[u32]) -> Result<Vec<PlannedAction>, &'static st
         return Err("actions must contain complete actor/skill/mp triples");
     }
     actions
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|triple| {
             let skill = if triple[1] == PUBLIC_BASIC_ATTACK {
                 PlannedSkill::BasicAttack
@@ -716,8 +718,8 @@ mod tests {
             success: true,
             unavoidable: false,
         });
-        assert_eq!(control.damage_batch().unwrap().evade.unwrap().success, true);
-        assert_eq!(control.take_evade_decision().unwrap().activate, true);
+        assert!(control.damage_batch().unwrap().evade.unwrap().success);
+        assert!(control.take_evade_decision().unwrap().activate);
         assert_eq!(control.begin_damage_batch(7, 9), 2);
         assert_eq!(control.damage_batch().unwrap().id, 2);
         assert!(control.finish_damage_batch(2));

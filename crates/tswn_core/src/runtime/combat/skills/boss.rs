@@ -1,4 +1,7 @@
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DamageKind, EntityIdx, PLAIN_MARIO_BOSS_STATE_KEY, PlainAttackOnDamage, PreparedBossSkillAction,
+    PreparedTargetList, RunUpdate, RunUpdates, StateEntry,
+};
 
 use crate::namerena::BossActionSkill;
 use crate::runtime::lang::keys;

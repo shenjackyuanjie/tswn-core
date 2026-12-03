@@ -304,14 +304,7 @@ mod tests {
                     }
                     session.step().unwrap();
                     assert_eq!(
-                        session
-                            .runner
-                            .runtime()
-                            .entities
-                            .get(super::super::super::EntityIdx(0))
-                            .unwrap()
-                            .template
-                            .name,
+                        session.runner.runtime().entities.get(crate::runtime::EntityIdx(0)).unwrap().template.name,
                         "alpha"
                     );
                     assert_eq!(session.skills, counts);

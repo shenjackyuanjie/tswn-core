@@ -1,9 +1,9 @@
 //! 芙兰的分身与破坏、蕾蒂的冰冻、橙的化猫连击。
-use super::super::*;
+use crate::runtime::combat::{CombatRuntime, DamageKind, EntityIdx, PlainAttackOnDamage, RunUpdates};
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(flandre_letty_chen)]
 impl CombatRuntime {
-    pub(super) fn ros_flandre(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_flandre(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         match skill {
             0 => {
                 self.ros_state(actor).levels[0] = 0;
@@ -57,7 +57,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn pcb_caged_bird(&mut self, actor: EntityIdx, target: EntityIdx, destroy: bool, updates: &mut RunUpdates) {
+    pub fn pcb_caged_bird(&mut self, actor: EntityIdx, target: EntityIdx, destroy: bool, updates: &mut RunUpdates) {
         self.ros_message(actor, target, "[0]使用[禁忌「笼中鸟」]", updates);
         let magic = self.entities.get(actor).unwrap().runtime.magic;
         let resistance = self.entities.get(target).unwrap().runtime.resistance;
@@ -76,7 +76,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn pcb_forbidden_game(&mut self, actor: EntityIdx, target: EntityIdx, destroy: bool, updates: &mut RunUpdates) {
+    pub fn pcb_forbidden_game(&mut self, actor: EntityIdx, target: EntityIdx, destroy: bool, updates: &mut RunUpdates) {
         self.ros_message(actor, target, "[0]使用[禁忌「被禁止的游戏」]", updates);
         let atp = self.ros_atp(actor, false) * 2.1;
         self.ros_hit(actor, target, false, atp, false, PlainAttackOnDamage::None, updates);
@@ -87,7 +87,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn ros_letty(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_letty(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         let (text, factor, magic_atp, frost) = match skill {
             2 => ("[0]使用[寒符「寒流」]", 0.34, true, self.rng.next_u8() & 1),
             3 => ("[0]使用[寒符「延长的冬日」]", 1.29, false, 13),
@@ -135,7 +135,7 @@ impl CombatRuntime {
         }
     }
 
-    pub(super) fn ros_chen(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
+    pub fn ros_chen(&mut self, actor: EntityIdx, skill: usize, targets: Vec<EntityIdx>, updates: &mut RunUpdates) {
         match skill {
             1 => {
                 self.rosmontic_message(actor, "[0]使用[翔符「飞翔韦驮天」]", updates);
@@ -173,7 +173,7 @@ impl CombatRuntime {
     }
 
     /// 特殊连击逐段做命中判定，首次回避即终止；命中后仍走防御和死亡链。
-    pub(super) fn pcb_flurry(
+    pub fn pcb_flurry(
         &mut self,
         actor: EntityIdx,
         target: EntityIdx,

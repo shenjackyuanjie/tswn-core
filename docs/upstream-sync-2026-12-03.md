@@ -21,3 +21,11 @@ Boss 状态使用上游 BossRuntimeExt。Clever 既有字段访问通过兼容�
 - 前端与 WASM 继续由 Pages 从同一 Clever main 提交构建。
 
 同步前的未提交故障AI和解码文档改动独立暂存，合并提交后恢复；训练压缩包及 exports 不纳入合并提交。
+
+## 架构整理与主线重构对齐
+
+在保留上述合并与功能边界的基础上，`sync/kodu-refactor-20261203` 分支对代码目录结构与仓库文档索引进行了对齐整理：
+
+- **模块目录化对齐**：将 `tswn_core` 的战斗主循环拆入 `runtime/combat/round/`（`mod.rs` 与 `search.rs`）、神经网络估值拆入 `runtime/nn_eval/`（`mod.rs` 与 `nn_weights.rs`），并将多文件 Boss 家族归入 `runtime/combat/boss/` 子目录（`magnetic/`、`remaining/`、`restaurant/`、`touhou/`），与上游 `main` 的模块组织方式保持一致。
+- **Workspace 与扩展 crate 文档补全**：为新增成员 [`tswn_arena2`](../crates/tswn_arena2/README.md) 与 [`tswn_skill_capture`](../crates/tswn_skill_capture/README.md) 补充说明文档，同步更新根 `README.md`、`docs/README.md`、`docs/core-guide/project-map.md`、`docs/mechanics/README.md` 与 `crates/tswn_core/README.md`。
+- **CLI 与 WASM 入口补齐**：在 `crates/tswn_core/src/bin/README.md` 补充 `clever-search`、`clever-score-compare`、`selfplay-dump` 三个二进制的使用说明；在 `crates/tswn_wasm/README.md` 与 `crates/tswn_wasm/examples/README.md` 同步 `arena2_*`、`clever_model_info`、`clever_policy_logits`、`ScoreTestSession` 扩展签名、手机端设置栏及 `show-arena2.js` / `show-boss-picker.js` / `show-clever-score-test.js` 等展示模块说明。

@@ -2,7 +2,9 @@
 //!
 //! 成长层数与火球术等级保存在 `MarioBoss` 离散状态载荷里，随状态清除一起移除；
 //! 复活次数挂在运行时字段上，不受状态清除影响。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, EntityIdx, PLAIN_MARIO_BOSS_STATE_KEY, PlayerKindFlags, RunUpdate, RunUpdates, StateEntry, StatePayload,
+};
 use crate::runtime::lang::keys;
 use crate::runtime::update::RunUpdateHp;
 

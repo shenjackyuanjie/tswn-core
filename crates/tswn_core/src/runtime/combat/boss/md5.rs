@@ -6,7 +6,7 @@
 //! - 发怒采用网页版 7 段（展示属性本身就是网页比例）；
 //! - 防御采用网页版 `伤害÷2−10`（原版除法会被“防御成功置 0”覆盖）；
 //! - 连击沿用文档 §5.2 的 40/8/1 速差阈值。
-use super::super::*;
+use crate::runtime::combat::{CombatRuntime, EntityIdx, RunUpdate, RunUpdates};
 
 /// Boss 名字。
 #[allow(dead_code)] // 供测试与按名字检索的调用方引用。
@@ -235,7 +235,7 @@ impl CombatRuntime {
             return i32::from(self.rng.next_u8() % 64) < diff - 7;
         }
         if diff >= 1 {
-            return self.rng.next_u8() % 64 == 0;
+            return self.rng.next_u8().is_multiple_of(64);
         }
         false
     }

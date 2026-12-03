@@ -1,9 +1,9 @@
 //! 亚飞Ⅲ模拟实际角色的技能表，修复和改造始终作用于其自己的模拟名单。
-use super::super::*;
+use crate::runtime::combat::{CombatRuntime, DamageSharePolicy, EntityIdx, QueuedEffect, RunUpdates};
 use crate::runtime::entity::RosmonticRuntime;
 #[tswn_skill_capture::capture_skills(magnetic_ironbird)]
 impl CombatRuntime {
-    pub(super) fn magnetic_ironbird_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {
+    pub fn magnetic_ironbird_cast(&mut self, actor: EntityIdx, skill: usize, updates: &mut RunUpdates) {
         match skill {
             0 => {
                 self.rosmontic_message(actor, "[0]使用[镭射炮]", updates);
@@ -31,7 +31,7 @@ impl CombatRuntime {
         }
     }
     /// 按初始八围总量选择至多四个模板，包含阵亡者；复制 Boss 时重新初始化阶段。
-    pub(super) fn magnetic_simulate(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn magnetic_simulate(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         if !self.magnetic_state(actor).robots.is_empty() {
             return;
         }

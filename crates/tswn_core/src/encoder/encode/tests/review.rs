@@ -83,9 +83,11 @@ fn review_extra_row(batch: &EncodedBatch, expected: [i32; 4]) -> usize {
     let indices = batch.i32_all("extra_index").unwrap();
     let mask = batch.u8_all("extra_mask").unwrap();
     let rows: Vec<_> = indices
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .enumerate()
-        .filter(|(row, key)| mask[*row] == 1 && *key == expected.as_slice())
+        .filter(|(row, key)| mask[*row] == 1 && *key == &expected)
         .map(|(row, _)| row)
         .collect();
     assert_eq!(rows.len(), 1, "语义键必须唯一且存在：{expected:?}，实际行 {rows:?}");
@@ -156,7 +158,7 @@ fn slot_raw_and_entity_ref_owners_join_the_actual_slot_rows() {
     assert_eq!(batch.i32_all("slot_template").unwrap()[3], 2);
     assert_eq!(batch.i32_all("slot_template").unwrap()[4], 3, "相等模板的两个源实例仍是两行");
     let mut seen = BTreeSet::new();
-    for (row, key) in batch.i32_all("extra_index").unwrap().chunks_exact(4).enumerate() {
+    for (row, key) in batch.i32_all("extra_index").unwrap().as_chunks::<4>().0.iter().enumerate() {
         if batch.u8_all("extra_mask").unwrap()[row] == 1 {
             assert!(seen.insert(key.to_vec()), "extra 语义键碰撞：{key:?}");
             assert_ne!(key, &[5, 1, 4103, 0], "实体引用不得通过 raw.u64_value 泄漏原编号");
@@ -268,7 +270,7 @@ fn lane_indices_are_not_fixed_keys_and_deferred_joins_runtime_rank_domain() {
     );
     let mut deferred = 0;
     let mut active = Vec::new();
-    for (row, record) in batch.i32_all("list_index").unwrap().chunks_exact(5).enumerate() {
+    for (row, record) in batch.i32_all("list_index").unwrap().as_chunks::<5>().0.iter().enumerate() {
         if batch.u8_all("list_mask").unwrap()[row] == 0 {
             continue;
         }

@@ -14,4 +14,4 @@
 
 ## 验证
 
-`crates/tswn_core/src/runtime/combat/boss_fish_tests.rs` 覆盖固定数值、图标、魔高与净化熟练度。
+`crates/tswn_core/src/runtime/combat/boss/fish_tests.rs` 覆盖固定数值、图标、魔高与净化熟练度。

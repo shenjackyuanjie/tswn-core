@@ -1,5 +1,9 @@
 //! RC 的抽卡、观察、成长与存活受击反雷共用原生行动和伤害链。
-use super::super::*;
+use crate::runtime::combat::{
+    BuiltinActiveSkill, CombatRuntime, DEFAULT_CORE_SUMMON_KIND_EXPORT, DamageSharePolicy, EntityIdx, EntityRecord,
+    PLAIN_BERSERK_STATE_KEY, PlayerKindFlags, PlayerTemplate, QueuedEffect, RunUpdate, RunUpdates, SkillLoadout, StateEntry,
+    StatePayload,
+};
 use crate::runtime::entity::RosmonticRuntime;
 
 const SMALL_KEY: &str = "小@rc";
@@ -9,30 +13,30 @@ const BIG_KEY: &str = "大@rc";
 #[tswn_skill_capture::capture_skills(rc)]
 impl CombatRuntime {
     /// 独立身份区分专属召唤物，不影响普通同名角色。
-    pub(crate) fn is_rc_small(&self, actor: EntityIdx) -> bool {
+    pub fn is_rc_small(&self, actor: EntityIdx) -> bool {
         self.entities
             .get(actor)
             .is_some_and(|e| e.runtime.is_minion() && e.template.id_key_name == SMALL_KEY)
     }
 
-    pub(crate) fn is_rc_big(&self, actor: EntityIdx) -> bool {
+    pub fn is_rc_big(&self, actor: EntityIdx) -> bool {
         self.entities
             .get(actor)
             .is_some_and(|e| e.runtime.is_minion() && e.template.id_key_name == BIG_KEY)
     }
 
-    pub(crate) fn is_rc_boss(&self, actor: EntityIdx) -> bool {
+    pub fn is_rc_boss(&self, actor: EntityIdx) -> bool {
         self.entities
             .get(actor)
             .is_some_and(|e| e.template.name == "rc" && e.runtime.flags.contains(PlayerKindFlags::BOSS))
     }
 
-    pub(crate) fn is_rc_actor(&self, actor: EntityIdx) -> bool {
+    pub fn is_rc_actor(&self, actor: EntityIdx) -> bool {
         self.is_rc_small(actor) || self.is_rc_big(actor) || self.is_rc_boss(actor)
     }
 
     /// 只取本体拥有、仍存活且 HP 为正的召唤物，换队不改变归属。
-    pub(crate) fn rc_children(&self, owner: EntityIdx) -> Vec<EntityIdx> {
+    pub fn rc_children(&self, owner: EntityIdx) -> Vec<EntityIdx> {
         self.entities
             .iter()
             .filter(|(_, e)| e.runtime.owner == owner && e.runtime.is_minion() && e.runtime.alive && e.runtime.hp > 0)
@@ -40,7 +44,7 @@ impl CombatRuntime {
             .collect()
     }
 
-    pub(crate) fn rc_small_count(&self, owner: EntityIdx) -> usize {
+    pub fn rc_small_count(&self, owner: EntityIdx) -> usize {
         self.rc_children(owner).into_iter().filter(|id| self.is_rc_small(*id)).count()
     }
 
@@ -63,7 +67,7 @@ impl CombatRuntime {
     }
 
     /// 召唤资格在施法前检查，满足资格就完整抽取，不再截断到硬上限。
-    pub(crate) fn rc_draw(&mut self, actor: EntityIdx, paid: bool, updates: &mut RunUpdates) {
+    pub fn rc_draw(&mut self, actor: EntityIdx, paid: bool, updates: &mut RunUpdates) {
         if self.rc_small_count(actor) >= 3 {
             return;
         }
@@ -82,7 +86,7 @@ impl CombatRuntime {
     }
 
     /// 可用技能等概率抽取；小仅魅惑，大固定交替蓄力和雷击。
-    pub(crate) fn drain_rc_action_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn drain_rc_action_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         if !self.entities.get(actor).is_some_and(EntityRecord::is_active) {
             return;
         }
@@ -94,7 +98,7 @@ impl CombatRuntime {
         }
         if self.is_rc_big(actor) {
             let s = self.ros_state(actor);
-            let charge = s.actions % 2 == 0;
+            let charge = s.actions.is_multiple_of(2);
             s.actions = s.actions.wrapping_add(1);
             if charge {
                 self.drain_plain_charge_skill_into(actor, updates);
@@ -131,7 +135,7 @@ impl CombatRuntime {
     }
 
     /// 外显七围固定 36：内部六围为 0，速度保留行动条偏移 160。
-    pub(crate) fn rc_spawn_small(&mut self, actor: EntityIdx, updates: &mut RunUpdates) -> EntityIdx {
+    pub fn rc_spawn_small(&mut self, actor: EntityIdx, updates: &mut RunUpdates) -> EntityIdx {
         let team = self.entities.get(actor).unwrap().runtime.team;
         let kind = self.registry.player_kind_id_by_export_name(DEFAULT_CORE_SUMMON_KIND_EXPORT).unwrap();
         let mut template = PlayerTemplate::with_kind(0, "小", kind, team, 72, 0);
@@ -156,7 +160,7 @@ impl CombatRuntime {
     }
 
     /// 观察层数独立保存，驱散、净化和普通状态清理均不修改它。
-    pub(crate) fn rc_observe(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
+    pub fn rc_observe(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
         if self.captured_skill_target(actor).is_none() && !self.rc_children(actor).contains(&target) {
             return;
         }
@@ -207,7 +211,7 @@ impl CombatRuntime {
     }
 
     /// 以当前 HP 最低为准，治疗存活的小；不治疗大、尸体或其他 RC 的召唤物。
-    pub(crate) fn rc_heal_small(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
+    pub fn rc_heal_small(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         // 喂菜时治疗指定食客；正常出招仍只治疗自己的小。
         let Some(target) = self.captured_skill_target(actor).or_else(|| {
             self.rc_children(actor)
@@ -235,7 +239,7 @@ impl CombatRuntime {
     }
 
     /// 仅实际扣血后且仍存活的小反雷；任意 RC 本体的攻击与反雷链均排除。
-    pub(crate) fn rc_thunder_on_attack(&mut self, target: EntityIdx, attacker: EntityIdx, updates: &mut RunUpdates) {
+    pub fn rc_thunder_on_attack(&mut self, target: EntityIdx, attacker: EntityIdx, updates: &mut RunUpdates) {
         if target == attacker || !self.is_rc_small(target) || self.is_rc_boss(attacker) {
             return;
         }

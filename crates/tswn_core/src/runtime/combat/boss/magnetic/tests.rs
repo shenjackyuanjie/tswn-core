@@ -1,5 +1,8 @@
 //! 验证四个磁场 Boss 的实际转阶段、伤害、模拟体归属和回放确定性。
-use super::super::*;
+use crate::runtime::combat::{
+    BuiltinActiveSkill, CombatRuntime, DamageKind, EntityIdx, RunUpdates, RuntimeDefendValue, RuntimeRunner,
+    default_custom_runtime_import_config,
+};
 fn battle(name: &str) -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let c = default_custom_runtime_import_config().unwrap();
     let r = RuntimeRunner::from_custom_mixed_namerena_raw(format!("{name}@!\n\nalpha\n\nseed:2"), c).unwrap();

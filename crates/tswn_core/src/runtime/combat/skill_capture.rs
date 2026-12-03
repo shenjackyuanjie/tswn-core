@@ -3,7 +3,7 @@ use super::*;
 use crate::runtime::skill_call::SkillCall;
 impl CombatRuntime {
     /// 普通战斗不分配凭据，喂菜的派生调用也不再次入库。
-    pub(crate) fn begin_skill_capture(
+    pub fn begin_skill_capture(
         &self,
         entry: &str,
         caster: EntityIdx,
@@ -21,7 +21,7 @@ impl CombatRuntime {
         // 批次编号只用于反馈链去重，不属于可重放的技能情景。
         state.counter.last_updates_id = None;
         state.counter_xuan_yue.last_updates_id = None;
-        if let Some(s) = &mut state.rosmontic {
+        if let Some(s) = state.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()) {
             s.restaurant = None;
         }
         Some((
@@ -35,7 +35,7 @@ impl CombatRuntime {
         ))
     }
     /// 内层实际招式优先，外层随机选招器不会覆盖已经标明的调用。
-    pub(crate) fn end_skill_capture(&self, capture: Option<(usize, SkillCall)>, updates: &mut RunUpdates) {
+    pub fn end_skill_capture(&self, capture: Option<(usize, SkillCall)>, updates: &mut RunUpdates) {
         let Some((start, call)) = capture else { return };
         for event in updates.updates.iter_mut().skip(start) {
             if event.caster != call.caster.0 as usize || event.dialogue || event.skill_call.is_some() {
@@ -48,10 +48,10 @@ impl CombatRuntime {
         }
     }
     /// 目标覆盖只在菜品重放期间生效，原技能的伤害与状态链保持原入口。
-    pub(crate) fn captured_skill_target(&self, caster: EntityIdx) -> Option<EntityIdx> {
+    pub fn captured_skill_target(&self, caster: EntityIdx) -> Option<EntityIdx> {
         self.scratch.replay_skill_target.filter(|(a, _)| *a == caster).map(|(_, t)| t)
     }
-    pub(crate) fn replay_captured_skill(&mut self, call: &SkillCall, target: EntityIdx, updates: &mut RunUpdates) -> bool {
+    pub fn replay_captured_skill(&mut self, call: &SkillCall, target: EntityIdx, updates: &mut RunUpdates) -> bool {
         if self.replay_skill_alice_ran(call, target, updates) {
             return true;
         }
@@ -191,7 +191,7 @@ impl CombatRuntime {
     }
 }
 /// 接收任意名称，不包含原版或 Boss 技能白名单；非技能状态消息不入库。
-pub(super) fn captured_skill_name(text: &str) -> Option<String> {
+pub fn captured_skill_name(text: &str) -> Option<String> {
     let rest = text.strip_prefix("[0]")?.trim_start();
     // 动词可出现在“为[1]使用”等句式中，名称仍从原始发动事件读取。
     for verb in [

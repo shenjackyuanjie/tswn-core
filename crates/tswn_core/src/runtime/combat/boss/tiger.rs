@@ -1,5 +1,7 @@
 //! TigerStar（豹星）Boss：魅惑、我是M、猎豹自爆、红温与幻术。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_SUMMON_KIND_EXPORT, EntityIdx, PlayerTemplate, QueuedEffect, RunUpdate, RunUpdates, RuntimeFrame,
+};
 
 /// Boss 名字。
 pub const ID: &str = "TigerStar";

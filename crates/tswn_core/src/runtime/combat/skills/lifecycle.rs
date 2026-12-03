@@ -1,4 +1,8 @@
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_MINION_COUNTER_ENTITY_EXPORT, DEFAULT_CORE_SHADOW_BLUEPRINT_ENTITY_EXPORT,
+    DEFAULT_CORE_SLOW_STATE_EXPORT, EntityIdx, PlayerKindFlags, PreparedTargetList, RunUpdates, RuntimeCorpseKind, RuntimeFrame,
+    SlotValue, StateEntry, StatePayload,
+};
 
 // 通过同一调用凭据捕获原版与武器技能，不复制效果公式。
 #[tswn_skill_capture::capture_skills(standard_lifecycle)]

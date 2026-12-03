@@ -1,5 +1,9 @@
 //! Squall 重制：按实际行动采样，固定两次出勤动作，其余招式使用正式战斗链。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, DEFAULT_CORE_HIDE_SKILL_EXPORT, DEFAULT_CORE_SUMMON_KIND_EXPORT, DamageKind, DamageSharePolicy, EntityIdx,
+    PLAIN_ICE_STATE_KEY, PlainAttackOnDamage, PlayerTemplate, ProtectLinkRuntime, QueuedEffect, RunUpdate, RunUpdates,
+    RuntimeDefendValue, SkillLoadout,
+};
 /// 取自本地聊天记录的测试/模型相关原句，只用于演出台词。
 pub const SAMPLE_QUOTES: [&str; 5] = [
     "其实不是判断出来，其实就是测出来的",
@@ -61,7 +65,7 @@ impl CombatRuntime {
     }
 
     /// 共用原生台词段渲染，RC 可显示台词而 Squall 保留临时隐藏开关。
-    pub(crate) fn boss_dialogue(&self, actor: EntityIdx, quote: &'static str, updates: &mut RunUpdates) {
+    pub fn boss_dialogue(&self, actor: EntityIdx, quote: &'static str, updates: &mut RunUpdates) {
         updates.add_newline();
         updates.add(
             RunUpdate::new(quote, actor.0 as usize, actor.0 as usize, 0)

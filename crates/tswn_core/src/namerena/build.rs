@@ -1099,11 +1099,11 @@ mod tests {
         assert!(player.rinick.as_ref().and_then(|data| data.revive_attrs).is_none());
         assert_eq!(player.attrs[..7], [63; 7]);
         for key in 0..35 {
-            let entry = skill_entry(&player, key).unwrap_or_else(|| panic!("lane {key} missing"));
+            let entry = skill_entry(player, key).unwrap_or_else(|| panic!("lane {key} missing"));
             assert!(entry.level > 0, "lane {key} should be raised above zero");
         }
-        assert!(skill_entry(&player, crate::namerena::WEAPON_RINICK_ICE_AGE_SKILL_KEY).is_none());
-        assert!(skill_entry(&player, crate::namerena::WEAPON_RINICK_YURI_CONTROL_SKILL_KEY).is_none());
+        assert!(skill_entry(player, crate::namerena::WEAPON_RINICK_ICE_AGE_SKILL_KEY).is_none());
+        assert!(skill_entry(player, crate::namerena::WEAPON_RINICK_YURI_CONTROL_SKILL_KEY).is_none());
         // 非身份分支仍走普通末位翻倍，落在某个主动技能上。
         assert!(
             player

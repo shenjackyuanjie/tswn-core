@@ -1,5 +1,7 @@
 //! 故障 AI 在操作结算后反应，复用原生技能、状态和独立台词段。
-use super::super::*;
+use crate::runtime::combat::{
+    CombatRuntime, EntityIdx, PLAIN_BERSERK_STATE_KEY, RunUpdate, RunUpdates, StateEntry, StatePayload,
+};
 const DAMAGE: &[&str] = &[
     "🐋：用户生气了",
     "🐋：啧，用户直接爆粗了",
@@ -104,7 +106,7 @@ fn scale_time(p: &mut StatePayload, factor: i32) {
     }
 }
 impl CombatRuntime {
-    pub(crate) fn has_robot_boss(&self) -> bool {
+    pub fn has_robot_boss(&self) -> bool {
         self.has_boss_entities && self.entities.iter().any(|(id, _)| self.is_rosmontic_boss(id, "robot"))
     }
     fn robot_quote(&mut self, id: EntityIdx, pool: &[&'static str], u: &mut RunUpdates) {
@@ -118,7 +120,7 @@ impl CombatRuntime {
         u.add_newline();
     }
     /// 每个操作来源只反应一次，多段伤害不会重复触发；响应日志不再次进入扫描。
-    pub(crate) fn robot_finish_operation(&mut self, u: &mut RunUpdates) {
+    pub fn robot_finish_operation(&mut self, u: &mut RunUpdates) {
         if !self.has_robot_boss() {
             return;
         }
@@ -200,7 +202,7 @@ impl CombatRuntime {
                 .skill_name
                 .clone()
                 .or_else(|| events.iter().filter(|v| v.caster == source).find_map(|v| v.skill_name.clone()))
-                .or_else(|| super::super::skill_capture::captured_skill_name(&e.message))
+                .or_else(|| crate::runtime::combat::skill_capture::captured_skill_name(&e.message))
                 .unwrap_or_else(|| "普攻".to_owned());
             if shown.contains(&(source, robot)) {
                 e.message = "".into();
@@ -295,9 +297,10 @@ impl CombatRuntime {
                     };
                     if let Some(mut call) = call.clone() {
                         call.caster = robot;
-                        call.caster_state = Box::new(self.entities.get(robot).unwrap().runtime.clone());
+                        *call.caster_state = self.entities.get(robot).unwrap().runtime.clone();
                         self.restaurant_replay(&call, t, u);
-                    } else if let Some(k) = super::restaurant::SKILL_NAMES.iter().position(|s| *s == name) {
+                    } else if let Some(k) = crate::runtime::combat::boss::restaurant::SKILL_NAMES.iter().position(|s| *s == name)
+                    {
                         self.restaurant_cast(robot, Some(robot), k as u8, t, u);
                     }
                 }

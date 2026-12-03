@@ -37,6 +37,13 @@
 | `to_diy(...)` / `to_diy_batch(...)`                       | CLI 对齐的导出 helper                                               |
 | `icon_info(name)` / `parse_group_lines(...)`              | CLI 对齐的图标元信息 / 分组解析 helper                              |
 | `battle_replay(raw_input, options?)`                       | 跨语言统一的完整 UI 回放；返回 JSON-compatible replay shape         |
+| `clever_model_info()` / `clever_policy_logits(...)`        | Clever 随包模型版本校验信息（`MODEL_MANIFEST`）与只读推理诊断 logits |
+| `arena2_skill_capacity()` / `arena2_skill_catalog()`         | 名字竞技场 2.0 技能容量（70）与 70 槽目录                           |
+| `arena2_attribute_order()`                                 | 2.0 属性顺序（`攻..智、势、HP` 共 9 项）                              |
+| `arena2_weather_capacity()` / `arena2_weather_catalog()`   | 2.0 天气容量（35）与天气目录（沙尘暴 / 暴雪）                         |
+| `arena2_weather_schedule(raw, seed, max_rounds)`           | 只读查询固定参战阵容与 seed 的确定性天气排程                          |
+| `Arena2Battle`                                             | 2.0 独立战斗上下文（`step` / `is_done`、快照、天气、冰冻消耗、物法伤害、净化与舍身） |
+| `arena2_name_profile(raw)` / `arena2_sacrifice_preview(...)` | 2.0 独立名字九项属性/熟练度构建（无 MP）与舍身攻击单次试算预览          |
 
 ### BattleSession（正式对局 API）
 
@@ -71,24 +78,26 @@ try {
 
 能力卡（`cards` feature，默认关闭）：开启后 `BattleSession.set_abilities(packet)` 接受技能编号、减耗量、倍率万分数三元组，让卡牌的独立乘区与减耗生效；关闭时该方法与生成的 `.d.ts` 声明都不存在。
 
+Clever 策略扩展：在推进前可调用 `session.set_search(samples, horizon, shortlist, seed)` 启用 Clever 学习模型（混合 v3，缺项回退搜索），并通过 `session.set_clever_skill_multiplier(value)` 设置主动技能储备倍率（默认 `1`，合法范围 `0.1..=100`）；实时胜率采样与 Clever 互斥。
+
 完整方法与 DTO 见 [公共 API](../../docs/reference/public-api.md)。返回值为 plain JS object，缺省值为 null，TypeScript 类型随生成包导出。`max_rounds` 包含空 round；terminal next_frame 幂等。`battle_replay` 仅收集同一个 session。
 
 示例页面先显示 initial states，再逐帧拉取，最多预取 2 帧；昵称与图标只装饰显示层。`?perf=1` 输出性能统计，参见 [性能基线](../../docs/perf/reports/web-streaming-baseline.md)。
 
 ### ScoreTestSession（交互评分）
 
-`new ScoreTestSession(names, enhanced?)` 接收同一队的名字文本，不含网页的 `!test!` / `!` 指令或 seed。同名两行表示单挑；`enhanced` 默认 `false`，设为 `true` 只强化陪测角色。
+`new ScoreTestSession(names, search, enhanced?, legacy_opponents?)` 接收同一队的名字文本（或空行分隔多组用于胜率测试），不含网页的 `!test!` / `!` 指令或 seed。同名两行表示单挑；`search` 为 `true` 时启用 Clever 策略、`false` 时使用原版；`enhanced` 默认 `false`，设为 `true` 只强化陪测角色；`legacy_opponents` 默认 `false`，设为 `true` 且 `search=true` 时仅被测侧及队友使用 Clever、对手使用原版。开始前可调用 `set_clever_skill_multiplier(value)` 固定技能储备倍率。
 
-`step(batch_size)` 同步推进最多指定场数，累计到 10,000 场后不再推进。用 `progress()` 读取独立快照：`completed`、`total`、`wins`、`score`、`truncated`、`done` 和 `skills`。截断场次计入 `completed`、不计胜场；`score` 为胜场比例乘 10,000；`skills[].frequency` 为本体产生该类消息的每百场次数，可超过 100%。
+`step()` 同步推进一场对局，累计到 10,000 场后不再推进。用 `progress()` 读取独立快照：`completed`、`total`、`wins`、`score`、`truncated`、`done` 和 `skills`。截断场次计入 `completed`、不计胜场；`score` 为胜场比例乘 10,000；`skills[].frequency` 为本体产生该类消息的每百场次数，可超过 100%。
 
 长批次请在 Worker 中运行，并在结束或失败后释放会话：
 
 ```js
-const session = new wasm.ScoreTestSession("alpha\nalpha", true);
+const session = new wasm.ScoreTestSession("alpha\nalpha", false, true, false);
 try {
-  session.step(1000);
+  for (let i = 0; i < 1000; i++) session.step();
   postMessage(session.progress());
-  session.step(9000);
+  for (let i = 0; i < 9000; i++) session.step();
   postMessage(session.progress());
 } finally {
   session.free();
@@ -263,6 +272,10 @@ show 页面右下角控制栏还支持 `C/P/F/T/I/R/S/D` 字母快捷键；字�
 | `show-utils.js`                      | DOM 渲染工具函数（含头像 Sprite 工具 `iconClassName()` / `buildIconClassCss()` / `withTeamIconClassIds()` / `renderIconSprite()`） |
 | `show-render.js`                     | 玩家状态 / 头像渲染（CSS Sprite 方式，`renderIconSprite()`）                                                                       |
 | `show-replay.js`                     | 逐帧回放逻辑 + 结算表格（支持 HP 条显示）                                                                                          |
+| `show-boss-picker.js` / `show-settings.css` | 桌面四列（窄屏三列）Boss 选择菜单与桌面/手机端「对局设置」栏交互样式                                                         |
+| `show-clever-score-test.js` / `show-clever-score-worker.js` | `!test!` 交互评分与多组胜率测试（支持 Clever 策略、技能倍率与「评分验证」）                                           |
+| `show-arena2.js` / `show-arena2-play.js` / `show-arena2-view.js` / `show-arena2.css` | 顶栏「名字竞技场2.0」滑动开关及独立 2.0 逐回合工作区（复用原版输入框与状态/战报渲染） |
+| `show-cooking.js`                    | 会员制餐厅烹饪方法词条匹配与悬停读音/释义提示                                                                                      |
 
 在仓库根目录执行以下命令。脚本会构建 WASM 并启动本地服务，默认打开 `http://127.0.0.1:8000/examples/` 的完整回放页。功能演示位于同一服务的 `/examples/demo.html`。
 

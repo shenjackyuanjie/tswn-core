@@ -19,7 +19,7 @@ ribbit@!
 
 - **战斗模拟**：解析 namerena 输入格式，完整模拟回合制对战
 - **胜率统计**：支持单线程/多线程批量胜率计算，含 JS profile seed 调度
-- **CLI 工具**：`tswn-cli` 提供 bench、win-rate、fight 等子命令
+- **CLI 工具**：`tswn-cli` 提供 bench、win-rate、fight 等子命令；其他二进制入口（`track`、`track_test`、`clever-search`、`clever-score-compare`、`selfplay-dump`）见 [二进制入口说明](src/bin/README.md)
 - **DIY 转换**：`tswn-cli to-diy -r NAME` 默认输出 `+ol`，加 `--old` 输出 `+diy`，也支持 `-f/--file` 和 `-o/--out-file`
 - **图标渲染**：玩家名称 → 像素头像（PNG / Base64 / RGBA），通常为 16×16，咦的徽章为 32×32。
 - **结构化回放视图**：`replay_view` 提供跨 WASM / Python / C 等包装层复用的分行、分帧、延迟、文本片段、血条和死亡特效规则
@@ -150,6 +150,10 @@ let summary = runner.run_to_completion(20_000);
 
 - `namerena/`：名字解析、属性和技能模板构建；`runtime/`：实体、状态、调度和战斗执行。
 - `runtime/entity/state/mod.rs` 定义载荷与状态条目；`state/store.rs` 管理状态存储、运行期注册序和查询缓存。
+- `runtime/combat/round/mod.rs` 负责主战斗循环、行动准备与行动后链；`round/search.rs` 负责 Clever 候选准备、状态估值与搜索回退。
+- `runtime/nn_eval/mod.rs` 与 `nn_eval/nn_weights.rs` 提供搜索局面的神经网络特征提取与推理；`runtime/clever_policy/`、`runtime/skill_reserve.rs`、`runtime/search.rs` 分别承接混合 v3 策略推理、reserve-v6 技能库存与搜索配置。
+- `runtime/combat/boss/` 按单文件 Boss 与多文件家族子目录组织：`magnetic/{mod.rs, hell.rs, hooks.rs, ironbird.rs, tests.rs}`、`remaining/{mod.rs, children.rs, hooks.rs, skills.rs, tests.rs}`、`restaurant/{mod.rs, methods.rs, tests.rs}`、`touhou/{mod.rs, tests.rs, alice_ran.rs, flandre_letty_chen.rs, phantom_youmu_yuyuko.rs, reimu_marisa.rs, pcb_hooks.rs, pcb_summons.rs, pcb_tests.rs, scarlet_mansion.rs, scarlet_support.rs}`。
+- `runtime/skill_call.rs` 配合 [`tswn_skill_capture`](../tswn_skill_capture/README.md) 过程宏实现技能调用捕获与同源重放。
 - `cli_api/battle/`：共享会话、DTO、回放与实验状态接口；CLI 和绑定从这里消费战斗结果。
 - `encoder/encode/mod.rs` 保留 FeatureEncoder 公共入口和批写入编排；`encode/` 按字段登记、引用重映射、校验及张量族写入拆分。公共类型和张量布局不因内部拆分改变。
 - `encoder/encode/tests/mod.rs` 共享测试夹具，`tests/` 按张量输出、非法状态、批缓冲和联合映射组织行为回归。

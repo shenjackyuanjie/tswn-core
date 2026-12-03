@@ -195,9 +195,7 @@ impl FeatureEncoder {
         }
         {
             let mask = out.u8_row_mut("list_mask", batch_index)?;
-            for row in 0..records.len() {
-                mask[row] = 1;
-            }
+            mask[..records.len()].fill(1);
         }
         {
             let indices = out.i32_row_mut("list_index", batch_index)?;

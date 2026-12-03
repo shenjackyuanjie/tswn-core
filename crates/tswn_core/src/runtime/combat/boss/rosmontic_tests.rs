@@ -1,5 +1,7 @@
 //! 验证退场、剑技打断、复活次数和低血阶段，避免只验证静态配置。
-use super::super::*;
+use crate::runtime::combat::{
+    DamageKind, EntityIdx, PlainAttackOnDamage, RunUpdates, RuntimeRunner, default_custom_runtime_import_config,
+};
 fn battle(name: &str) -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let config = default_custom_runtime_import_config().unwrap();
     let runner = RuntimeRunner::from_custom_mixed_namerena_raw(format!("{name}@!\n\nalpha\n\nseed:2"), config).unwrap();

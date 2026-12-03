@@ -1,4 +1,7 @@
-use super::super::*;
+use crate::runtime::combat::{
+    CloneBuildData, CombatRuntime, DEFAULT_CORE_CLONE_KIND_EXPORT, DEFAULT_CORE_MINION_COUNTER_ENTITY_EXPORT, EntityIdx,
+    PlayerTemplate, QueuedEffect, RunUpdate, RunUpdates, RuntimeFrame, SlotValue, StatePayload,
+};
 use crate::runtime::update::RunUpdateHp;
 
 /// `SklS11` 强化提示里的属性名，按语言包 `detail` 的槽位顺序拆分得到。

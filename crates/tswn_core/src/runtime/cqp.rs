@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(progress, 2);
         for (matchup, actual) in matchups.iter().zip(batch.matchups) {
             let actual = actual.expect("未取消的 matchup 应有结果").summary.expect("matchup 应成功");
-            let expected = super::super::runtime_groups_win_rate(&matchup.groups, 24, eval_rq, 1).expect("单 matchup 应成功");
+            let expected = crate::runtime::runtime_groups_win_rate(&matchup.groups, 24, eval_rq, 1).expect("单 matchup 应成功");
             assert_eq!((actual.wins, actual.total), (expected.wins, expected.total));
         }
     }
@@ -387,7 +387,7 @@ mod range_regressions {
         let eval = crate::namerena::eval_name::WIN_RATE_EVAL_RQ;
         for n in [0, 1, 24, 129, 513] {
             let matchups = vec![matchup(), matchup()];
-            let expected = super::super::runtime_groups_win_rate(&matchups[0].groups, n, eval, 1).unwrap();
+            let expected = crate::runtime::runtime_groups_win_rate(&matchups[0].groups, n, eval, 1).unwrap();
             for threads in [1, 2, 4] {
                 let mut callbacks = 0;
                 let batch = runtime_cqp_matchups(&matchups, n, eval, threads, &cancel, || callbacks += 1).unwrap();
