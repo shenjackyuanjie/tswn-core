@@ -65,7 +65,7 @@ impl WinRateOptions {
 /// 规范战斗会话与完整回放共用选项；缺失字段使用 core 默认值。
 /// max_rounds 为正数回合预算，不是可见帧数；include_icons 会在快照中附图标 data URL，
 /// include_skills 会在快照中附技能熟练度。
-#[derive(Debug, Clone, Deserialize, Tsify)]
+#[derive(Debug, Clone, Default, Deserialize, Tsify)]
 pub struct BattleOptions {
     #[tsify(optional)]
     pub eval_rq: Option<f64>,
@@ -81,19 +81,6 @@ pub struct BattleOptions {
     /// 开局体力倍率（只作用于受控队伍），1.25 = 125%
     #[tsify(optional)]
     pub start_hp_pct: Option<f64>,
-}
-
-impl Default for BattleOptions {
-    fn default() -> Self {
-        Self {
-            eval_rq: None,
-            include_icons: None,
-            max_rounds: None,
-            include_skills: None,
-            controlled_team: None,
-            start_hp_pct: None,
-        }
-    }
 }
 
 impl BattleOptions {

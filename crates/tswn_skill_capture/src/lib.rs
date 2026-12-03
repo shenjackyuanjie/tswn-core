@@ -93,7 +93,7 @@ pub fn capture_skills(attr: TokenStream, input: TokenStream) -> TokenStream {
     }
     let generated: ImplItem = syn::parse_quote! {
         /// 从统一执行凭据重放原函数，实体目标替换为本次食客。
-        pub(crate) fn #dispatcher(&mut self, call: &crate::runtime::skill_call::SkillCall, target: EntityIdx, updates: &mut RunUpdates) -> bool {
+        pub fn #dispatcher(&mut self, call: &crate::runtime::skill_call::SkillCall, target: EntityIdx, updates: &mut RunUpdates) -> bool {
             match call.entry.as_str() { #(#arms,)* _ => false }
         }
     };

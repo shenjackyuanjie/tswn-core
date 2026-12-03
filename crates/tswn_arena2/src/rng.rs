@@ -1,7 +1,7 @@
 //! 2.0 独立随机流，只保留名字构建与标准攻击需要的兼容算法。
 #[derive(Debug, Clone)]
 pub struct Random {
-    pub(crate) state: [u8; 256],
+    pub state: [u8; 256],
     i: u8,
     j: u8,
 }

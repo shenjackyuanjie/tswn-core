@@ -81,7 +81,7 @@ pub struct SkillSet {
 }
 impl SkillSet {
     /// 名字洗牌后仍取十六组四数最小值，沿用阈值、末位翻倍与槽位强化。
-    pub(crate) fn from_name(base: &[u8; 128], rng: &mut Random) -> Self {
+    pub fn from_name(base: &[u8; 128], rng: &mut Random) -> Self {
         assert!(NAMES.len() <= SKILL_CAPACITY, "技能注册不能超过70项");
         let mut order: Vec<_> = (0..NAMES.len()).chain(SKILL_CAPACITY..SKILL_CAPACITY + 5).collect();
         rng.shuffle(&mut order);
