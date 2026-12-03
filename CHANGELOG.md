@@ -20,7 +20,7 @@
 ### Clever 策略与 2.0 独立规则（KODU16 扩展）
 
 - **Clever v3 混合模型与技能储备**：发布 `clever-mixed-v3` 混合策略模型与固定策略 Boss，按原版份额储备技能次数（`skill_reserve`）并支持 WASM 侧通过 `BattleSession.set_clever_skill_multiplier` 设置储备倍率，新增 `clever_model_info` / `clever_policy_logits` 诊断接口；见 [Clever 搜索说明](docs/clever-search.md)。
-- **名字竞技场 2.0 独立规则（`tswn_arena2`）**：新增独立 crate `tswn_arena2`（仅依赖 `serde`，不链接原版 Boss 或特殊角色表），实现 70 槽技能容量、名字熟练度派生与「舍身攻击」独立结算；WASM 导出 `arena2_skill_capacity` / `arena2_skill_catalog` / `arena2_name_profile` / `arena2_sacrifice_preview`，见 [2.0 规则说明](docs/arena2.md)。
+- **名字竞技场 2.0 独立规则（`tswn_arena2`）**：新增独立 crate `tswn_arena2`（仅依赖 `serde`，不链接原版 Boss 或特殊角色表），实现 9 项属性（智后接「势」`36..=255` 与 HP 顺延）、70 槽技能容量与名字熟练度派生、物理/法术 `DamageType` 伤害链、开局确定性沙尘暴/暴雪天气排程及「舍身攻击」独立结算；WASM 导出 `arena2_skill_capacity` / `arena2_skill_catalog` / `arena2_attribute_order` / `arena2_weather_capacity` / `arena2_weather_catalog` / `arena2_weather_schedule` / `Arena2Battle` / `arena2_name_profile` / `arena2_sacrifice_preview`，见 [2.0 规则说明](docs/arena2.md)。
 
 ### WASM 网页示例与交互体验
 
@@ -32,7 +32,7 @@
 
 - **胜率批处理与热路径优化**：在不改变战斗语义与逐 seed 确定性的前提下，合并 `no_debug` 行动序列推进与选敌遍历、在注册期直接绑定内置技能/状态钩子、避免分身/幻术与普通角色的空状态分配，并为普通双队胜率批处理预建开局名单与共享分身技能数据，持续提升普通 1v1 / 2v2 模拟吞吐；具体实测与逐 seed 对照见 [核心更新日志](crates/tswn_core/CHANGELOG.md) 与 `docs/perf/reports/`。
 - **PGO 构建支持**：新增 `python scripts/pgo_build.py --kind win-rate`，支持以普通双队胜率基准自动训练并生成可独立运行的 `tswn-cli`（默认启用 `no_debug,mimalloc_alloc`）。
-- **模块目录、热路径与可见性整理**：`runtime::combat::round` 与 `runtime::nn_eval` 整理为 `foo/mod.rs` 目录风格，`runtime/combat/boss/` 多文件家族归入 `magnetic/`、`remaining/`、`restaurant/`、`touhou/` 子目录；补全 `attack` / `defense` / `round` / `entity/runtime` 中按需分配与 `has_boss_entities` 热路径守卫；`tswn_core`、`tswn_arena2`、`tswn_skill_capture` 与 `tswn_wasm` 按 `AGENTS.md` 统一改为 `pub` 可见性并清理 `clippy` 告警（屏蔽 `nn_weights` 精度刷屏）。
+- **模块目录、热路径与可见性整理**：`runtime::combat::round` 与 `runtime::nn_eval` 整理为 `foo/mod.rs` 目录风格，`runtime/combat/boss/` 多文件家族归入 `magnetic/`、`remaining/`、`restaurant/`、`touhou/` 子目录；补全 `attack` / `defense` / `round` / `entity/runtime` 中按需分配与 `has_boss_entities` 热路径守卫；消除全工作区 `super::super` 跨多层相对导入（`AGENTS.md` 同步补充导入路径约定）；`tswn_core`、`tswn_arena2`、`tswn_skill_capture` 与 `tswn_wasm` 按 `AGENTS.md` 统一改为 `pub` 可见性并清理 `clippy` 告警（屏蔽 `nn_weights` 精度刷屏）。
 
 ## tswn_wasm 0.6.1 · 2026-11-29（仅 crate 版本推进，未打仓库 tag）
 

@@ -38,8 +38,12 @@
 | `icon_info(name)` / `parse_group_lines(...)`              | CLI 对齐的图标元信息 / 分组解析 helper                              |
 | `battle_replay(raw_input, options?)`                       | 跨语言统一的完整 UI 回放；返回 JSON-compatible replay shape         |
 | `clever_model_info()` / `clever_policy_logits(...)`        | Clever 随包模型版本校验信息（`MODEL_MANIFEST`）与只读推理诊断 logits |
-| `arena2_skill_capacity()` / `arena2_skill_catalog()`       | 名字竞技场 2.0 技能容量（70）与 70 槽目录                           |
-| `arena2_name_profile(raw)` / `arena2_sacrifice_preview(...)` | 2.0 独立名字八围与熟练度构建 / 舍身攻击单次试算预览              |
+| `arena2_skill_capacity()` / `arena2_skill_catalog()`         | 名字竞技场 2.0 技能容量（70）与 70 槽目录                           |
+| `arena2_attribute_order()`                                 | 2.0 属性顺序（`攻..智、势、HP` 共 9 项）                              |
+| `arena2_weather_capacity()` / `arena2_weather_catalog()`   | 2.0 天气容量（35）与天气目录（沙尘暴 / 暴雪）                         |
+| `arena2_weather_schedule(raw, seed, max_rounds)`           | 只读查询固定参战阵容与 seed 的确定性天气排程                          |
+| `Arena2Battle`                                             | 2.0 独立战斗上下文（快照、天气排程、推进、冰冻消耗、物法伤害与舍身）  |
+| `arena2_name_profile(raw)` / `arena2_sacrifice_preview(...)` | 2.0 独立名字九项属性/熟练度构建与舍身攻击单次试算预览                 |
 
 ### BattleSession（正式对局 API）
 
