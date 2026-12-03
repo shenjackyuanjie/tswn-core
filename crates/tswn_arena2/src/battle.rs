@@ -18,8 +18,6 @@ pub struct Snapshot {
     pub round: u32,
     pub weather: Option<WeatherKind>,
     pub members: Vec<Member>,
-    /// 将真实行动条交给原版样式的状态栏，不参与战斗计算。
-    pub move_points: Vec<i32>,
 }
 #[derive(Debug, Clone)]
 pub struct Battle {
@@ -27,8 +25,6 @@ pub struct Battle {
     pub weather_plan: WeatherPlan,
     pub round: u32,
     pub action_rng: Random,
-    pub action_cursor: usize,
-    pub speed_points: Vec<i32>,
     pub finished: bool,
 }
 impl Battle {
@@ -100,11 +96,8 @@ impl Battle {
                 })
             })
             .collect();
-        let speed_points = vec![0; members.len()];
         Ok(Self {
             members,
-            action_cursor: 0,
-            speed_points,
             finished: false,
             weather_plan: plan,
             round: 1,
@@ -117,7 +110,6 @@ impl Battle {
             round: self.round,
             weather: self.weather(),
             members: self.members.clone(),
-            move_points: self.speed_points.clone(),
         }
     }
     pub fn advance_round(&mut self) -> Result<(), String> {
@@ -162,6 +154,9 @@ impl Battle {
     ) -> Result<DamageResult, String> {
         let hostile = self.check_pair(actor, target)?;
         if let DamageCause::Skill(id) = cause {
+            if self.weather() == Some(WeatherKind::Downpour) {
+                return Err("暴雨期间无法发动技能".into());
+            }
             let expected = skills::damage_type(id).ok_or("该技能没有已登记的伤害类型")?;
             if expected != kind {
                 return Err("伤害类型与技能定义不一致".into());

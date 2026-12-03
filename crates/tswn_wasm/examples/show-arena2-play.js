@@ -1,7 +1,7 @@
-import { renderPlayers, statsPanelHtml, buildFrameRows } from "./show-render.js?v=20261203-native-layout";
+import { renderPlayers, statsPanelHtml, buildFrameRows } from "./show-render.js?v=20261203-weather-sp";
 import { buildIconClassCss } from "./show-utils.js?v=20261119-id-prefix";
-import { buildPlayerDetailHtml } from "./show-detail.js?v=20261203-native-layout";
-import { arena2States, arena2Frame } from "./show-arena2-view.js";
+import { buildPlayerDetailHtml } from "./show-detail.js?v=20261203-weather-sp";
+import { arena2States, arena2Frame, arena2Weather } from "./show-arena2-view.js?v=20261203-weather-sp";
 
 /** 复用原版输入、状态表和结构化日志，2.0只拥有独立战斗状态。 */
 export function createArena2Workspace({host,loadApi,input,inputPanel,inputStatus,start,pause,normal,fast,turbo,refresh}) {
@@ -32,7 +32,7 @@ export function createArena2Workspace({host,loadApi,input,inputPanel,inputStatus
   function release(){stop();session?.free();session=null;}
   function render(snapshot,previous=states) {
     states=arena2States(snapshot);
-    renderPlayers(players,states,previous.length?previous:states,null,members,playersById,{showMp:false});
+    renderPlayers(players,states,previous.length?previous:states,null,members,playersById,{showMp:false,showSp:false});
     stats.innerHTML=statsPanelHtml(states);stats.hidden=!states.length;
   }
   function appendFrame(frame){
@@ -50,7 +50,7 @@ export function createArena2Workspace({host,loadApi,input,inputPanel,inputStatus
       for(let i=0;i<(speed==="turbo"?20:speed==="fast"?4:1);i++){
         const frame=session.step();
         if(!frame){stop();syncControls();message("2.0战斗已结束。");return;}
-        appendFrame(frame);message("第"+frame.round+"回合 · "+({sandstorm:"沙尘暴",blizzard:"暴雪"}[frame.weather]??"晴天")+" · 无MP");
+        appendFrame(frame);message("第"+frame.round+"回合 · "+arena2Weather(frame.weather).name+" · 无MP/SP");
         if(frame.done){
           stop();syncControls();
           const result=frame.truncated?"已达到回合上限，未分胜负":frame.winner_team===null?"本局结束":"第"+(frame.winner_team+1)+"队获胜";

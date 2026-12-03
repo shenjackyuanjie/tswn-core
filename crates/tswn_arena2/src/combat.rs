@@ -67,6 +67,10 @@ pub fn sacrifice_with_weather(
     if actor.skills.level(SACRIFICE).unwrap_or(0) == 0 {
         return Err("此名字尚未获得舍身攻击".into());
     }
+    // 禁技发生在随机抽样和自伤之前，拒绝施放不会改变状态。
+    if weather == Some(WeatherKind::Downpour) {
+        return Err("暴雨期间无法发动技能".into());
+    }
     let power = physical_power(actor.attrs[0] as i32, rng);
     let defended = (f64::from(power) / (f64::from(actor.attrs[1]) + 64.0)).ceil() as i32;
     let own = damage::apply(

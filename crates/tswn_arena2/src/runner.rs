@@ -44,28 +44,39 @@ impl Battle {
     pub fn is_done(&self) -> bool {
         self.finished || self.members.iter().all(|m| m.character.hp <= 0) || self.winner_team().is_some()
     }
-    /// 速度按原版行动条基值+160累积，遇冻结只跳过该角色这次行动。
+    /// 每步按存活者的有效速度直接抽行动者，无行动点累积或消耗。
+    pub fn choose_actor(&mut self) -> Option<usize> {
+        let weights: Vec<usize> = self
+            .members
+            .iter()
+            .map(|m| {
+                if m.character.hp <= 0 {
+                    0
+                } else {
+                    (i64::from(m.character.attrs[2]) + 160 + i64::from(m.character.positive.haste_bonus)).clamp(1, 65535) as usize
+                }
+            })
+            .collect();
+        let total = weights.iter().sum();
+        if total == 0 {
+            return None;
+        }
+        let mut ticket = self.action_rng.range_wide(total);
+        weights.iter().position(|&weight| {
+            if ticket < weight {
+                true
+            } else {
+                ticket -= weight;
+                false
+            }
+        })
+    }
+    /// 冰冻只跳过被抽到的这次行动机会。
     pub fn step(&mut self) -> Result<Option<Step>, String> {
         if self.is_done() {
             return Ok(None);
         }
-        let mut actor = None;
-        for _ in 0..self.members.len() * 64 {
-            let id = self.action_cursor;
-            self.action_cursor = (id + 1) % self.members.len();
-            let c = &self.members[id].character;
-            if c.hp <= 0 {
-                continue;
-            }
-            let speed = (c.attrs[2] as i32 + 160 + c.positive.haste_bonus).max(1);
-            self.speed_points[id] =
-                self.speed_points[id].saturating_add(speed.saturating_mul(i32::from(self.action_rng.byte() & 3)));
-            if self.speed_points[id] > 1024 {
-                self.speed_points[id] -= 1024;
-                actor = Some(id);
-                break;
-            }
-        }
+        let actor = self.choose_actor();
         let weather = self.weather();
         let mut events = Vec::new();
         let mut selected = None;
@@ -84,7 +95,10 @@ impl Battle {
                     let t = foes[self.action_rng.range(foes.len())];
                     let target_name = self.members[t].character.raw.clone();
                     let c = &self.members[a].character;
-                    selected = c.skills.select_where(&mut self.action_rng, |id| id == 17 || (id == 35 && c.hp > 1));
+                    // 暴雨直接普攻，禁止技能抽选和对应的熟练度随机消费。
+                    if weather != Some(WeatherKind::Downpour) {
+                        selected = c.skills.select_where(&mut self.action_rng, |id| id == 17 || (id == 35 && c.hp > 1));
+                    }
                     match selected {
                         Some(35) => {
                             let result = self.sacrifice(a, t)?;

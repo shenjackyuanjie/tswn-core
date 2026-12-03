@@ -29,6 +29,10 @@ pub fn resolve(
     if actor.skills.level(SKILL_ID).unwrap_or(0) == 0 {
         return Err("此名字尚未获得净化".into());
     }
+    // 禁技发生在随机抽样和自伤之前，拒绝施放不会改变状态。
+    if weather == Some(WeatherKind::Downpour) {
+        return Err("暴雨期间无法发动技能".into());
+    }
     let base_power = combat::physical_power(actor.attrs[4] as i32, rng);
     let missed = !damage::skill_can_hit(weather, hostile)
         || combat::dodged(actor.attrs[4] as i32, (target.attrs[3] + target.attrs[5]) as i32, rng);

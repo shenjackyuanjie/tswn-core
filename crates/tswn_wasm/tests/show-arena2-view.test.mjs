@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arena2States, arena2Frame } from '../examples/show-arena2-view.js';
+import { arena2States, arena2Frame, arena2Weather } from '../examples/show-arena2-view.js';
 import { renderPlayers, statsPanelHtml, buildFrameRows } from '../examples/show-render.js';
 import { buildPlayerDetailHtml } from '../examples/show-detail.js';
 
 // 使用真实DTO形状验证适配结果和安全渲染，不锁定文件结构。
 const member=(name,hp=100)=>({team_index:name==='robot'?1:0,character:{name,raw:name+'@!',hp,attrs:[1,2,3,4,5,6,7,200,100],momentum:200,frozen_turns:0,positive:{shield:0,iron:false,haste_turns:0,charge:false}}});
-const snapshot={members:[member('受到15点<script>'),member('robot')],move_points:[512,128]};
-test('2.0复用原版表格，展示真实行动条、外显属性和势且不生成MP',()=>{
+const snapshot={members:[member('受到15点<script>'),member('robot')]};
+test('2.0复用原版表格，展示外显属性和势且不生成MP或SP',()=>{
  const states=arena2States(snapshot),players=new Map(states.map(s=>[s.id,s]));
  const list={dataset:{},querySelectorAll:()=>[],innerHTML:''};
- renderPlayers(states,states,states,null,list,players,{showMp:false});
- assert.match(list.innerHTML,/体力/);assert.doesNotMatch(list.innerHTML,/mpwrap|mp-val|undefined|蓝量/);
- assert.match(list.innerHTML,/50%/);assert.match(list.innerHTML,/&lt;script&gt;/);
+ renderPlayers(states,states,states,null,list,players,{showMp:false,showSp:false});
+ assert.doesNotMatch(list.innerHTML,/mpwrap|mp-val|move-val|undefined|NaN|蓝量|体力/);
+assert.match(list.innerHTML,/&lt;script&gt;/);
  const stats=statsPanelHtml(states);assert.match(stats,/攻 37/);assert.match(stats,/速 39/);assert.match(stats,/势 200/);
- const detail=buildPlayerDetailHtml(states[0],states[0],false);assert.doesNotMatch(detail,/蓝量|召唤物/);assert.match(detail,/势/);
+ const detail=buildPlayerDetailHtml(states[0],states[0],false);assert.doesNotMatch(detail,/蓝量|体力|召唤物/);assert.match(detail,/势/);
 });
 test('2.0结构化事件保留角色身份、伤害血条及技能高亮，名字中的数字不会被拆开',()=>{
  const before=arena2States(snapshot),next={...snapshot,members:[snapshot.members[0],member('robot',85)]};
@@ -23,8 +23,19 @@ test('2.0结构化事件保留角色身份、伤害血条及技能高亮，名�
   {caster:0,target:1,text:'robot@!受到15点法术伤害',damage:15},
  ]};
  const view=arena2Frame(frame,before,[...Array(17),{name:'净化'}],true);
- const hit=view.rows[0].clips[2].parts[0];assert.equal(hit.player_id,1);assert.equal(hit.hp_before,100);assert.equal(hit.hp_after,85);
+ const hit=view.rows[1].clips[1].parts[0];assert.equal(hit.player_id,1);assert.equal(hit.hp_before,100);assert.equal(hit.hp_after,85);
  const html=buildFrameRows(view,1,before,new Map(before.map(s=>[s.id,s]))).map(c=>c.html).join('');
  assert.match(html,/round-block/);assert.match(html,/frame-chip/);assert.match(html,/actor-hp/);assert.match(html,/skill-token[^>]*>净化/);assert.match(html,/message-number[^>]*>15/);
  assert.doesNotMatch(html,/<script>/);assert.match(html,/受到15点&lt;script&gt;/);
+});
+
+test('天气独占一行，名称后显示该段的实际效果',()=>{
+ for(const [kind,expected] of [['sandstorm','回避'],['blizzard','冰冻1回合'],['hurricane_physical','物理伤害加倍'],['hurricane_spell','法术伤害加倍'],['downpour','无法发动任何技能'],[null,'无额外天气效果']]){
+  const frame={round:3,weather:kind,snapshot,events:[{caster:0,target:1,text:snapshot.members[0].character.raw+'发起攻击',damage:null}]};
+  const view=arena2Frame(frame,arena2States(snapshot),[],true);
+  assert.equal(view.rows.length,2);assert.equal(view.rows[0].clips.length,1);
+  const weatherText=view.rows[0].clips[0].parts.map(p=>p.text).join('');
+  assert.match(weatherText,new RegExp(expected));assert.equal(view.rows[1].clips[0].parts[0].kind,'player');
+  assert.ok(weatherText.startsWith('天气：'+arena2Weather(kind).name+'——'));
+ }
 });

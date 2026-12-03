@@ -10,7 +10,8 @@
 - **70 槽技能容量与洗牌池**：`skills::SKILL_CAPACITY` 为 `70`。编号 `0..35` 保留原版 35 个技能名称，`35`（`skills::SACRIFICE`）为「舍身攻击」，`36..70` 预留为空；洗牌池由已注册项加 5 个空位组成，目录另标注物理 / 法术 `DamageType`。`SkillSet::select` / `select_where` 仅按名字顺序、熟练度与合法性抽选，不消耗资源。
 - **物法伤害链、确定性天气、净化与逐回合执行**：
   - `damage::{DamageType, DamageCause, DamageRequest, apply}` 统一物理与法术两类实际伤害入口，并在天气条件满足时结算冰冻或回避；
-  - `weather::{WEATHER_CAPACITY, WeatherKind, WeatherPlan, catalog}` 基于规范排序的初始参战阵容、固定 seed 与最高势预生成沙尘暴 / 暴雪排程；
+  - `weather::{WEATHER_CAPACITY, WeatherKind, WeatherPlan, catalog}` 基于规范排序的初始参战阵容、固定 seed 与最高势预生成沙尘暴 / 暴雪 / 飓风 / 暴雨排程；
+  - 飓风在每段天气中固定选择物理或法术伤害加倍，暴雨期间禁止技能并改用普攻；天气种类、持续时长和飓风类别均由开局随机流生成。
   - `purify::resolve` 保留命中后驱散 `PositiveEffects` 增益，取消减 MP 并以 `DAMAGE_MULTIPLIER`（`1.5`）补偿法术伤害；
   - `battle::Battle` 与 `runner::{Event, Step}` 提供 2.0 独立逐回合自动/手动执行上下文（`step()`、`is_done()`、`winner_team()`、行动机会消耗冰冻、天气命中校验、伤害结算、`purify` 与 `sacrifice`）；`combat::sacrifice` 检查使用者和目标存活且已学会舍身攻击，自伤至多扣到 1 HP，再以实际扣除量的 3 倍对目标结算物理伤害。
 
@@ -22,9 +23,9 @@
 | `rng::Random` | 独立 RC4 流（`new`、`update`、`byte`、`range`、`shuffle`） |
 | `skills::{SKILL_CAPACITY, SACRIFICE, NAMES, is_active, catalog, SkillDefinition, SkillSet}` | 70 槽目录（含 `damage_type`）、熟练度生成与无 MP `SkillSet::select` / `select_where` |
 | `damage::{DamageType, DamageCause, DamageRequest, DamageResult, skill_can_hit, apply}` | 物理 / 法术两类伤害结算与天气效果入口 |
-| `weather::{WEATHER_CAPACITY, WeatherKind, WeatherSlot, WeatherSegment, WeatherPlan, catalog}` | 35 槽天气目录（沙尘暴 / 暴雪）与开局确定性天气排程 |
+| `weather::{WEATHER_CAPACITY, WeatherKind, WeatherSlot, WeatherSegment, WeatherPlan, catalog}` | 35 槽天气目录（沙尘暴 / 暴雪 / 飓风 / 暴雨）与开局确定性天气排程 |
 | `purify::{SKILL_ID, DAMAGE_MULTIPLIER, PurifyOutcome, resolve}` | 净化（1.5 倍法术威力补偿与驱散增益）独立结算 |
-| `battle::{Battle, Snapshot, Member}` 与 `runner::{Event, Step}` | 2.0 独立战斗上下文与 `step()` / `is_done()` 逐回合推进（含 `move_points` 快照） |
+| `battle::{Battle, Snapshot, Member}` 与 `runner::{Event, Step}` | 2.0 独立战斗上下文与 `step()` / `is_done()` 逐回合推进（按有效速度直接抽取行动者，无 MP/SP） |
 | `combat::{physical_power, dodged, sacrifice, sacrifice_with_weather, SacrificeOutcome}` | 物理威力计算、回避判定与舍身攻击结算 |
 
 ## Workspace 调用方

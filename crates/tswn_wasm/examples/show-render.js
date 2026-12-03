@@ -389,15 +389,15 @@ export function renderPlayers(
   involved = null,
   playerList,
   playersById,
-  { showMp = true } = {},
+  { showMp = true, showSp = true } = {},
 ) {
-  // 2.0复用原版表格，只移除不存在的蓝量栏和蓝条。
+  // 2.0复用原版表格，按实际机制省去MP和SP，不显示占位资源。
   const stateMap = buildStateMap(states);
   const previousStateMap = buildStateMap(previousStates);
   const seedLine = playerList.dataset.seedLine ?? "";
   const allPlayers = orderedDisplayPlayers(players, states, stateMap, playersById);
   // 布局键带上输入分组序号：运行时分队号与输入顺序不同，换组时要重建整表。
-  const layoutKey = (showMp ? "" : "no-mp:") + allPlayers.map((player) => `${displayGroupIndex(player)}:${player.id}`).join("|");
+  const layoutKey = (showMp ? "" : "no-mp:") + (showSp ? "" : "no-sp:") + allPlayers.map((player) => `${displayGroupIndex(player)}:${player.id}`).join("|");
 
   const existingRows = playerList.querySelectorAll("tr[data-player-id]");
   const shouldRenderFullList =
@@ -476,7 +476,7 @@ export function renderPlayers(
                                 ${renderPlayerStatusPills(state)}
                             </td>
                             <td class="player-stat-cell player-hp-cell">${state.hp}/${state.max_hp}</td>
-                            <td class="player-stat-cell player-mp-move-cell">${showMp ? `<span class="mp-val">${state.magic_point}</span> / ` : ""}<span class="move-val">${((state.move_point / 2048) * 100).toFixed(0)}%</span></td>
+                            ${showMp || showSp ? `<td class="player-stat-cell player-mp-move-cell">${showMp ? `<span class="mp-val">${state.magic_point}</span>` : ""}${showMp && showSp ? " / " : ""}${showSp ? `<span class="move-val">${((state.move_point / 2048) * 100).toFixed(0)}%</span>` : ""}</td>` : ""}
                             <td class="player-state-cell"><span class="${stateClass}">${statusText(state)}</span></td>
                         </tr>
                     `;
@@ -491,7 +491,7 @@ export function renderPlayers(
                             <tr>
                                 <th class="player-name-head">角色</th>
                                 <th class="player-hp-head">HP</th>
-                                <th class="player-mix-head">${showMp ? "蓝量/体力" : "体力"}</th>
+                                ${showMp || showSp ? `<th class="player-mix-head">${showMp && showSp ? "蓝量/体力" : showMp ? "蓝量" : "体力"}</th>` : ""}
                                 <th class="player-state-head">状态</th>
                             </tr>
                         </thead>`
@@ -503,7 +503,7 @@ export function renderPlayers(
                         <colgroup>
                             <col class="player-name-head">
                             <col class="player-hp-head">
-                            <col class="player-mix-head">
+                            ${showMp || showSp ? `<col class="player-mix-head">` : ""}
                             <col class="player-state-head">
                         </colgroup>
                         ${theadHtml}
@@ -523,14 +523,14 @@ export function renderPlayers(
             <colgroup>
                 <col class="player-name-head">
                 <col class="player-hp-head">
-                <col class="player-mix-head">
+                ${showMp || showSp ? `<col class="player-mix-head">` : ""}
                 <col class="player-state-head">
             </colgroup>
             <thead>
                 <tr>
                     <th class="player-name-head">角色</th>
                     <th class="player-hp-head">HP</th>
-                    <th class="player-mix-head">${showMp ? "蓝量/体力" : "体力"}</th>
+                    ${showMp || showSp ? `<th class="player-mix-head">${showMp && showSp ? "蓝量/体力" : showMp ? "蓝量" : "体力"}</th>` : ""}
                     <th class="player-state-head">状态</th>
                 </tr>
             </thead>

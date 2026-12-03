@@ -45,6 +45,18 @@ impl Random {
         assert!((1..=255).contains(&upper));
         ((usize::from(self.byte()) << 8) | usize::from(self.byte())) % upper
     }
+    /// 行动权重可超过255；拒绝抽样消除取模偏差，不改变技能的原有随机消费。
+    pub fn range_wide(&mut self, upper: usize) -> usize {
+        let bound = u32::try_from(upper).expect("抽样上界须在u32范围内");
+        assert!(bound > 0);
+        let limit = (1u64 << 32) / u64::from(bound) * u64::from(bound);
+        loop {
+            let value = u32::from_le_bytes(std::array::from_fn(|_| self.byte()));
+            if u64::from(value) < limit {
+                return (value % bound) as usize;
+            }
+        }
+    }
     pub fn shuffle<T: Clone>(&mut self, items: &mut [T]) {
         let n = items.len();
         if n <= 1 {

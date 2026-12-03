@@ -1,5 +1,5 @@
 //! 天气只由规范化的初始分队、固定seed及最高势推导，不读取战斗随机流。
-use crate::{Character, rng::Random};
+use crate::{Character, damage::DamageType, rng::Random};
 use serde::Serialize;
 pub const WEATHER_CAPACITY: usize = 35;
 pub const MAX_ROUNDS: u32 = 100_000;
@@ -8,18 +8,34 @@ pub const MAX_ROUNDS: u32 = 100_000;
 pub enum WeatherKind {
     Sandstorm,
     Blizzard,
+    /// 飓风的加倍类别在开局排程时确定，整段持续期间保持不变。
+    HurricanePhysical,
+    HurricaneSpell,
+    Downpour,
 }
 impl WeatherKind {
+    /// 统一伤害入口按本段飓风类别加倍，查询不消耗随机数。
+    pub fn boosted_damage(self) -> Option<DamageType> {
+        match self {
+            Self::HurricanePhysical => Some(DamageType::Physical),
+            Self::HurricaneSpell => Some(DamageType::Spell),
+            _ => None,
+        }
+    }
     pub fn id(self) -> usize {
         match self {
             Self::Sandstorm => 0,
             Self::Blizzard => 1,
+            Self::HurricanePhysical | Self::HurricaneSpell => 2,
+            Self::Downpour => 3,
         }
     }
     pub fn name(self) -> &'static str {
         match self {
             Self::Sandstorm => "沙尘暴",
             Self::Blizzard => "暴雪",
+            Self::HurricanePhysical | Self::HurricaneSpell => "飓风",
+            Self::Downpour => "暴雨",
         }
     }
 }
@@ -35,6 +51,8 @@ pub fn catalog() -> Vec<WeatherSlot> {
             name: match id {
                 0 => Some("沙尘暴"),
                 1 => Some("暴雪"),
+                2 => Some("飓风"),
+                3 => Some("暴雨"),
                 _ => None,
             },
         })
@@ -99,6 +117,7 @@ impl WeatherPlan {
         let mut timing = Random::from_material(b"arena2:weather:timing:v1", &material);
         let mut kind_rng = Random::from_material(b"arena2:weather:kind:v1", &material);
         let mut duration_rng = Random::from_material(b"arena2:weather:duration:v1", &material);
+        let mut hurricane_rng = Random::from_material(b"arena2:weather:hurricane:v1", &material);
         let low = 255 - u32::from(max_momentum);
         let quiet_min = 2 + low * 10 / 219;
         let quiet_span = 2 + low * 4 / 219;
@@ -110,10 +129,12 @@ impl WeatherPlan {
                 break;
             }
             let duration = 2 + duration_rng.range(3) as u32;
-            let kind = if kind_rng.range(2) == 0 {
-                WeatherKind::Sandstorm
-            } else {
-                WeatherKind::Blizzard
+            let kind = match kind_rng.range(4) {
+                0 => WeatherKind::Sandstorm,
+                1 => WeatherKind::Blizzard,
+                2 if hurricane_rng.range(2) == 0 => WeatherKind::HurricanePhysical,
+                2 => WeatherKind::HurricaneSpell,
+                _ => WeatherKind::Downpour,
             };
             periods.push(WeatherPeriod {
                 start_round: round,

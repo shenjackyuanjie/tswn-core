@@ -35,7 +35,7 @@ export function buildPlayerDetailHtml(player, state, canEditNickname) {
     detailRow("HP", source ? `${detailNumber(source.hp)} / ${detailNumber(source.max_hp)}` : "-"),
     // 无MP的2.0角色不制造蓝量占位。
     ...(source?.resource_mode === "none" ? [] : [detailRow("蓝量", detailNumber(source?.magic_point))]),
-    detailRow("体力", source ? `${detailNumber(((source.move_point ?? 0) / 2048) * 100, 0)}%` : "-"),
+    ...(source?.resource_mode === "none" ? [] : [detailRow("体力", source ? `${detailNumber(((source.move_point ?? 0) / 2048) * 100, 0)}%` : "-")]),
     detailRow("攻击", detailNumber(source?.attack)),
     detailRow("防御", detailNumber(source?.defense)),
     detailRow("速度", detailNumber(source?.speed)),

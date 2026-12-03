@@ -57,6 +57,7 @@ Co-authored-by: <模型标识> <模型标识@厂商域名>
 
 | 模型 | 署名 |
 | --- | --- |
+| GPT-6 | `gpt-6 <gpt-6@openai.com>` |
 | GPT-6.2 Sol | `gpt-6.2-sol <gpt-6.2-sol@openai.com>` |
 | GPT-6.2 Astra | `gpt-6.2-astra <gpt-6.2-astra@openai.com>` |
 | Claude Opus | `claude-opus-4-7 <claude-opus-4-7@anthropic.com>` |

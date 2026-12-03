@@ -5,17 +5,31 @@ export function arena2States(snapshot) {
     id_name:c.name,display_name:c.name,_raw_display_name:c.raw,
     icon_class_id:1000000+id,player_type:'Normal',hp:c.hp,max_hp:c.attrs[8],alive:c.hp>0,
     attack:c.attrs[0],defense:c.attrs[1],speed:c.attrs[2]+160,agility:c.attrs[3],magic:c.attrs[4],resistance:c.attrs[5],wisdom:c.attrs[6],momentum:c.momentum,
-    resource_mode:'none',move_point:(snapshot.move_points?.[id]??0)*2,
+    resource_mode:'none',
     shield:c.positive.shield,max_shield:c.positive.shield,frozen:c.frozen_turns>0,
     status_labels:[...(c.frozen_turns?['冰冻 '+c.frozen_turns]:[]),...(c.positive.iron?['铁壁']:[]),...(c.positive.haste_turns?['加速 '+c.positive.haste_turns]:[]),...(c.positive.charge?['蓄力']:[])],
   }));
+}
+/** 天气说明同时用于独立日志行和顶部摘要，飓风显示本段已确定的类别。 */
+export function arena2Weather(weather) {
+  return ({
+    sandstorm:{name:'沙尘暴',effect:'持续期间，目标为敌方的技能必定被回避。'},
+    blizzard:{name:'暴雪',effect:'每次造成实际伤害后，仍存活的受伤者冰冻1回合。'},
+    hurricane_physical:{name:'飓风',effect:'本次持续期间，所有物理伤害加倍。'},
+    hurricane_spell:{name:'飓风',effect:'本次持续期间，所有法术伤害加倍。'},
+    downpour:{name:'暴雨',effect:'持续期间，无法发动任何技能。'},
+  })[weather]??{name:'晴天',effect:'无额外天气效果。'};
 }
 /** 按事件自身的角色位置拆分文本，名字中的数字和技能字样不会被误解析。 */
 export function arena2Frame(frame, previous, catalog, weatherChanged=false) {
   const states=arena2States(frame.snapshot), working=previous.map(s=>({...s})), clips=[];
   const text=value=>({kind:'text',text:value});
   const clip=(parts,extra={})=>({parts,sidebar_states:states,sidebar_previous_states:previous,...extra});
-  if(weatherChanged)clips.push(clip([text('天气：'),{kind:'highlight',text:({sandstorm:'沙尘暴',blizzard:'暴雪'}[frame.weather]??'晴天')}]));
+  const rows=[];
+  if(weatherChanged){
+    const weather=arena2Weather(frame.weather);
+    rows.push({clips:[clip([text("天气："),{kind:"highlight",text:weather.name},text("——"+weather.effect)])]});
+  }
   frame.events.forEach((event,index)=>{
     const id=index===0||event.target==null?event.caster:event.target;
     const raw=frame.snapshot.members[id].character.raw;
@@ -31,7 +45,7 @@ export function arena2Frame(frame, previous, catalog, weatherChanged=false) {
     }else parts.push(text(rest));
     clips.push(clip(parts,{caster_ids:[event.caster],target_ids:event.target==null?[]:[event.target],tone:event.damage!=null?'damage':'normal'}));
   });
-  const rows=clips.length?[{clips}]:[];
+  if(clips.length)rows.push({clips});
   if(frame.done){
     const winners=states.filter(s=>s.team_index===frame.winner_team);
     const parts=frame.truncated?[text('已达到回合上限，未分胜负')]:winners.flatMap((s,i)=>[...(i?[text('、')]:[]),{kind:'player',player_id:s.id,text:s.display_name}]).concat(text(winners.length?'获胜！':'本局结束'));
