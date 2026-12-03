@@ -11,7 +11,7 @@
 - **主动技能执行**：`actions`、`active_skills` 与 `status` 接通0～24号原版主动技能及35号舍身攻击，统一处理合法目标、命中、控制、恢复、多段攻击及召唤。技能只按原有熟练度扫描；25～34号被动槽不参与此扫描，其被动钩子尚待迁移。
 - **物法伤害链、确定性天气、净化与逐回合执行**：
   - `damage::{DamageType, DamageCause, DamageRequest, apply}` 统一物理与法术两类实际伤害入口，并在天气条件满足时结算冰冻或回避；
-  - `weather::{WEATHER_CAPACITY, WeatherKind, WeatherPlan, catalog}` 基于规范排序的初始参战阵容、固定 seed 与最高势预生成沙尘暴 / 暴雪 / 飓风 / 暴雨排程；
+  - `weather::{WEATHER_CAPACITY, WeatherKind, WeatherPlan, catalog}` 基于规范排序的初始参战阵容、固定 seed 与最高势预生成沙尘暴 / 暴雪 / 飓风 / 暴雨排程；全体阵容单独决定本局天气池与占比，seed不影响这些占比，最高势仅控制天气频率；
   - 飓风在每段天气中固定选择物理或法术伤害加倍，暴雨期间禁止技能并改用普攻；天气种类、持续时长和飓风类别均由开局随机流生成。
   - `purify::resolve` 保留命中后驱散 `PositiveEffects` 增益，取消减 MP 并以 `DAMAGE_MULTIPLIER`（`1.5`）补偿法术伤害；
   - `battle::Battle` 与 `runner::{Event, Step}` 提供 2.0 独立逐回合自动/手动执行上下文（`step()`、`is_done()`、`winner_team()`、行动机会消耗冰冻、天气命中校验、伤害结算、`purify` 与 `sacrifice`）；`combat::sacrifice` 检查使用者和目标存活且已学会舍身攻击，自伤至多扣到 1 HP，再以实际扣除量的 3 倍对目标结算物理伤害。

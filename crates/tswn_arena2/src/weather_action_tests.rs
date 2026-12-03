@@ -53,14 +53,13 @@ fn hurricane_choice_is_reproducible_and_constant_through_each_period() {
     let a = battle();
     let b = Battle::from_raw("beta@blue\n\nalpha@red", "weather-actions", 1000).unwrap();
     assert_eq!(a.weather_plan, b.weather_plan);
-    for kind in [
-        WeatherKind::HurricanePhysical,
-        WeatherKind::HurricaneSpell,
-        WeatherKind::Downpour,
-    ] {
-        assert!(a.weather_plan.periods.iter().any(|p| p.kind == kind));
-    }
     for period in &a.weather_plan.periods {
+        assert!(
+            a.weather_plan
+                .distribution
+                .iter()
+                .any(|share| share.id == period.kind.id() && share.basis_points > 0)
+        );
         for round in period.start_round..period.start_round + period.duration {
             assert_eq!(a.weather_plan.at(round), Some(period.kind));
         }

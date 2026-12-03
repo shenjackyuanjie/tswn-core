@@ -17,6 +17,8 @@ pub mod weather;
 #[cfg(test)]
 mod weather_action_tests;
 #[cfg(test)]
+mod weather_distribution_tests;
+#[cfg(test)]
 mod weather_tests;
 use rng::Random;
 use serde::Serialize;

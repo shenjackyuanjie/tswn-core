@@ -64,10 +64,18 @@ pub struct WeatherPeriod {
     pub duration: u32,
     pub kind: WeatherKind,
 }
+/// 非晴天天气的抽取占比；10000为100%，零表示本局不选取该天气。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WeatherShare {
+    pub id: usize,
+    pub name: &'static str,
+    pub basis_points: u16,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WeatherPlan {
     pub max_momentum: u8,
     pub max_rounds: u32,
+    pub distribution: Vec<WeatherShare>,
     pub periods: Vec<WeatherPeriod>,
 }
 /// 只重排输入表示，不拆散或合并队伍；同名重复成员的数量也参与种子。
@@ -102,6 +110,34 @@ pub fn battle_material(groups: &[Vec<Character>], seed: &str) -> Vec<u8> {
     }
     bytes
 }
+/// 本局天气种类和占比只读取规范化全阵容，实际seed和属性值均不参与。
+fn roster_weather_distribution(groups: &[Vec<Character>]) -> Vec<WeatherShare> {
+    let material = battle_material(groups, "");
+    let mut rng = Random::from_material(b"arena2:weather:distribution:v1", &material);
+    let definitions: Vec<_> = catalog().into_iter().filter(|slot| slot.name.is_some()).collect();
+    let mut order: Vec<usize> = (0..definitions.len()).collect();
+    rng.shuffle(&mut order);
+    let count = 1 + rng.range_wide(definitions.len());
+    // 不重复的分割点保证选中项均为正数，所有占比恰好合计10000。
+    let mut cuts = std::collections::BTreeSet::new();
+    while cuts.len() + 1 < count {
+        cuts.insert(1 + rng.range_wide(9999) as u16);
+    }
+    let boundaries: Vec<u16> = std::iter::once(0).chain(cuts).chain(std::iter::once(10000)).collect();
+    let mut shares = vec![0; definitions.len()];
+    for (index, interval) in boundaries.windows(2).enumerate() {
+        shares[order[index]] = interval[1] - interval[0];
+    }
+    definitions
+        .into_iter()
+        .enumerate()
+        .map(|(index, slot)| WeatherShare {
+            id: slot.id,
+            name: slot.name.unwrap(),
+            basis_points: shares[index],
+        })
+        .collect()
+}
 impl WeatherPlan {
     /// 每段天气2～4回合，互不重叠；最高势仅缩短晴天间隔，不偏置天气种类。
     pub fn generate(groups: &[Vec<Character>], seed: &str, max_rounds: u32) -> Result<Self, String> {
@@ -113,6 +149,8 @@ impl WeatherPlan {
         if max_momentum < 36 {
             return Err("势须为36～255".into());
         }
+        // seed只进入排程随机流；种类和占比使用不含实际seed的独立全阵容随机流。
+        let distribution = roster_weather_distribution(&groups);
         let material = battle_material(&groups, seed);
         let mut timing = Random::from_material(b"arena2:weather:timing:v1", &material);
         let mut kind_rng = Random::from_material(b"arena2:weather:kind:v1", &material);
@@ -129,12 +167,25 @@ impl WeatherPlan {
                 break;
             }
             let duration = 2 + duration_rng.range(3) as u32;
-            let kind = match kind_rng.range(4) {
+            let mut ticket = kind_rng.range_wide(10000) as u16;
+            let weather_id = distribution
+                .iter()
+                .find_map(|share| {
+                    if ticket < share.basis_points {
+                        Some(share.id)
+                    } else {
+                        ticket -= share.basis_points;
+                        None
+                    }
+                })
+                .expect("天气占比必须合计10000");
+            let kind = match weather_id {
                 0 => WeatherKind::Sandstorm,
                 1 => WeatherKind::Blizzard,
                 2 if hurricane_rng.range(2) == 0 => WeatherKind::HurricanePhysical,
                 2 => WeatherKind::HurricaneSpell,
-                _ => WeatherKind::Downpour,
+                3 => WeatherKind::Downpour,
+                _ => unreachable!("天气目录和执行种类必须一致"),
             };
             periods.push(WeatherPeriod {
                 start_round: round,
@@ -146,6 +197,7 @@ impl WeatherPlan {
         Ok(Self {
             max_momentum,
             max_rounds,
+            distribution,
             periods,
         })
     }

@@ -60,6 +60,7 @@ fn maximum_momentum_controls_density_but_not_type_or_duration_stream() {
     let a = WeatherPlan::generate(&low, "same", 5000).unwrap();
     let b = WeatherPlan::generate(&high, "same", 5000).unwrap();
     assert!(b.periods.len() > a.periods.len() * 2);
+    assert_eq!(a.distribution, b.distribution);
     for (x, y) in a.periods.iter().zip(&b.periods).take(a.periods.len() - 1) {
         assert_eq!((x.kind, x.duration), (y.kind, y.duration));
     }
