@@ -188,7 +188,12 @@ impl CombatRuntime {
 
     /// 驱散只清除可解除的结界和气场，不重置已经消耗的招式或五行进度。
     pub fn dispel_rosmontic_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
-        let Some(s) = self.entities.get_mut(target).and_then(|e| e.runtime.boss_mut().rosmontic.as_mut()) else {
+        let Some(s) = self
+            .entities
+            .get_mut(target)
+            .and_then(|entity| entity.runtime.boss.as_deref_mut())
+            .and_then(|boss| boss.rosmontic.as_mut())
+        else {
             return;
         };
         let barrier = s.barrier_turns > 0;

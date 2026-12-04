@@ -1,4 +1,6 @@
+use super::boss::{fish, smdd, testsubject, tiger, xjy, yi};
 use super::*;
+use crate::namerena::BossActionSkill;
 use crate::runtime::control::TargetWisdom;
 use crate::runtime::forced_action::ForcedFallback;
 use smallvec::SmallVec;
@@ -347,16 +349,13 @@ impl CombatRuntime {
                     } else if self
                         .entities
                         .get(action.actor)
-                        .is_some_and(|e| e.template.name == crate::runtime::combat::boss::yi::BAIXIE)
+                        .and_then(|entity| entity.runtime.boss.as_deref())
+                        .is_some_and(|boss| boss.baixie.is_some())
                     {
                         self.drain_baixie_action_into(action.actor, &mut updates);
                     } else if self.quilt_minion_kind(action.actor).is_some() {
                         self.drain_quilt_minion_action_into(action.actor, target, &mut updates);
-                    } else if self
-                        .entities
-                        .get(action.actor)
-                        .is_some_and(|e| e.template.name == super::boss::testsubject::ID)
-                    {
+                    } else if self.entities.get(action.actor).is_some_and(testsubject::is_testsubject) {
                         // 实验体一阶段普攻按已行动次数爬升倍率。
                         self.drain_testsubject_default_attack_into(action.actor, target, use_magic, &mut updates);
                     } else {
@@ -709,49 +708,26 @@ impl CombatRuntime {
                     smart,
                 }));
             }
-            // 沙冰鱼的行动完全由专属脚本决定。
-            if self
+            // 只有 Boss 身份可以按名字进入专属脚本。
+            if let Some(entity) = self
                 .entities
                 .get(actor)
-                .is_some_and(|e| e.template.name == crate::runtime::combat::boss::fish::ID)
+                .filter(|entity| entity.runtime.flags.contains(PlayerKindFlags::BOSS))
             {
-                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                    selected: crate::namerena::BossActionSkill::Fish,
-                    targets: PreparedTargetList::new(),
-                    smart,
-                }));
-            }
-            // TigerStar 的行动完全由专属脚本决定。
-            if self
-                .entities
-                .get(actor)
-                .is_some_and(|e| e.template.name == crate::runtime::combat::boss::tiger::ID)
-            {
-                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                    selected: crate::namerena::BossActionSkill::Tiger,
-                    targets: PreparedTargetList::new(),
-                    smart,
-                }));
-            }
-            // 咦的行动完全由专属脚本决定。
-            if self
-                .entities
-                .get(actor)
-                .is_some_and(|e| e.template.name == crate::runtime::combat::boss::yi::ID)
-            {
-                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                    selected: crate::namerena::BossActionSkill::Yi,
-                    targets: PreparedTargetList::new(),
-                    smart,
-                }));
-            }
-            // 新纪元的行动完全由专属脚本决定。
-            if self.entities.get(actor).is_some_and(|e| e.template.name == "新纪元") {
-                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                    selected: crate::namerena::BossActionSkill::Xjy,
-                    targets: PreparedTargetList::new(),
-                    smart,
-                }));
+                let selected = match entity.template.name.as_str() {
+                    fish::ID => Some(BossActionSkill::Fish),
+                    tiger::ID => Some(BossActionSkill::Tiger),
+                    yi::ID => Some(BossActionSkill::Yi),
+                    xjy::ID => Some(BossActionSkill::Xjy),
+                    _ => None,
+                };
+                if let Some(selected) = selected {
+                    return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
+                        selected,
+                        targets: PreparedTargetList::new(),
+                        smart,
+                    }));
+                }
             }
             // 被子的行动完全由专属脚本决定：不扫描普攻，也不消耗概率随机数。
             if self.is_quilt(actor) {
@@ -810,28 +786,26 @@ impl CombatRuntime {
             });
         }
 
-        if self
-            .entities
-            .get(actor)
-            .is_some_and(|e| e.runtime.boss.as_ref().is_some_and(|b| b.squall.is_some() || b.squall_helper.is_some()))
-        {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Squall,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
-        }
-        // smdd 同样走专属脚本，不消耗概率随机数。
-        if self
-            .entities
-            .get(actor)
-            .is_some_and(|e| e.template.name == crate::runtime::combat::boss::smdd::ID)
-        {
-            return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
-                selected: crate::namerena::BossActionSkill::Smdd,
-                targets: PreparedTargetList::new(),
-                smart,
-            }));
+        if !BUILTIN_DUEL && let Some(entity) = self.entities.get(actor) {
+            let selected = if entity
+                .runtime
+                .boss
+                .as_deref()
+                .is_some_and(|boss| boss.squall.is_some() || boss.squall_helper.is_some())
+            {
+                Some(BossActionSkill::Squall)
+            } else if entity.runtime.flags.contains(PlayerKindFlags::BOSS) && entity.template.name == smdd::ID {
+                Some(BossActionSkill::Smdd)
+            } else {
+                None
+            };
+            if let Some(selected) = selected {
+                return Some(PreparedPlainAction::BossSkill(PreparedBossSkillAction {
+                    selected,
+                    targets: PreparedTargetList::new(),
+                    smart,
+                }));
+            }
         }
 
         #[cfg(not(feature = "no_debug"))]
@@ -1457,10 +1431,10 @@ impl CombatRuntime {
     fn apply_potion(&mut self, actor: EntityIdx, code: u32) {
         // code = 属性下标 + 1（0 表示没喝药）
         let field = ((code & 0xF) as usize).saturating_sub(1);
-        let mp_scale = self.mp_regen_scale(actor);
+        let mp_scale = if field == 9 { self.mp_regen_scale(actor) } else { 1.0 };
         let Some(entity) = self.entities.get_mut(actor) else { return };
         if field == 9 {
-            // 9 = 能量药水：回复 40 点 MP（与其他返蓝共用上限；被拜谢过则减半）
+            // 9 = 能量药水：回复 40 点 MP，上限 100，受豹星拜谢压制时减半。
             entity.runtime.magic_point = (entity.runtime.magic_point + (40.0 * mp_scale) as i32).min(MAGIC_POINT_CAP);
             return;
         }

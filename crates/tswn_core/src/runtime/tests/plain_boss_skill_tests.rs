@@ -51,6 +51,44 @@ fn boss_runtime(name: &str) -> CombatRuntime {
 }
 
 #[test]
+fn plain_boss_names_keep_normal_turns() {
+    for has_boss in [false, true] {
+        let (boss_kind, registry) = boss_test_registry();
+        let enemy = if has_boss {
+            PlayerTemplate::with_kind(2, "aokiji", boss_kind, 1, 1000, 3)
+        } else {
+            PlayerTemplate::new(2, "enemy", 1, 1000, 3)
+        };
+        let runtime_for_name = |name: &str| {
+            CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+                vec![
+                    PlayerTemplate::new(1, name, 0, 1000, 100)
+                        .with_speed(1)
+                        .with_speed_points(MOVE_POINT_THRESHOLD + 1),
+                    enemy.clone(),
+                ],
+                registry.clone(),
+            ))
+        };
+        let mut expected = runtime_for_name("plain");
+        let expected_turn = expected.run_minimal_round_once().unwrap();
+        let expected_updates = expected_turn.frame.unwrap().updates;
+        assert!(messages_of(&expected_updates).iter().any(|message| message == "[0]发起攻击"));
+        for name in ["拜谢", "testsubject", "smdd", "Shabby_fish", "TigerStar", "咦", "新纪元"] {
+            let mut actual = runtime_for_name(name);
+            let turn = actual.run_minimal_round_once().unwrap();
+            assert_eq!(turn.action, expected_turn.action, "{name}, has_boss={has_boss}");
+            assert_eq!(
+                format!("{:?}", turn.frame.unwrap().updates.updates),
+                format!("{:?}", expected_updates.updates),
+                "{name}, has_boss={has_boss}"
+            );
+            assert_rng_state_eq(&actual.rng, &expected.rng);
+        }
+    }
+}
+
+#[test]
 fn curse_damage_checks_boss_immunity_before_applying_the_state() {
     for (name, roll, damage, immune_roll, cursed) in [
         ("ikaruga", 0, 1, false, true),
