@@ -56,7 +56,9 @@ pub enum BuiltinActiveSkill {
     WeaponXuanYue,
     RinickIceAge,
     RinickYuriControl,
+    #[cfg(feature = "new_skills")]
     Trap,
+    #[cfg(feature = "new_skills")]
     Wither,
 }
 
@@ -189,7 +191,7 @@ impl BuiltinActiveSkill {
     ];
 
     /// 全部内置主动技能，含武器与属性修改器技能。
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 31 + 2 * cfg!(feature = "new_skills") as usize] = [
         Self::Fire,
         Self::Ice,
         Self::Thunder,
@@ -221,7 +223,9 @@ impl BuiltinActiveSkill {
         Self::WeaponXuanYue,
         Self::RinickIceAge,
         Self::RinickYuriControl,
+        #[cfg(feature = "new_skills")]
         Self::Trap,
+        #[cfg(feature = "new_skills")]
         Self::Wither,
     ];
 
@@ -260,7 +264,9 @@ impl BuiltinActiveSkill {
             Self::WeaponXuanYue => 46,
             Self::RinickIceAge => 47,
             Self::RinickYuriControl => 48,
+            #[cfg(feature = "new_skills")]
             Self::Trap => crate::namerena::TRAP_SKILL_KEY,
+            #[cfg(feature = "new_skills")]
             Self::Wither => crate::namerena::WITHER_SKILL_KEY,
         }
     }
@@ -300,7 +306,9 @@ impl BuiltinActiveSkill {
             Self::WeaponXuanYue => "weapon-xuan-yue-counter",
             Self::RinickIceAge => "weapon-rinick-ice-age",
             Self::RinickYuriControl => "weapon-rinick-yuri-control",
+            #[cfg(feature = "new_skills")]
             Self::Trap => "trap",
+            #[cfg(feature = "new_skills")]
             Self::Wither => "wither",
         }
     }
@@ -340,7 +348,9 @@ impl BuiltinActiveSkill {
             Self::WeaponXuanYue => DEFAULT_CORE_WEAPON_XUAN_YUE_COUNTER_SKILL_EXPORT,
             Self::RinickIceAge => DEFAULT_CORE_WEAPON_RINICK_ICE_AGE_SKILL_EXPORT,
             Self::RinickYuriControl => DEFAULT_CORE_WEAPON_RINICK_YURI_CONTROL_SKILL_EXPORT,
+            #[cfg(feature = "new_skills")]
             Self::Trap => "core.skill.trap",
+            #[cfg(feature = "new_skills")]
             Self::Wither => "core.skill.wither",
         }
     }
@@ -348,8 +358,9 @@ impl BuiltinActiveSkill {
     /// 该技能的默认目标策略。
     pub const fn target_policy(self) -> TargetPolicy {
         match self {
+            #[cfg(feature = "new_skills")]
+            Self::Trap => TargetPolicy::None,
             Self::Iron
-            | Self::Trap
             | Self::Charge
             | Self::Accumulate
             | Self::Summon
@@ -382,7 +393,9 @@ pub struct BuiltinSkillImportMap {
     score_hook_plan: Vec<ScoreSkillHookPlanEntry>,
     score_hook_plan_needs_active_sort: bool,
     special_skill_ids: [Option<SkillId>; 9],
+    #[cfg(feature = "new_skills")]
     trap_skill_id: Option<SkillId>,
+    #[cfg(feature = "new_skills")]
     wither_skill_id: Option<SkillId>,
 }
 
@@ -441,7 +454,9 @@ impl BuiltinSkillImportMap {
             .any(|pair| pair[0].hook_index == pair[1].hook_index && pair[0].priority == pair[1].priority);
         Self {
             plain_by_legacy_key,
+            #[cfg(feature = "new_skills")]
             trap_skill_id: active_by_legacy_key[BuiltinActiveSkill::Trap.legacy_key()],
+            #[cfg(feature = "new_skills")]
             wither_skill_id: active_by_legacy_key[BuiltinActiveSkill::Wither.legacy_key()],
             score_hook_plan,
             score_hook_plan_needs_active_sort,
@@ -463,7 +478,9 @@ impl BuiltinSkillImportMap {
     pub fn new_score_minions(registry: &ExtensionRegistry) -> Self {
         Self {
             plain_by_legacy_key: [None; 35],
+            #[cfg(feature = "new_skills")]
             trap_skill_id: None,
+            #[cfg(feature = "new_skills")]
             wither_skill_id: None,
             score_hook_plan: Vec::new(),
             score_hook_plan_needs_active_sort: false,
@@ -542,7 +559,9 @@ impl BuiltinSkillImportMap {
             .iter()
             .filter_map(|entry| {
                 let skill_id = match entry.skill {
+                    #[cfg(feature = "new_skills")]
                     BuiltinSkillRef::Normal(crate::namerena::TRAP_SKILL_KEY) => self.trap_skill_id,
+                    #[cfg(feature = "new_skills")]
                     BuiltinSkillRef::Normal(crate::namerena::WITHER_SKILL_KEY) => self.wither_skill_id,
                     BuiltinSkillRef::Normal(kind_key) => self.plain_by_legacy_key.get(kind_key).copied().flatten(),
                     BuiltinSkillRef::SummonFire => self.special_skill_ids[0],

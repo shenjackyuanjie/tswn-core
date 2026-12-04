@@ -12,7 +12,7 @@
 - 固定 8 线程计算普通 1v1、2v2 胜率时，可用 `python scripts/pgo_build.py --kind win-rate` 构建 CLI。双队选敌、自动回合和分身优化相对当时的 PGO 主线提高了 7.67% 的整批吞吐。在该版本上预建开局名单，独立复测又提升了 0.93%。[构建方法](docs/perf/guides/performance.md#pgo-构建) · [八线程优化记录](docs/perf/reports/ordinary-win-rate-2026-12.md)
 - 固定阵容胜率批处理复用 seed 缓冲、队伍身份和场前状态。Boss 单挑按原版胜率模式逐场比较，覆盖 51,576,000 场。验证范围见 [Vite Boss 对齐报告](docs/reviews/2026-11-vite-boss-parity.md)。
 - CLI 已覆盖普通对战、JSONL 流式日志、runtime diff 输出、benchmark、图标导出、DIY/OL overlay 导出等常用入口。
-- DIY 和 OL 的 `skills` 中可用 `skltrap` 装备陷阱，用 `sklwither` 装备衰亡术。示例见 [核心 README](crates/tswn_core/README.md#用-diyol-装备陷阱与衰亡)。
+- 默认构建已启用 `new_skills`。DIY/OL 可用 `skltrap` 装备陷阱，用 `sklwither` 装备衰亡术。[对局示例与关闭方式](crates/tswn_core/README.md#用-diyol-装备陷阱与衰亡)
 - 仓库内同时维护 Python、WASM、C ABI、Openbox GUI/CLI，以及 `ds4` 数据处理与 `tswn-pwp` 胜率数据集/特征编码工具。
 - 当前仍处在“行为兼容 + 差分追踪 + 性能整理”的开发状态，不是只提供稳定 SDK 的纯发布仓库。
 - `tests/`、`docs/diff/`、`tests/diff/`、`target/ts_diff_cases*` 一类目录主要服务于与旧 JS/TS 行为的差分定位。
@@ -68,7 +68,7 @@ cargo build -p tswn_core --bin tswn-cli --release --features "no_debug,mimalloc_
 | --- | --- |
 | `tswn-cli` | `cargo build --release -p tswn_core --bin tswn-cli --features "no_debug,mimalloc_alloc"` |
 | `tswn_openbox` GUI | `cargo build --release -p tswn_openbox --bin tswn_openbox --features "no_debug,mimalloc_alloc"` |
-| `openbox-cli` | `cargo build --release -p tswn_openbox --no-default-features --features "no_debug,mimalloc_alloc" --bin openbox-cli` |
+| `openbox-cli` | `cargo build --release -p tswn_openbox --no-default-features --features "no_debug,mimalloc_alloc,new_skills" --bin openbox-cli` |
 | `tswn_py` | `cargo build --release -p tswn_py --features "no_debug,mimalloc_alloc"` |
 
 `tswn_py` 的依赖已固定启用 `tswn_core` 的这两个 feature，同时提供同名转发
@@ -101,7 +101,7 @@ python scripts/check_runtime_release.py --corpus
 - `tswn-cli`: 日常调试和用户入口。
 - WASM 完整回放、双队实时胜率和 `!test!` 评分：`uv run scripts/serve_wasm.py`，见 [网页示例](crates/tswn_wasm/examples/README.md)。
 - Openbox GUI：`cargo run -p tswn_openbox --bin tswn_openbox`。
-- Openbox 无头 CLI：`cargo run -p tswn_openbox --no-default-features --features mimalloc_alloc --bin openbox-cli -- --help`。
+- Openbox 无头 CLI：`cargo run -p tswn_openbox --no-default-features --features "mimalloc_alloc,new_skills" --bin openbox-cli -- --help`。
 - `python track.py test`: 主 Runtime corpus 跟踪器的短命令转发入口。
 - `track_test.py`: release corpus 的测试失败集 checkpoint 工具，默认运行完整 corpus；实际范围由当前测试目标决定。
 

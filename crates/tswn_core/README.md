@@ -85,7 +85,7 @@ echo '<your raw input>' | ./target/release/tswn-cli fight
 
 ### 用 DIY/OL 装备陷阱与衰亡
 
-在 `skills` 内填写技能名和熟练度。以下两行可分别作为对局输入，空行隔开双方。
+`new_skills` 默认开启。在 `skills` 内填写技能名和熟练度，把下列内容保存为 `input.txt`，空行隔开双方。
 
 ```text
 守卫@red+diy[86,86,86,86,86,86,86,300]{"skltrap":128}
@@ -93,7 +93,14 @@ echo '<your raw input>' | ./target/release/tswn-cli fight
 术士@blue+ol:{"attrs":[86,86,86,86,86,86,86,300],"skills":{"sklwither":128}}
 ```
 
+```powershell
+cargo run -p tswn_core --bin tswn-cli -- fight -f input.txt
+uv run scripts/serve_wasm.py
+```
+
 陷阱受伤后以强命回击，按结算伤害消耗耐久。衰亡给敌人施加可由治愈解除的标记。完整效果和蓄力规则见 [DIY/OL 普通玩家技能](../../docs/reference/diy-overlay.md#普通玩家技能)。
+
+要关闭这两个技能，CLI 构建使用 `--no-default-features --features "png_render,mimalloc_alloc"`，本地网页使用 `uv run scripts/serve_wasm.py --no-default-features`。
 
 ### 单挑 Rinick
 

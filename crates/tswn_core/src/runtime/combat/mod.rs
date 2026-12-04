@@ -55,6 +55,7 @@ mod passive;
 mod round;
 mod skills;
 mod trap;
+#[cfg(feature = "new_skills")]
 mod wither;
 
 pub use skills::assassinate::PlainSkillPreActionOutcome;

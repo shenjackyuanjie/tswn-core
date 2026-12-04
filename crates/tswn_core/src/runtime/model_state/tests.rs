@@ -35,19 +35,52 @@ fn snapshot_is_read_only_and_excludes_identity_and_allocator_counters() {
 #[test]
 fn skills_use_stable_one_based_registry_ids() {
     let registry = default_custom_runtime_import_config().unwrap().registry;
-    assert_eq!(registry.skills().len(), 49);
+    let registered = if cfg!(feature = "new_skills") { 49 } else { 47 };
+    assert_eq!(registry.skills().len(), registered);
     assert_eq!(
         registry.skills().iter().map(|skill| skill.export_name.as_str()).collect::<Vec<_>>(),
-        MODEL_SKILL_EXPORTS
+        &MODEL_SKILL_EXPORTS[..registered]
     );
     assert!(registry.skills().len() <= MODEL_SKILL_ID_LIMIT as usize);
     let loadout = SkillLoadout::from_skills(registry.skills().iter().map(|skill| skill.id));
     let skills = ModelSkills::from(&loadout);
     assert_eq!(
         skills.lanes.iter().map(|skill| skill.skill_id).collect::<Vec<_>>(),
-        (1..=49).collect::<Vec<_>>()
+        (1..=registered as u32).collect::<Vec<_>>()
     );
     assert_eq!(registry.skills()[0].export_name, DEFAULT_CUSTOM_BED2_SUMMON_SKILL_EXPORT);
+}
+
+#[test]
+fn new_skills_feature_controls_diy_ol_and_manual_actions() {
+    use crate::namerena::{TRAP_SKILL_KEY, WITHER_SKILL_KEY};
+    use crate::runtime::control::public_builtin_skill;
+
+    for input in [
+        r#"caster@red+diy[86,86,86,86,86,86,86,300]{"sklfire":42,"skltrap":128,"sklwither":128}"#,
+        r#"caster@red+ol:{"attrs":[86,86,86,86,86,86,86,300],"skills":{"normal:sklfire":42,"normal:skltrap":128,"normal:sklwither":128}}"#,
+    ] {
+        let runner = RuntimeRunner::from_custom_mixed_namerena_raw(
+            format!("{input}\n\nenemy@blue"),
+            default_custom_runtime_import_config().unwrap(),
+        )
+        .unwrap();
+        let skills = &runner.runtime.entities.get(EntityIdx(0)).unwrap().template.skills;
+        let level = |key| {
+            (0..skills.skills().len())
+                .find(|&lane| skills.fixed_lane_key_at(lane) == Some(key))
+                .and_then(|lane| skills.level_at(lane))
+        };
+        assert_eq!(level(0), Some(42));
+        for key in [TRAP_SKILL_KEY, WITHER_SKILL_KEY] {
+            let enabled = cfg!(feature = "new_skills");
+            assert_eq!(level(key), enabled.then_some(128), "{input}");
+            assert_eq!(
+                public_builtin_skill(key as u32).map(|skill| skill.legacy_key()),
+                enabled.then_some(key)
+            );
+        }
+    }
 }
 
 #[test]

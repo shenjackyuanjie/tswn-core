@@ -301,6 +301,7 @@ pub fn default_custom_runtime_import_config() -> Result<CustomRuntimeImportConfi
             SkillPriority(builtin_skill.legacy_key() as i32),
         )?;
     }
+    #[cfg(feature = "new_skills")]
     for skill in [BuiltinActiveSkill::Trap, BuiltinActiveSkill::Wither] {
         builder.register_skill_with_hooks(
             "core",

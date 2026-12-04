@@ -28,11 +28,13 @@ js-sys = "0.3.106"
 png = "0.18"
 
 [features]
-default = ["png_render", "mimalloc_alloc"]
+default = ["png_render", "mimalloc_alloc", "new_skills"]
 png_render = ["dep:png"]
 aux_bins = []
 mimalloc_alloc = ["dep:mimalloc"]
 no_debug = []
+# 开放 DIY/OL 的陷阱与衰亡术。
+new_skills = []
 # 实验批量统计传统选技的失败与后续动作。
 effective-skill-stats = []
 # 能力卡乘区、减耗与技能等级归属；默认关闭，关闭时相关代码整体不参与编译。

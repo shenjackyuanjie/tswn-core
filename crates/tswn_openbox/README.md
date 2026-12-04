@@ -21,7 +21,7 @@
 `release-fast` 只用于本地开发与测试。
 
 - GUI：`cargo build --release -p tswn_openbox --bin tswn_openbox --features "no_debug,mimalloc_alloc"`
-- CLI：`cargo build --release -p tswn_openbox --no-default-features --features "no_debug,mimalloc_alloc" --bin openbox-cli`
+- CLI：`cargo build --release -p tswn_openbox --no-default-features --features "no_debug,mimalloc_alloc,new_skills" --bin openbox-cli`
 
 ## 运行
 
@@ -50,7 +50,7 @@ Windows GUI 构建启用 `windows_subsystem = "windows"`，双击启动时不会
 ## openbox-cli（无头 CLI）
 
 ```powershell
-cargo run --release -p tswn_openbox --no-default-features --features "no_debug,mimalloc_alloc" --bin openbox-cli -- --help
+cargo run --release -p tswn_openbox --no-default-features --features "no_debug,mimalloc_alloc,new_skills" --bin openbox-cli -- --help
 ```
 
 默认 feature 包含 `gui`；上述无头命令关闭默认 feature，只保留 allocator 与

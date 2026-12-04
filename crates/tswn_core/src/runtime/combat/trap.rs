@@ -2,6 +2,7 @@ use super::*;
 use crate::runtime::update::PendingTrap;
 
 impl CombatRuntime {
+    #[cfg(feature = "new_skills")]
     pub fn arm_trap_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         let owner = &mut self.entities.get_mut(actor).unwrap().runtime;
         if owner.trap_durability > 0 {
@@ -15,7 +16,12 @@ impl CombatRuntime {
 
     /// 扣血前记录陷阱资格，同一击稍后附加的冰冻不会阻止这次触发。
     pub fn trap_hit_amount(caster: EntityIdx, target: EntityIdx, victim: &EntityRecord, amount: i32) -> i32 {
-        if victim.runtime.trap_durability <= 0 || amount <= 0 || caster == target || !victim.is_active() {
+        if !cfg!(feature = "new_skills")
+            || victim.runtime.trap_durability <= 0
+            || amount <= 0
+            || caster == target
+            || !victim.is_active()
+        {
             return 0;
         }
         amount
@@ -112,7 +118,7 @@ impl CombatRuntime {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "new_skills"))]
 mod tests {
     use super::*;
 

@@ -88,9 +88,11 @@ impl CombatRuntime {
             BuiltinActiveSkill::Iron => {
                 self.drain_plain_iron_skill_into(actor, updates);
             }
+            #[cfg(feature = "new_skills")]
             BuiltinActiveSkill::Trap => {
                 self.arm_trap_into(actor, updates);
             }
+            #[cfg(feature = "new_skills")]
             BuiltinActiveSkill::Wither => {
                 self.drain_plain_wither_skill_into(actor, prepared.targets, updates);
             }

@@ -17,6 +17,7 @@ enum ActionRollRule {
     Charge,
     Absorb,
     Iron,
+    #[cfg(feature = "new_skills")]
     Trap,
     Accumulate,
     Assassinate,
@@ -34,6 +35,7 @@ impl ActionRollRule {
             BuiltinActiveSkill::Charge => Self::Charge,
             BuiltinActiveSkill::Absorb if smart => Self::Absorb,
             BuiltinActiveSkill::Iron => Self::Iron,
+            #[cfg(feature = "new_skills")]
             BuiltinActiveSkill::Trap => Self::Trap,
             BuiltinActiveSkill::Accumulate => Self::Accumulate,
             BuiltinActiveSkill::Assassinate if smart => Self::Assassinate,
@@ -412,6 +414,7 @@ impl CombatRuntime {
                 updates.add_newline();
             }
             self.drain_post_action_chain_into(action.actor, &mut updates);
+            #[cfg(feature = "new_skills")]
             self.tick_wither_after_action_into(action.actor, &mut updates);
             if !BUILTIN_DUEL && self.has_boss_entities {
                 self.end_return_void_action(action.actor);
@@ -1175,6 +1178,7 @@ impl CombatRuntime {
                 })
             }
             PlannedSkill::Builtin(skill) => {
+                #[cfg(feature = "new_skills")]
                 if skill == BuiltinActiveSkill::Trap && !self.plain_action_skill_allowed(actor, skill, 0, targeting.smart) {
                     return Err(PlannedActionError::NoValidTarget {
                         actor: actor_id,
@@ -1227,21 +1231,22 @@ impl CombatRuntime {
 
     /// 只有主动敌对技能接受席位索敌；辅助、自身及强制动作不改变目标规则。
     pub fn supports_target_team(skill: PlannedSkill) -> bool {
-        !matches!(
-            skill,
+        match skill {
+            #[cfg(feature = "new_skills")]
+            PlannedSkill::Builtin(BuiltinActiveSkill::Trap) => false,
             PlannedSkill::Builtin(
                 BuiltinActiveSkill::Heal
-                    | BuiltinActiveSkill::Revive
-                    | BuiltinActiveSkill::Haste
-                    | BuiltinActiveSkill::Iron
-                    | BuiltinActiveSkill::Trap
-                    | BuiltinActiveSkill::Charge
-                    | BuiltinActiveSkill::Accumulate
-                    | BuiltinActiveSkill::Summon
-                    | BuiltinActiveSkill::Clone
-                    | BuiltinActiveSkill::Shadow
-            )
-        )
+                | BuiltinActiveSkill::Revive
+                | BuiltinActiveSkill::Haste
+                | BuiltinActiveSkill::Iron
+                | BuiltinActiveSkill::Charge
+                | BuiltinActiveSkill::Accumulate
+                | BuiltinActiveSkill::Summon
+                | BuiltinActiveSkill::Clone
+                | BuiltinActiveSkill::Shadow,
+            ) => false,
+            _ => true,
+        }
     }
 
     /// 指定敌队时的普攻选目：切换到该敌队的 duel 视图取样后过滤回该队；未指定队时走普通选目。
@@ -1348,14 +1353,16 @@ impl CombatRuntime {
             BuiltinActiveSkill::Haste => self.select_plain_haste_targets(actor, smart),
             BuiltinActiveSkill::Heal => self.select_plain_heal_targets(actor, smart),
             BuiltinActiveSkill::Slow => self.select_plain_slow_targets(actor, smart),
+            #[cfg(feature = "new_skills")]
             BuiltinActiveSkill::Wither => self.select_plain_wither_targets(actor),
             BuiltinActiveSkill::Exchange => self.select_plain_exchange_targets(actor, smart),
             BuiltinActiveSkill::Revive => self.select_plain_revive_targets(actor, smart),
             BuiltinActiveSkill::Disperse => self.select_plain_disperse_targets(actor, smart),
             BuiltinActiveSkill::Assassinate => self.select_plain_assassinate_targets(actor, smart),
             BuiltinActiveSkill::Possess => self.select_plain_possess_targets(actor, smart),
+            #[cfg(feature = "new_skills")]
+            BuiltinActiveSkill::Trap => smallvec::smallvec![actor],
             BuiltinActiveSkill::Iron
-            | BuiltinActiveSkill::Trap
             | BuiltinActiveSkill::Charge
             | BuiltinActiveSkill::Accumulate
             | BuiltinActiveSkill::Summon
@@ -1738,7 +1745,10 @@ impl CombatRuntime {
             BuiltinActiveSkill::Exchange => self.select_plain_exchange_targets(actor, smart),
             BuiltinActiveSkill::Revive => self.select_plain_revive_targets(actor, smart),
             BuiltinActiveSkill::Disperse => self.select_plain_disperse_targets(actor, smart),
-            BuiltinActiveSkill::Iron | BuiltinActiveSkill::Trap => smallvec::smallvec![actor],
+            BuiltinActiveSkill::Iron => smallvec::smallvec![actor],
+            #[cfg(feature = "new_skills")]
+            BuiltinActiveSkill::Trap => smallvec::smallvec![actor],
+            #[cfg(feature = "new_skills")]
             BuiltinActiveSkill::Wither => self.select_plain_wither_targets(actor),
             BuiltinActiveSkill::Clone => smallvec::smallvec![actor],
             BuiltinActiveSkill::Charge => smallvec::smallvec![actor],
@@ -2048,6 +2058,7 @@ impl CombatRuntime {
                     return false;
                 }
             }
+            #[cfg(feature = "new_skills")]
             ActionRollRule::Trap => {
                 if self.entities.get(actor).unwrap().runtime.trap_durability > 0 {
                     return false;

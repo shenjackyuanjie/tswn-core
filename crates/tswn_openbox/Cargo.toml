@@ -14,11 +14,12 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 toml = "1.1.8"
 tswn_core = { path = "../tswn_core", default-features = false, features = ["no_debug", "png_render"] }
-tswn_openbox_backend = { path = "../tswn_openbox_backend" }
-tswn_ds4 = { path = "../tswn_ds4", optional = true }
+tswn_openbox_backend = { path = "../tswn_openbox_backend", default-features = false }
+tswn_ds4 = { path = "../tswn_ds4", optional = true, default-features = false }
 
 [features]
-default = ["mimalloc_alloc", "gui"]
+default = ["mimalloc_alloc", "gui", "new_skills"]
+new_skills = ["tswn_core/new_skills", "tswn_openbox_backend/new_skills", "tswn_ds4?/new_skills"]
 gui = ["dep:eframe", "dep:egui", "dep:rfd", "dep:tswn_ds4"]
 no_debug = ["tswn_core/no_debug"]
 mimalloc_alloc = ["tswn_core/mimalloc_alloc"]

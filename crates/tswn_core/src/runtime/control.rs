@@ -237,7 +237,7 @@ impl fmt::Display for PlannedActionError {
 
 impl std::error::Error for PlannedActionError {}
 
-/// 卡牌前端使用的公开技能编号（`0..24`、陷阱和衰亡）→ 引擎内置主动技能。
+/// 把卡牌前端的公开技能编号转成内置主动技能。49、50 需要 `new_skills`。
 ///
 /// `25..34` 是防御/触发类技能，不参与「主动出招」，返回 `None`。
 pub fn public_builtin_skill(id: u32) -> Option<BuiltinActiveSkill> {
@@ -267,7 +267,9 @@ pub fn public_builtin_skill(id: u32) -> Option<BuiltinActiveSkill> {
         22 => BuiltinActiveSkill::Summon,
         23 => BuiltinActiveSkill::Clone,
         24 => BuiltinActiveSkill::Shadow,
+        #[cfg(feature = "new_skills")]
         id if id as usize == BuiltinActiveSkill::Trap.legacy_key() => BuiltinActiveSkill::Trap,
+        #[cfg(feature = "new_skills")]
         id if id as usize == BuiltinActiveSkill::Wither.legacy_key() => BuiltinActiveSkill::Wither,
         _ => return None,
     })

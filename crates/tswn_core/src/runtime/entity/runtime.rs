@@ -516,7 +516,7 @@ impl PlayerRuntime {
     }
 
     #[inline]
-    pub fn is_withered(&self) -> bool { self.wither_actions > 0 }
+    pub fn is_withered(&self) -> bool { cfg!(feature = "new_skills") && self.wither_actions > 0 }
 
     /// 魔法命中：魔法加敏捷。
     pub fn magic_accuracy(&self) -> i32 { self.magic + self.agility }

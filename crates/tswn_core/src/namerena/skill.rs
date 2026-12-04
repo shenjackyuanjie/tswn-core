@@ -266,6 +266,7 @@ impl SkillLoadoutSpec {
                 skill_name_to_id(name)
             }
         };
+        #[cfg(feature = "new_skills")]
         for key in [TRAP_SKILL_KEY, WITHER_SKILL_KEY] {
             if skills.iter().any(|(name, _)| key_for_name(name) == Some(key))
                 || effective_skills.into_iter().flatten().any(|(name, _)| key_for_name(name) == Some(key))
@@ -335,6 +336,7 @@ impl SkillLoadoutSpec {
                     remaining *= 1.0 - EFFECTIVE_SKILL_CONSUMPTION[id] * level.min(128.0) / 128.0;
                     weight
                 }
+                #[cfg(feature = "new_skills")]
                 BuiltinSkillRef::Normal(TRAP_SKILL_KEY | WITHER_SKILL_KEY) => {
                     let probability = level.min(128.0) / 128.0;
                     let weight = remaining * level.min(128.0);
@@ -666,7 +668,9 @@ pub fn skill_name_to_id(name: &str) -> Option<usize> {
         "upgrade" => Some(33),
         "hide" => Some(34),
         "none" => Some(35),
+        #[cfg(feature = "new_skills")]
         "trap" => Some(TRAP_SKILL_KEY),
+        #[cfg(feature = "new_skills")]
         "wither" => Some(WITHER_SKILL_KEY),
         _ => normalized.parse().ok().filter(|id| *id < 40),
     }

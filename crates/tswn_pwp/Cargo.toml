@@ -17,6 +17,10 @@ serde_arrow = { version = "0.15", features = ["arrow-60"] }
 fs2 = "0.4"
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 
+[features]
+default = ["new_skills"]
+new_skills = ["tswn_core/new_skills"]
+
 [dev-dependencies]
 tempfile = "3"
 

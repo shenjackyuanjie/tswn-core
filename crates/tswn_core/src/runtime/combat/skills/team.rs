@@ -600,6 +600,7 @@ impl CombatRuntime {
             }
         }
         if withered {
+            #[cfg(feature = "new_skills")]
             self.clear_wither_into(target, updates);
         }
 
