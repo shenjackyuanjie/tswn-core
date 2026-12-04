@@ -313,27 +313,66 @@ mod tests {
 
     #[test]
     fn lethal_trap_checks_for_a_winner_before_attacking() {
-        for (raw, expected_hp) in [
-            ("source@red\n\nowner@blue", 300),
-            ("source@red\n\nowner@blue\nally@blue", 260),
-            ("source@red\n\nowner@blue\n\nthird@green", 260),
+        for (raw, expected_recoil) in [
+            ("source@red\n\nowner@blue", 0),
+            ("source@red\n\nowner@blue\nally@blue", 40),
+            ("source@red\n\nowner@blue\n\nthird@green", 40),
         ] {
             let mut runner = from_raw(raw);
             let runtime = runner.runtime_mut();
             runtime.entities.get_mut(SOURCE).unwrap().runtime.hp = 300;
             runtime.entities.get_mut(OWNER).unwrap().runtime.hp = 12;
+            runtime.entities.get_mut(OWNER).unwrap().runtime.trap_durability = 90;
             let mut updates = RunUpdates::new();
-            runtime.arm_trap_into(OWNER, &mut updates);
             hit(runtime, 40, &mut updates);
             let owner = runtime.entities.get(OWNER).unwrap();
             assert!(!owner.runtime.alive);
-            assert_eq!(owner.runtime.trap_durability, 0);
-            assert_eq!(runtime.entities.get(SOURCE).unwrap().runtime.hp, expected_hp);
+            assert_eq!(owner.runtime.trap_durability, 90 - expected_recoil);
+            assert_eq!(runtime.entities.get(SOURCE).unwrap().runtime.hp, 300 - expected_recoil);
             assert_eq!(
                 updates.updates.iter().any(|update| update.message == TRAP_DAMAGE),
-                expected_hp == 260
+                expected_recoil > 0
             );
             assert!(updates.lethal_traps.is_empty());
+        }
+    }
+
+    #[test]
+    fn revived_owner_can_keep_using_the_same_trap() {
+        const MEDIC: EntityIdx = EntityIdx(2);
+        for queued in [false, true] {
+            let mut runner = from_raw(concat!(
+                "source@red+ol:{\"attrs\":[86,86,86,86,86,86,86,300],\"skills\":{}}\n\n",
+                "owner@blue+ol:{\"attrs\":[86,86,86,86,86,86,86,300],\"skills\":{\"skltrap\":128}}\n",
+                "medic@blue+ol:{\"skills\":{\"sklrevive\":128}}"
+            ));
+            let runtime = runner.runtime_mut();
+            let owner = &mut runtime.entities.get_mut(OWNER).unwrap().runtime;
+            owner.hp = 10;
+            owner.trap_durability = 80;
+            let mut updates = RunUpdates::new();
+            if queued {
+                runtime.effects.push(QueuedEffect::Damage {
+                    caster: SOURCE,
+                    target: OWNER,
+                    amount: 20,
+                });
+                runtime.drain_effects_into(&mut updates);
+            } else {
+                hit(runtime, 20, &mut updates);
+            }
+            let owner = &runtime.entities.get(OWNER).unwrap().runtime;
+            assert!(!owner.alive);
+            assert_eq!(owner.trap_durability, 60);
+            assert_eq!(runtime.entities.get(SOURCE).unwrap().runtime.hp, 280);
+
+            runtime.drain_plain_revive_skill_into(MEDIC, BuiltinActiveSkill::Revive.legacy_key(), OWNER, &mut updates);
+            let owner = &runtime.entities.get(OWNER).unwrap().runtime;
+            assert!(owner.active());
+            assert_eq!(owner.trap_durability, 60);
+            hit(runtime, 12, &mut updates);
+            assert_eq!(runtime.entities.get(OWNER).unwrap().runtime.trap_durability, 48);
+            assert_eq!(runtime.entities.get(SOURCE).unwrap().runtime.hp, 268);
         }
     }
 

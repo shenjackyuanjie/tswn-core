@@ -1008,7 +1008,6 @@ impl CombatRuntime {
         if killed {
             // 通用伤害入口先登记退场，再由调用方处理 DIE 钩子。
             // 衰亡要保留到护身符的判定结束。
-            self.entities.get_mut(target).unwrap().runtime.trap_durability = 0;
             self.remove_dead_entity_and_linked_minions_into(target, team, updates);
         }
         self.settle_trap_after_hit_into(caster, target, trap_amount, killed, updates);
@@ -1346,9 +1345,7 @@ impl CombatRuntime {
 
     /// 标记目标死亡并清理链接使魔；有延迟自杀使魔时先移主后清使魔。
     pub fn mark_dead_with_linked_minions_into(&mut self, owner: EntityIdx, team: usize, updates: &mut RunUpdates) {
-        let runtime = &mut self.entities.get_mut(owner).unwrap().runtime;
-        runtime.trap_durability = 0;
-        runtime.wither_actions = 0;
+        self.entities.get_mut(owner).unwrap().runtime.wither_actions = 0;
         self.remove_dead_entity_and_linked_minions_into(owner, team, updates);
     }
 
@@ -1440,7 +1437,6 @@ impl CombatRuntime {
             };
             minion_entity.runtime.hp = 0;
             minion_entity.runtime.alive = false;
-            minion_entity.runtime.trap_durability = 0;
             minion_entity.runtime.wither_actions = 0;
             let team = minion_entity.runtime.team;
             self.world.mark_dead(minion, team);

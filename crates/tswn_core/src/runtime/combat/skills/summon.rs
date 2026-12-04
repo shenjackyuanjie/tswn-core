@@ -175,7 +175,6 @@ impl CombatRuntime {
         }
         let dead_owner = &mut self.entities.get_mut(owner).unwrap().runtime;
         dead_owner.alive = false;
-        dead_owner.trap_durability = 0;
         dead_owner.wither_actions = 0;
         if let Some(entity) = self.entities.get_mut(summoned)
             && entity.runtime.alive

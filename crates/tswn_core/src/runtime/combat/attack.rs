@@ -437,7 +437,6 @@ impl CombatRuntime {
             // 原版只调用 group.die 移出在场名单，不扣体力，也不走死亡链或解除使魔链接。
             let entity = self.entities.get_mut(actor).unwrap();
             entity.runtime.alive = false;
-            entity.runtime.trap_durability = 0;
             entity.runtime.wither_actions = 0;
             let team = entity.runtime.team;
             self.world.mark_dead(actor, team);
