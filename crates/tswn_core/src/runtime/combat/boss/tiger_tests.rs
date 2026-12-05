@@ -33,6 +33,21 @@ fn grass_uses_its_line() {
 }
 
 #[test]
+fn tiger_thanks_halves_charge_mp_gain() {
+    let (mut runner, boss) = battle();
+    let runtime = runner.runtime_mut();
+    let mut updates = RunUpdates::new();
+    runtime.tiger_thanks_leopard(boss, &mut updates);
+    let marked = updates.updates.iter().find(|update| update.message == "[1]被拜谢").unwrap().target;
+    let marked = EntityIdx(marked as u32);
+    runtime.entities.get_mut(marked).unwrap().runtime.magic_point = 80;
+
+    runtime.drain_plain_charge_skill_into(marked, &mut updates);
+
+    assert_eq!(runtime.entities.get(marked).unwrap().runtime.magic_point, 96);
+}
+
+#[test]
 fn masochist_sets_two_turns() {
     let (mut runner, boss) = battle();
     let rt = runner.runtime_mut();

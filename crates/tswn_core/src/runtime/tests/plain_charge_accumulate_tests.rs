@@ -54,6 +54,20 @@ fn plain_charge_selects_self_executes_and_ticks_in_late_post_action() {
 }
 
 #[test]
+fn plain_charge_adds_full_mp_above_one_hundred() {
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::new(vec![
+        PlayerTemplate::new(1, "caster", 0, 100, 3).with_magic_point(80),
+        PlayerTemplate::new(2, "enemy", 1, 100, 3),
+    ]));
+
+    runtime.drain_plain_charge_skill_into(EntityIdx(0), &mut RunUpdates::new());
+
+    let caster = runtime.entities.get(EntityIdx(0)).unwrap();
+    assert_eq!(caster.runtime.magic_point, 112);
+    assert!(caster.runtime.charge.active);
+}
+
+#[test]
 fn plain_reraise_revives_halves_level_and_stops_kill_hooks() {
     let mut builder = ExtensionRegistryBuilder::default();
     let kill = builder

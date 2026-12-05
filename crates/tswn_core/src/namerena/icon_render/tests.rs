@@ -79,6 +79,35 @@ fn non_boss_ex_players_use_their_base_name_instead_of_the_bang_badge() {
     assert_eq!(render_icon_vec_from_name("a@!x"), render_icon_vec_from_name("!x"));
 }
 
+#[test]
+fn plain_boss_names_keep_regular_16x16_icons() {
+    for plain in [
+        "咦",
+        "咦@红队",
+        "咦@",
+        "md5",
+        "md5@红队",
+        "quilt",
+        "quilt@红队",
+        "quilt-monkey@红队",
+        "quilt-fish@蓝队",
+    ] {
+        let pixels = render_icon_vec_from_name(plain);
+        assert_eq!(pixels.len(), 16 * 16 * 4, "普通角色 {plain} 必须保持 16×16 常规图标尺寸");
+    }
+    assert_eq!(render_icon_vec_from_name("咦@!").len(), 32 * 32 * 4);
+    assert_eq!(render_icon_vec_from_name("咦@!+x"), render_icon_vec_from_name("咦@!"));
+    assert_eq!(render_icon_vec_from_name("md5@!+x"), render_icon_vec_from_name("md5@!"));
+    assert_eq!(render_icon_vec_from_name("quilt@!+x"), render_icon_vec_from_name("quilt@!"));
+    assert_eq!(render_icon_vec_from_name("quilt@!"), render_icon_vec_from_name("quilt-icon"));
+    assert_ne!(render_icon_vec_from_name("quilt"), render_icon_vec_from_name("quilt@!"));
+    assert_ne!(render_icon_vec_from_name("md5"), render_icon_vec_from_name("md5@!"));
+    assert_ne!(
+        render_icon_vec_from_name("quilt-monkey@红队"),
+        render_icon_vec_from_name("quilt-monkey")
+    );
+}
+
 // ── 预期像素数据 (16x16 RGBA, 从 Rust 渲染器输出捕获) ──
 
 /// 第 1 个测试图标的期望 RGBA 输出。

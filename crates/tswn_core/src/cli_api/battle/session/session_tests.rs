@@ -81,6 +81,15 @@ fn summoned_animals_keep_their_own_battle_icons() {
     }
 }
 
+#[test]
+fn plain_player_named_like_boss_minion_keeps_group_icon_key() {
+    // 普通同名玩家在 Boss 队中仍是普通成员，遵守组徽章规则，不触发召唤物专属特判。
+    let session = BattleSession::new("mario@!\nquilt-monkey\n\n普通对手\nseed:1", BattleOptions::default()).unwrap();
+    let plain = session.initial_states().iter().find(|state| state.id_key_name == "quilt-monkey").unwrap();
+    assert!(plain.minion_kind.is_none());
+    assert_eq!(plain.icon_key, "mario@!");
+}
+
 fn remove_round_actors(session: &mut BattleSession) {
     for id in session.driver.runner.all_player_ids() {
         session.driver.runner.runtime_mut().world.remove_round_actor(EntityIdx(id as u32));

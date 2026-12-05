@@ -193,3 +193,25 @@ fn unsupported_registry_and_invalid_blueprint_are_errors() {
     runner.runtime.registry = ExtensionRegistry::default();
     assert!(runner.model_state().unwrap_err().to_string().contains("默认规则注册表"));
 }
+
+#[test]
+fn plain_boss_and_boost_names_do_not_project_boss_identity() {
+    let plain_runner = RuntimeRunner::new_from_namerena_raw("aokiji\n\n咦\nseed:1".into()).unwrap();
+    let plain_state = plain_runner.model_state().unwrap();
+    for entity in &plain_state.entities {
+        assert_eq!(entity.template.identity.boss_kind, None);
+        assert_eq!(entity.template.identity.boss_action_prob_count, 0);
+        assert_eq!(entity.template.identity.boost_immune_threshold, 0);
+        assert!(
+            entity.template.identity.immunity.iter().all(|entry| entry.threshold == 0),
+            "普通同名角色不应导出 Boss 免疫阈值"
+        );
+    }
+
+    let boss_runner = RuntimeRunner::new_from_namerena_raw("aokiji@!\n\nalpha\nseed:1".into()).unwrap();
+    let boss_state = boss_runner.model_state().unwrap();
+    assert!(boss_state.entities[0].template.identity.boss_kind.is_some());
+    assert!(boss_state.entities[0].template.identity.boss_action_prob_count > 0);
+    assert!(boss_state.entities[0].template.identity.immunity.iter().any(|entry| entry.threshold > 0));
+    assert_eq!(boss_state.entities[1].template.identity.boss_kind, None);
+}
