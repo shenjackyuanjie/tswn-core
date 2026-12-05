@@ -320,7 +320,7 @@ impl CombatRuntime {
                 .is_some_and(|_| self.plain_effective_team(link.owner) == target_team);
             let mut force_guard = false;
             if same_group && self.control.passive_decision_mode() {
-                let Some(decision) = self.control.next_passive_decision() else {
+                let decision = self.control.next_passive_decision().unwrap_or_else(|| {
                     let request = PassiveRequest {
                         initiator: Some(caster.0 as PlrId),
                         mp_costs: self.passive_mp_costs(link.owner, "core.skill.protect", true),
@@ -335,10 +335,8 @@ impl CombatRuntime {
                         phase: Some(crate::runtime::DamageDecisionPhase::Protect),
                     };
                     self.control.record_damage_phase(crate::runtime::DamageDecisionPhase::Protect);
-                    self.control.set_pending_passive(request);
-                    self.control.set_pending_updates(updates);
-                    std::panic::panic_any(PassivePause);
-                };
+                    self.resolve_passive_request(request, Some(updates))
+                });
                 if !decision.activate || !decision.success {
                     if let Some(target_entity) = self.entities.get_mut(target) {
                         target_entity.runtime.protect_from.retain(|item| item.owner != link.owner);
@@ -1146,7 +1144,7 @@ impl CombatRuntime {
             return;
         };
         let chance = Self::plain_dodge_chance(accuracy, dodge_value);
-        let Some(decision) = self.control.next_passive_decision() else {
+        let decision = self.control.next_passive_decision().unwrap_or_else(|| {
             let request = PassiveRequest {
                 initiator: self.control.damage_batch().map(|batch| batch.attacker),
                 mp_costs: Default::default(),
@@ -1161,10 +1159,8 @@ impl CombatRuntime {
                 phase: Some(crate::runtime::DamageDecisionPhase::Evade),
             };
             self.control.record_damage_phase(crate::runtime::DamageDecisionPhase::Evade);
-            self.control.set_pending_passive(request);
-            self.control.set_pending_updates(updates);
-            std::panic::panic_any(PassivePause);
-        };
+            self.resolve_passive_request(request, Some(updates))
+        });
         self.control.set_evade_decision(crate::runtime::control::EvadeDecision {
             activate: decision.activate,
             success: decision.success,
@@ -1195,7 +1191,7 @@ impl CombatRuntime {
                 return !decision.unavoidable && decision.activate && decision.success;
             }
             let chance = Self::plain_dodge_chance(accuracy, dodge_value);
-            let Some(decision) = self.control.next_passive_decision() else {
+            let decision = self.control.next_passive_decision().unwrap_or_else(|| {
                 let batch_id = self.control.damage_batch().map(|batch| batch.id);
                 let request = PassiveRequest {
                     initiator: self.control.damage_batch().map(|batch| batch.attacker),
@@ -1211,12 +1207,8 @@ impl CombatRuntime {
                     phase: Some(crate::runtime::DamageDecisionPhase::Evade),
                 };
                 self.control.record_damage_phase(crate::runtime::DamageDecisionPhase::Evade);
-                self.control.set_pending_passive(request);
-                if let Some(updates) = updates {
-                    self.control.set_pending_updates(updates);
-                }
-                std::panic::panic_any(PassivePause);
-            };
+                self.resolve_passive_request(request, updates)
+            });
             let success = !unavoidable && decision.activate && decision.success;
             self.control.record_direct_evade_result(success);
             return success;

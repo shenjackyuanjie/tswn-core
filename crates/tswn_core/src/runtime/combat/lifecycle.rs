@@ -1,8 +1,13 @@
 use super::*;
 
 /// 需要玩家确认的被动技能；护盾、垂死和护身符由核心自动判定。
-fn passive_decision_skill(export_name: &str) -> bool {
-    matches!(export_name, "core.skill.defend" | "core.skill.protect" | "core.skill.reflect")
+fn passive_decision_skill(export_name: &str) -> Option<&'static str> {
+    match export_name {
+        DEFAULT_CORE_DEFEND_SKILL_EXPORT => Some(DEFAULT_CORE_DEFEND_SKILL_EXPORT),
+        DEFAULT_CORE_PROTECT_SKILL_EXPORT => Some(DEFAULT_CORE_PROTECT_SKILL_EXPORT),
+        DEFAULT_CORE_REFLECT_SKILL_EXPORT => Some(DEFAULT_CORE_REFLECT_SKILL_EXPORT),
+        _ => None,
+    }
 }
 use smallvec::SmallVec;
 
@@ -286,10 +291,10 @@ impl CombatRuntime {
                 Vec::new()
             };
             if self.control.passive_decision_mode()
-                && skill_export.is_some_and(passive_decision_skill)
+                && let Some(export_name) = passive_decision_skill(export_name)
                 && !(export_name == "core.skill.protect" && candidates.is_empty())
             {
-                let Some(decision) = self.control.next_passive_decision() else {
+                let decision = self.control.next_passive_decision().unwrap_or_else(|| {
                     let level = self
                         .entities
                         .get(owner)
@@ -320,10 +325,8 @@ impl CombatRuntime {
                             self.control.record_damage_phase(phase);
                         }
                     }
-                    self.control.set_pending_passive(request.clone());
-                    self.control.set_pending_updates(updates);
-                    std::panic::panic_any(PassivePause);
-                };
+                    self.resolve_passive_request(request, Some(updates))
+                });
                 if !decision.activate || !decision.success {
                     continue;
                 }
@@ -424,41 +427,41 @@ impl CombatRuntime {
         };
         let reflect_caster_active = export_name != DEFAULT_CORE_REFLECT_SKILL_EXPORT
             || self.entities.get(defend_value.caster()).is_some_and(|entity| entity.runtime.active());
-        let force_passive =
-            if self.control.passive_decision_mode() && passive_decision_skill(export_name) && reflect_caster_active {
-                let Some(decision) = self.control.next_passive_decision() else {
-                    let level = self
-                        .entities
-                        .get(entry.owner)
-                        .and_then(|entity| entity.template.skills.level_at(entry.fixed_lane))
-                        .unwrap_or(0);
-                    let request = PassiveRequest {
-                        initiator: Some(defend_value.caster().0 as PlrId),
-                        mp_costs: self.passive_mp_costs(entry.owner, export_name, false),
-                        actor: entry.owner.0 as PlrId,
-                        target: Some(defend_value.target().0 as PlrId),
-                        skill: export_name.to_owned(),
-                        level,
-                        candidates: Vec::new(),
-                        unavoidable: false,
-                        intercept: false,
-                        batch_id: self.control.damage_batch().map(|batch| batch.id),
-                        phase,
-                    };
-                    if let Some(phase) = phase {
-                        self.control.record_damage_phase(phase);
-                    }
-                    self.control.set_pending_passive(request);
-                    self.control.set_pending_updates(updates);
-                    std::panic::panic_any(PassivePause);
+        let force_passive = if self.control.passive_decision_mode()
+            && reflect_caster_active
+            && let Some(export_name) = passive_decision_skill(export_name)
+        {
+            let decision = self.control.next_passive_decision().unwrap_or_else(|| {
+                let level = self
+                    .entities
+                    .get(entry.owner)
+                    .and_then(|entity| entity.template.skills.level_at(entry.fixed_lane))
+                    .unwrap_or(0);
+                let request = PassiveRequest {
+                    initiator: Some(defend_value.caster().0 as PlrId),
+                    mp_costs: self.passive_mp_costs(entry.owner, export_name, false),
+                    actor: entry.owner.0 as PlrId,
+                    target: Some(defend_value.target().0 as PlrId),
+                    skill: export_name.to_owned(),
+                    level,
+                    candidates: Vec::new(),
+                    unavoidable: false,
+                    intercept: false,
+                    batch_id: self.control.damage_batch().map(|batch| batch.id),
+                    phase,
                 };
-                if !decision.activate || !decision.success {
-                    return;
+                if let Some(phase) = phase {
+                    self.control.record_damage_phase(phase);
                 }
-                true
-            } else {
-                false
-            };
+                self.resolve_passive_request(request, Some(updates))
+            });
+            if !decision.activate || !decision.success {
+                return;
+            }
+            true
+        } else {
+            false
+        };
         // 防御与反弹按实际发动者计算独立能力。
         #[cfg(feature = "cards")]
         let _ability = self.ability_scope(

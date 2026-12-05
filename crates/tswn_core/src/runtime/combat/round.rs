@@ -745,7 +745,15 @@ impl CombatRuntime {
         let mut script_consumed = false;
         if !BUILTIN_DUEL
             && !engine_forced
-            && let Some((planned, use_turn_wisdom)) = self.control.take_for_with_wisdom(actor.0 as PlrId)
+            && let Some((planned, use_turn_wisdom)) = self.control.take_for_with_wisdom(actor.0 as PlrId).or_else(|| {
+                if self.control.continuation.is_none() || !self.is_controlled_actor(actor) {
+                    return None;
+                }
+                let mut policy = self.control.continuation.take()?;
+                let action = policy.active(self, actor.0 as PlrId, smart, berserk_forced);
+                self.control.continuation = Some(policy);
+                Some(action)
+            })
         {
             // 药水不占行动：先结算这一手附带的药水，再决定用哪个技能。
             if planned.potion > 0 {
@@ -1349,6 +1357,49 @@ impl CombatRuntime {
             | BuiltinActiveSkill::RinickIceAge
             | BuiltinActiveSkill::RinickYuriControl => PreparedTargetList::new(),
         }
+    }
+
+    /// 检查已装备的技能或基本攻击是否有合法目标。筛选型技能使用实际目标抽样并恢复 RNG。
+    pub fn has_action_target(
+        &mut self,
+        actor: EntityIdx,
+        skill: PlannedSkill,
+        team: Option<usize>,
+        smart: bool,
+        wisdom: TargetWisdom,
+    ) -> bool {
+        use BuiltinActiveSkill::*;
+        let targeting = PlannedTargeting::for_action(skill, team, wisdom, smart);
+        if team.is_some() && !Self::supports_target_team(skill) {
+            return false;
+        }
+        let unconditional_enemy = match skill {
+            PlannedSkill::BasicAttack | PlannedSkill::MagicAttack => true,
+            PlannedSkill::Builtin(Fire | Ice | Thunder | Absorb | Poison | Critical | SummonExplode | Quake | Disperse) => true,
+            PlannedSkill::Builtin(Berserk | Charm | Assassinate) => !targeting.smart,
+            PlannedSkill::Builtin(Iron | Charge | Accumulate | Summon | Clone | Shadow) => return true,
+            #[cfg(feature = "new_skills")]
+            PlannedSkill::Builtin(Trap) => return true,
+            _ => false,
+        };
+        if unconditional_enemy && !self.has_boss_entities {
+            let own = self.plain_effective_team(actor);
+            return match team {
+                Some(t) => t != own && self.world.team_alive(t).is_some_and(|v| !v.is_empty()),
+                None => self
+                    .world
+                    .flat_alive()
+                    .iter()
+                    .any(|id| self.entities.get(*id).is_some_and(|e| e.runtime.team != own)),
+            };
+        }
+        let rng = self.rng.clone();
+        let available = match skill {
+            PlannedSkill::Builtin(s) => !self.planned_builtin_targets(actor, s, team, targeting).is_empty(),
+            _ => self.select_targeted_basic(actor, targeting.smart, team).is_some(),
+        };
+        self.rng = rng;
+        available
     }
 
     /// 预览一条指令会选出的目标；只临时推进 RNG，返回前恢复原状态。

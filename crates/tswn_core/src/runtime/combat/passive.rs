@@ -235,7 +235,7 @@ impl CombatRuntime {
                 .passive_mp_costs(target, DEFAULT_CORE_COUNTER_SKILL_EXPORT, false)
                 .get(DEFAULT_CORE_COUNTER_SKILL_EXPORT)
                 .copied();
-            let Some(decision) = self.control.next_passive_decision() else {
+            let decision = self.control.next_passive_decision().unwrap_or_else(|| {
                 let request = PassiveRequest {
                     initiator: Some(caster.0 as PlrId),
                     mp_costs: self.passive_mp_costs(target, DEFAULT_CORE_COUNTER_SKILL_EXPORT, false),
@@ -249,10 +249,8 @@ impl CombatRuntime {
                     batch_id: self.control.damage_batch().map(|batch| batch.id),
                     phase: None,
                 };
-                self.control.set_pending_passive(request);
-                self.control.set_pending_updates(updates);
-                std::panic::panic_any(PassivePause);
-            };
+                self.resolve_passive_request(request, Some(updates))
+            });
 
             let counter = &mut self
                 .entities
@@ -550,7 +548,7 @@ impl CombatRuntime {
             return;
         }
         if self.control.passive_decision_mode() {
-            let Some(decision) = self.control.next_passive_decision() else {
+            let decision = self.control.next_passive_decision().unwrap_or_else(|| {
                 let request = PassiveRequest {
                     initiator: Some(caster.0 as PlrId),
                     mp_costs: self.passive_mp_costs(target, DEFAULT_CORE_HIDE_SKILL_EXPORT, false),
@@ -564,10 +562,8 @@ impl CombatRuntime {
                     batch_id: self.control.damage_batch().map(|batch| batch.id),
                     phase: None,
                 };
-                self.control.set_pending_passive(request);
-                self.control.set_pending_updates(updates);
-                std::panic::panic_any(PassivePause);
-            };
+                self.resolve_passive_request(request, Some(updates))
+            });
             if !decision.activate || !decision.success {
                 return;
             }

@@ -52,7 +52,7 @@ impl CombatRuntime {
             .get(entry.owner)
             .and_then(|entity| entity.template.skills.level_at(entry.fixed_lane))
             .unwrap_or(0);
-        let Some(decision) = self.control.next_passive_decision() else {
+        let decision = self.control.next_passive_decision().unwrap_or_else(|| {
             let request = PassiveRequest {
                 initiator: Some(entry.owner.0 as PlrId),
                 mp_costs: self.passive_mp_costs(entry.owner, export_name, false),
@@ -66,9 +66,8 @@ impl CombatRuntime {
                 batch_id: None,
                 phase: None,
             };
-            self.control.set_pending_passive(request);
-            std::panic::panic_any(PassivePause);
-        };
+            self.resolve_passive_request(request, None)
+        });
         Some(decision.activate && decision.success)
     }
 
