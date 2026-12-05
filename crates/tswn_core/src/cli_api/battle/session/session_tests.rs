@@ -959,3 +959,90 @@ fn runtime_error_is_sticky_and_does_not_become_a_truncated_result() {
         assert_eq!(session.rounds_advanced(), 0);
     }
 }
+
+#[derive(Clone, Debug)]
+struct BasicContinuation;
+impl crate::runtime::control::ContinuationPolicy for BasicContinuation {
+    fn clone_policy(&self) -> Box<dyn crate::runtime::control::ContinuationPolicy> { Box::new(self.clone()) }
+    fn active(&mut self, _: &mut crate::runtime::CombatRuntime, actor: usize, _: bool, _: bool) -> (PlannedAction, TargetWisdom) {
+        (
+            PlannedAction {
+                actor,
+                skill: PlannedSkill::BasicAttack,
+                magic_cost: Some(0),
+                potion: 0,
+                target_team: None,
+            },
+            TargetWisdom::Off,
+        )
+    }
+    fn passive(&mut self, _: &crate::runtime::CombatRuntime, r: &crate::runtime::PassiveRequest) -> PassiveDecision {
+        PassiveDecision {
+            actor: r.actor,
+            skill: r.skill.clone(),
+            activate: false,
+            success: false,
+            target: None,
+        }
+    }
+}
+
+#[test]
+fn continuation_consumes_existing_script_then_matches_interactive_battle() {
+    let raw = "a@x\n\nb@y\nseed:headless";
+    let options = BattleOptions {
+        controlled_teams: vec![0, 1],
+        controlled_minions: true,
+        passive_decision_mode: true,
+        preview_controlled_pause: true,
+        ..Default::default()
+    };
+    let mut actions = Vec::new();
+    let mut passives = Vec::new();
+    let mut native_results = Vec::new();
+    let mut sampled_passive = false;
+    for _ in 0..512 {
+        let mut step = BattleSession::new_with_actions(
+            raw,
+            BattleOptions {
+                passive_decisions: passives.clone(),
+                ..options.clone()
+            },
+            &actions,
+        )
+        .unwrap();
+        step.enable_replay_branching();
+        while step.next_frame().unwrap().is_some() {}
+        if step.is_done() {
+            assert!(sampled_passive);
+            let expected = step.driver.runner.player_snapshots();
+            assert!(native_results.iter().all(|result| *result == expected));
+            return;
+        }
+        if native_results.is_empty() || (!sampled_passive && !passives.is_empty() && step.pending_passive().is_some()) {
+            let mut trial = step.continuation_runner().unwrap();
+            trial.runtime_mut().control.continuation = Some(Box::new(BasicContinuation));
+            assert!(trial.run_to_completion_prevalidated(512).winner_team.is_some());
+            native_results.push(trial.player_snapshots());
+            sampled_passive = step.pending_passive().is_some();
+        }
+        if let Some(r) = step.pending_passive() {
+            passives.push(PassiveDecision {
+                actor: r.actor,
+                skill: r.skill.clone(),
+                activate: false,
+                success: false,
+                target: None,
+            });
+        } else {
+            actions.push(PlannedAction {
+                actor: step.paused_actor().unwrap(),
+                skill: PlannedSkill::BasicAttack,
+                magic_cost: Some(0),
+                potion: 0,
+                target_team: None,
+            });
+        }
+    }
+    panic!("脚本未结束");
+}

@@ -314,9 +314,20 @@ pub fn decode_actions(actions: &[u32]) -> Result<Vec<PlannedAction>, &'static st
         .collect()
 }
 
+/// 无界面续局在真实触发点直接提交指令，样本各自持有独立的策略状态。
+pub trait ContinuationPolicy: std::any::Any + fmt::Debug + Send + Sync {
+    fn clone_policy(&self) -> Box<dyn ContinuationPolicy>;
+    fn active(&mut self, runtime: &mut CombatRuntime, actor: PlrId, smart: bool, forced: bool) -> (PlannedAction, TargetWisdom);
+    fn passive(&mut self, runtime: &CombatRuntime, request: &PassiveRequest) -> PassiveDecision;
+}
+impl Clone for Box<dyn ContinuationPolicy> {
+    fn clone(&self) -> Self { self.clone_policy() }
+}
+
 /// 一场战斗的外部控制状态：受控队伍、指令队列、暂停标记与首条执行错误。
 #[derive(Debug, Clone, Default)]
 pub struct BattleControl {
+    pub continuation: Option<Box<dyn ContinuationPolicy>>,
     controlled_teams: Vec<usize>,
     /// 每条指令单独记录索敌方式，以便同一局重放升级前后的行动。
     queue: Vec<(PlannedAction, TargetWisdom)>,
@@ -506,6 +517,8 @@ impl BattleControl {
         self.next_passive_decision()
     }
 
+    pub fn passive_cursor(&self) -> usize { self.passive_cursor }
+
     /// 登记一个待调用方确认的被动请求。
     pub fn set_pending_passive(&mut self, request: PassiveRequest) { self.pending_passive = Some(request); }
 
@@ -649,6 +662,25 @@ impl BattleControl {
 }
 
 impl CombatRuntime {
+    /// 有续局策略时直接回答被动，否则保留原有交互暂停及待显示的更新。
+    pub fn resolve_passive_request(
+        &mut self,
+        request: PassiveRequest,
+        updates: Option<&crate::runtime::update::RunUpdates>,
+    ) -> PassiveDecision {
+        if let Some(mut policy) = self.control.continuation.take() {
+            let answer = policy.passive(self, &request);
+            self.control.continuation = Some(policy);
+            self.control.passive_cursor += 1;
+            return answer;
+        }
+        self.control.set_pending_passive(request);
+        if let Some(updates) = updates {
+            self.control.set_pending_updates(updates);
+        }
+        std::panic::panic_any(PassivePause)
+    }
+
     /// 设定受控队伍；只有该队伍的本体与分身会暂停等指令。
     pub fn set_controlled_team(&mut self, team: Option<usize>) { self.control.set_controlled_team(team); }
 

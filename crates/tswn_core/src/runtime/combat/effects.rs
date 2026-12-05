@@ -283,7 +283,7 @@ impl CombatRuntime {
                         continue;
                     }
                     if self.control.passive_decision_mode() {
-                        let Some(_decision) = self.control.next_passive_decision() else {
+                        let _decision = self.control.next_passive_decision().unwrap_or_else(|| {
                             let request = PassiveRequest {
                                 initiator: Some(caster.0 as PlrId),
                                 mp_costs: Default::default(),
@@ -298,10 +298,8 @@ impl CombatRuntime {
                                 phase: Some(crate::runtime::DamageDecisionPhase::Evade),
                             };
                             self.control.record_damage_phase(crate::runtime::DamageDecisionPhase::Evade);
-                            self.control.set_pending_passive(request);
-                            self.control.set_pending_updates(updates);
-                            std::panic::panic_any(PassivePause);
-                        };
+                            self.resolve_passive_request(request, Some(updates))
+                        });
                     }
                     // legacy 的 `DisperseSkill::act_with_level` 会刻意调用 `Player::defned`，
                     // 而不是 `Player::attacked`。因此驱散完全跳过 PRE_DEFEND 和闪避，

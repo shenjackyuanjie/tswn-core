@@ -119,6 +119,18 @@ impl BattleSession {
         Ok(Some(branch))
     }
 
+    /// 从已核验的受控暂停点取得独立的回合前副本。本回合中已经提交的脚本仍优先于续局策略。
+    pub fn continuation_runner(&self) -> CliApiResult<RuntimeRunner> {
+        if (self.paused.is_some() || self.pending_passive.is_some())
+            && let Some((driver, _)) = &self.replay_checkpoint
+        {
+            return Ok(driver.runner.clone());
+        }
+        Err(crate::cli_api::CliApiError::InvalidArgument(
+            "续局需要启用检查点并到达受控暂停".into(),
+        ))
+    }
+
     /// 必须在推进前启用，以保留采样边界之前的队伍淘汰记录。
     pub fn enable_rank_tracking(&mut self) -> CliApiResult<()> {
         if self.rank_tracking {
