@@ -6,6 +6,11 @@
 
 - 恢复蓄力固定回复 32 MP 的规则，可以超过 100 MP。豹星拜谢仍使增量减半，能量药水仍按 100 MP 封顶。
 - Boss 专属行动按角色身份或召唤物状态触发。与 Boss 或拜谢召唤物同名的普通角色使用正常行动规则。
+- 清理 `begin_squall_action`、`record_smdd_hit`、`pcb_child_died`、`dispel_squall_effects`、`ros_cleanse` 等共享 Boss 钩子中误用 `boss_mut()` 懒分配空 `BossRuntimeExt` 的问题，确保含 Boss 对局中的普通角色全程保持 `boss = None`。
+- 收紧图标渲染中「咦」与被子衍生物的匹配规则，仅 `@!` Boss 身份与内部图标键使用专属像素徽章；普通角色 `"咦"`、`"咦@队伍"` 等继续使用 16×16 常规图标。
+- `cli_api::battle::session` 在解析固定徽章键时为 Boss 召唤物（`quilt-monkey`、`quilt-fish`、`smdd-leopard`）保留自身 `icon_key`，不被本体 `@!` 徽章覆盖，同时不影响普通同名玩家。
+- `BattleModelState` 身份投影改为按 `PlayerKindFlags::BOSS` / `BOOST` 过滤，与 Boss 或加成角色同名的普通角色不再被投影出 `boss_kind` 与免疫阈值。
+- 豹星与新纪元的猎豹识别增加 `is_minion()` 校验，避免同队普通同名角色被误判为猎豹召唤物；同时修复 `reset_score_profile_from_template` 遗漏清零 `trap_durability` 与 `wither_actions` 的问题。
 
 ### 陷阱与衰亡
 

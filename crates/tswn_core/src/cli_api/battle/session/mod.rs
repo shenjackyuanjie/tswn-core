@@ -763,12 +763,23 @@ fn special_group_icons(runner: &RuntimeRunner) -> Vec<Option<&str>> {
 }
 
 /// 解析玩家应使用的固定徽章 key：分裂子体回溯到源实体，特殊组名优先。
+///
+/// 被子/曙光/豹星/新纪元/沙冰鱼等 Boss 召唤的固定衍生物（`quilt-monkey`、`quilt-fish`、`smdd-leopard`）
+/// 保留自身图标键，避免被本体的 `@!` 徽章覆盖；普通同名玩家不触发该特判。
 fn battle_icon_key<'a>(runner: &'a RuntimeRunner, state: &BattlePlayerState, groups: &[Option<&'a str>]) -> Option<&'a str> {
     if groups.is_empty() {
         return None;
     }
     let entities = &runner.runtime().entities;
     let entity = entities.get(EntityIdx(state.id.try_into().ok()?))?;
+    if entity.runtime.is_minion()
+        && matches!(
+            entity.template.id_key_name.as_str(),
+            "quilt-monkey" | "quilt-fish" | "smdd-leopard"
+        )
+    {
+        return Some(&entity.template.id_key_name);
+    }
     // 分裂子体不属于常规召唤物，但必须继承源史莱姆的固定徽章。
     let root = if state.minion_kind.is_some() || entity.runtime.slime_split_generation.is_some_and(|generation| generation > 0) {
         entities.get(entity.runtime.root_owner)?

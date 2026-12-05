@@ -25,7 +25,7 @@
 
 - 全功能对战回放播放器，支持逐帧动画、分段推进。
 - 包含多文件模块：
-  - `show-wasm.js` — WASM 加载、`BattleSession` source 和显式释放
+  - `show-wasm.js` — WASM 加载、`BattleSession` source、Emoji/原图 Boss 图标解析（`loadBattleIcon`）与显式释放
   - `show-utils.js` — DOM 渲染工具函数（头像、状态标签、`replayDisplayName()` 等）
   - `show-render.js` — 玩家状态 / 头像 / 状态标签渲染，seed 行展示
   - `show-replay.js` — 回放计划、介绍和结算表的纯渲染

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { actorToken, buildFrameRows } from "../examples/show-render.js";
-import { createBattleStreamSource } from "../examples/show-wasm.js";
+import { createBattleStreamSource, loadBattleIcon, renderEmojiIcon } from "../examples/show-wasm.js";
 import { actorHpMetrics } from "../examples/show-utils.js";
 
 function streamApi({ failAt = -1, initialFailure = false } = {}) {
@@ -142,4 +142,70 @@ test("canonical clips preserve multi-target recovery, death, delay and dynamic e
   assert.equal(chunks.reduce((sum, chunk) => sum + chunk.delay, 0), 190);
   assert.equal(players.get(3).minion_kind, "summon");
   assert.deepEqual(buildFrameRows({ states, updates: frame.updates }, 0, [], new Map()), []);
+});
+
+test("loadBattleIcon uses emoji canvas and embedded PNG only for Boss and summon keys", () => {
+  const oldDocument = globalThis.document;
+  const painted = [];
+  const api = { name_to_png_base64(key) { return `fallback:${key}`; } };
+
+  // 无 DOM 环境时 Emoji 图标安全回退到 WASM 像素图标，原图 PNG 仍可直接返回。
+  delete globalThis.document;
+  try {
+    assert.equal(renderEmojiIcon("🛏️"), null);
+    assert.equal(loadBattleIcon(api, "quilt@!"), "fallback:quilt@!");
+    const yiUrl = loadBattleIcon(api, "咦@!");
+    assert.ok(yiUrl.startsWith("data:image/png;base64,iVBORw0KGgo"));
+    assert.equal(loadBattleIcon(api, "咦@!+20"), yiUrl);
+  } finally {
+    if (oldDocument !== undefined) globalThis.document = oldDocument;
+  }
+
+  globalThis.document = {
+    createElement() {
+      return {
+        getContext() {
+          return { fillText(value) { painted.push(value); } };
+        },
+        toDataURL() {
+          return `data:image/png;base64,${painted.at(-1)}`;
+        },
+      };
+    },
+  };
+  try {
+    for (const [key, emoji] of [
+      ["quilt@!", "🛏️"],
+      ["quilt@!+20", "🛏️"],
+      ["quilt-icon", "🛏️"],
+      ["quilt-monkey", "🐵"],
+      ["quilt-fish", "🐟️"],
+      ["smdd-leopard", "🐆"],
+    ]) {
+      assert.equal(loadBattleIcon(api, key), `data:image/png;base64,${emoji}`);
+      assert.equal(loadBattleIcon(api, key), `data:image/png;base64,${emoji}`);
+    }
+    // 相同 Emoji 命中缓存，只绘制一次。
+    assert.deepEqual(painted, ["🛏️", "🐵", "🐟️", "🐆"]);
+
+    // 普通玩家、带队伍后缀的同名角色、未移植 Boss 名不得被 Emoji 或原图劫持。
+    for (const plainKey of [
+      "咦",
+      "咦@",
+      "咦@红队",
+      "quilt",
+      "quilt@red",
+      "quilt-monkey@red",
+      "quilt-fish@blue",
+      "smdd-leopard@red",
+      "clever",
+      "robot",
+      "md5",
+    ]) {
+      assert.equal(loadBattleIcon(api, plainKey), `fallback:${plainKey}`, plainKey);
+    }
+  } finally {
+    if (oldDocument === undefined) delete globalThis.document;
+    else globalThis.document = oldDocument;
+  }
 });

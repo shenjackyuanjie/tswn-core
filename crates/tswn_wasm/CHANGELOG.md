@@ -18,6 +18,7 @@
 
 ### 战报与触屏操作
 
+- 移植 KODU16 的 Emoji 与原图图标能力：`show-wasm.js` 新增 `renderEmojiIcon()`、`resolveCustomBattleIcon()` 与 `loadBattleIcon()`，为 `quilt@!`（`🛏️`）、`quilt-monkey`（`🐵`）、`quilt-fish`（`🐟️`）、`smdd-leopard`（`🐆`）按 Canvas 绘制并缓存 48×48 Emoji 图标，为 `咦@!` 直接返回 128×128 原图 PNG data URL；挑战 Boss 选择器与战斗回放共用同一入口，无 DOM/Canvas 时自动回退到 WASM 像素图标，且普通同名角色（如 `咦`、`咦@红队`、`quilt@red`）不会被劫持。
 - 回放页按 Core 提供的 `dialogue` 语气显示 Boss 台词，后退和重播时沿用同一份行和片段。
 - 手机版为播放按钮留出独立空间，战报随播放滚动；回放结束后结算表提供「再播一次」和「重新输入」。
 - 多人队伍在战报、左侧状态栏和实时胜率中共用输入第一位成员的头像。

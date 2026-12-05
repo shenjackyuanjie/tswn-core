@@ -25,7 +25,7 @@ import {
   buildShowShareUrl,
   readStaticReplayInputFromSearch,
 } from "./show-routing.js";
-import { ensureApi, createBattleStreamSource } from "./show-wasm.js";
+import { ensureApi, createBattleStreamSource, loadBattleIcon } from "./show-wasm.js";
 import { parseScoreTestInput, rankTableHtml, scoreCheckpointHtml, startScoreWorker } from "./show-score-test.js";
 
 import { BattleStreamController } from "./show-stream.js";
@@ -1135,7 +1135,7 @@ async function main() {
 
   try {
     const api = await ensureApi(versionInfo, coreVersionInfo, modulePathInfo);
-    bossPicker = setupBossPicker(bossSelect, bossChallenge, name => api.name_to_png_base64(name + "@!"));
+    bossPicker = setupBossPicker(bossSelect, bossChallenge, name => loadBattleIcon(api, name + "@!"));
     if (api.BattleSession?.state_rate_max_samples) {
       rateSamples.max = String(api.BattleSession.state_rate_max_samples());
     } else {

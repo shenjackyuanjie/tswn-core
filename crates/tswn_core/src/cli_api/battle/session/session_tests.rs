@@ -744,6 +744,38 @@ fn special_battle_icon_keys_match_the_original_display_groups() {
     assert!(child_has_boss_icon);
 }
 
+#[test]
+fn boss_emoji_summons_keep_dedicated_icon_keys_without_affecting_plain_names() {
+    let options = BattleOptions {
+        include_icons: false,
+        max_rounds: 20,
+        ..Default::default()
+    };
+    let mut quilt = BattleSession::new("seed:quilt_icon@!\nquilt@!\n\n普通对手A\n普通对手B", options.clone()).unwrap();
+    let mut saw_quilt_summon = false;
+    while let Some(frame) = quilt.next_frame().unwrap() {
+        for state in &frame.states {
+            if matches!(state.id_key_name.as_str(), "quilt-monkey" | "quilt-fish") {
+                assert_eq!(state.icon_key, state.id_key_name, "被子衍生物不应被本体 quilt@! 图标覆盖");
+                saw_quilt_summon = true;
+            }
+        }
+        if saw_quilt_summon {
+            break;
+        }
+    }
+    assert!(saw_quilt_summon, "quilt@! 战斗中应至少召唤出猴区或鱼以验证图标键");
+
+    // 普通同名玩家在 Boss 队中仍是普通成员，遵守组徽章规则，不触发召唤物专属特判。
+    let plain_in_boss_team = BattleSession::new("mario@!\nquilt-monkey\n\n普通对手", options).unwrap();
+    let plain_state = plain_in_boss_team
+        .initial_states()
+        .iter()
+        .find(|state| state.id_key_name == "quilt-monkey")
+        .expect("应找到普通玩家 quilt-monkey");
+    assert_eq!(plain_state.icon_key, "mario@!");
+}
+
 #[cfg(feature = "png_render")]
 #[test]
 fn icon_projection_preserves_full_keys_cache_values_and_rng() {
