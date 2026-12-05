@@ -1,6 +1,10 @@
 use super::super::*;
 
 impl CombatRuntime {
+    pub fn eligible_revive_target(entity: &EntityRecord) -> bool {
+        !entity.runtime.alive && !entity.runtime.is_combat_minion() && entity.runtime.corpse == RuntimeCorpseKind::None
+    }
+
     /// 复活选目标：同队已死亡且非战斗使魔、无尸体标记的成员。
     pub fn select_plain_revive_targets(&mut self, actor: EntityIdx, smart: bool) -> PreparedTargetList {
         let actor_team = self.plain_effective_team(actor);
@@ -18,9 +22,7 @@ impl CombatRuntime {
                 return PreparedTargetList::new();
             };
             let target = candidates[picked];
-            let valid = self.entities.get(target).is_some_and(|entity| {
-                !entity.runtime.alive && !entity.runtime.is_combat_minion() && entity.runtime.corpse == RuntimeCorpseKind::None
-            });
+            let valid = self.entities.get(target).is_some_and(|entity| Self::eligible_revive_target(entity));
             if !valid {
                 invalid += 1;
                 continue;

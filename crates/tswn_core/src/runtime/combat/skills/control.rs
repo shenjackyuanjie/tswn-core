@@ -440,6 +440,14 @@ impl CombatRuntime {
         }
     }
 
+    pub fn eligible_exchange_target(entity: &EntityRecord, smart: bool, actor_hp: i32) -> bool {
+        if smart {
+            entity.runtime.hp - actor_hp > 32
+        } else {
+            entity.runtime.hp > actor_hp
+        }
+    }
+
     /// 生命之轮选目标：只考虑体力高于自身的敌人，聪明时要求高出 32 以上。
     pub fn select_plain_exchange_targets(&mut self, actor: EntityIdx, smart: bool) -> PreparedTargetList {
         let actor_hp = self
@@ -473,13 +481,10 @@ impl CombatRuntime {
                 return PreparedTargetList::new();
             };
             let target = all_alive[picked];
-            let valid = self.entities.get(target).is_some_and(|entity| {
-                if smart {
-                    entity.runtime.hp - actor_hp > 32
-                } else {
-                    entity.runtime.hp > actor_hp
-                }
-            });
+            let valid = self
+                .entities
+                .get(target)
+                .is_some_and(|entity| Self::eligible_exchange_target(entity, smart, actor_hp));
             if !valid {
                 invalid += 1;
                 continue;

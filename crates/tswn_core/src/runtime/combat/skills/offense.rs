@@ -496,6 +496,19 @@ impl CombatRuntime {
         );
     }
 
+    pub fn eligible_haste_target(entity: &EntityRecord, smart: bool) -> bool {
+        if !smart {
+            return true;
+        }
+        entity.runtime.hp >= 60
+            && entity
+                .states
+                .entry(PLAIN_HASTE_STATE_KEY)
+                .and_then(StateEntry::haste_value)
+                .is_none_or(|(_, step)| (step + 1) * 60 <= entity.runtime.hp)
+            && !entity.runtime.is_combat_minion()
+    }
+
     /// 加速选目标：同队存活成员，聪明时有体力下限与状态重叠限制。
     pub fn select_plain_haste_targets(&mut self, actor: EntityIdx, smart: bool) -> PreparedTargetList {
         let actor_team = self.plain_effective_team(actor);
@@ -513,18 +526,7 @@ impl CombatRuntime {
                 return PreparedTargetList::new();
             };
             let target = candidates[picked];
-            let valid = self.entities.get(target).is_some_and(|entity| {
-                if !smart {
-                    return true;
-                }
-                entity.runtime.hp >= 60
-                    && entity
-                        .states
-                        .entry(PLAIN_HASTE_STATE_KEY)
-                        .and_then(StateEntry::haste_value)
-                        .is_none_or(|(_, step)| (step + 1) * 60 <= entity.runtime.hp)
-                    && !entity.runtime.is_combat_minion()
-            });
+            let valid = self.entities.get(target).is_some_and(|entity| Self::eligible_haste_target(entity, smart));
             if !valid {
                 invalid_count += 1;
                 continue;

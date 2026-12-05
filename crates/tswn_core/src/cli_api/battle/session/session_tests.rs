@@ -1046,3 +1046,57 @@ fn continuation_consumes_existing_script_then_matches_interactive_battle() {
     }
     panic!("脚本未结束");
 }
+
+#[test]
+fn target_availability_matches_full_preview_across_seats_and_wisdom() {
+    use crate::runtime::{BuiltinActiveSkill, entity::AssassinateRuntime};
+    let raw = r#"alpha@a+ol:{"attrs":[95,95,95,95,95,95,95,480],"skills":{"heal":100,"haste":60,"revive":50,"exchange":50,"assassinate":40,"rapid":60,"half":40}}
+beta@a
+
+gamma@b
+delta@b
+
+epsilon@c
+seed:target-preview"#;
+    let mut session = BattleSession::new(raw, BattleOptions::default()).unwrap();
+    let actor = EntityIdx(0);
+    for turn in 0..20 {
+        let mut rt = session.driver.runner.runtime().clone();
+        if turn == 0 {
+            rt.entities.get_mut(actor).unwrap().runtime.assassinate = Some(AssassinateRuntime {
+                fixed_lane: 0,
+                target: EntityIdx(2),
+                break_on_damage: true,
+            });
+        }
+        for smart in [false, true] {
+            rt.control.set_awaiting_forced_action(0, None, smart);
+            let load = &rt.entities.get(actor).unwrap().template.skills;
+            let skills = load
+                .active_order()
+                .iter()
+                .filter(|&&lane| load.level_at(lane).unwrap_or(0) > 0)
+                .filter_map(|&lane| rt.builtin_active_skill(load.skills()[lane]))
+                .collect::<Vec<_>>();
+            if turn == 0 {
+                assert!(skills.contains(&BuiltinActiveSkill::Assassinate));
+            }
+            for s in skills {
+                let skill = PlannedSkill::Builtin(s);
+                for team in [None, Some(0), Some(1), Some(2)] {
+                    for wisdom in [TargetWisdom::Off, TargetWisdom::WholeAction] {
+                        let expected = rt.preview_current_action_targets(actor, skill, team, wisdom).is_ok_and(|v| !v.is_empty());
+                        assert_eq!(
+                            rt.has_action_target(actor, skill, team, smart, wisdom),
+                            expected,
+                            "{turn} {s:?} {team:?} {wisdom:?}"
+                        );
+                    }
+                }
+            }
+        }
+        if session.next_frame().unwrap().is_none() {
+            break;
+        }
+    }
+}

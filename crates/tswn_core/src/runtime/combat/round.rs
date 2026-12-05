@@ -1360,6 +1360,16 @@ impl CombatRuntime {
         }
     }
 
+    fn uniform_target_eligibility(
+        &self,
+        ids: impl Iterator<Item = EntityIdx>,
+        eligible: impl Fn(&EntityRecord) -> bool,
+    ) -> Option<bool> {
+        let mut results = ids.map(|id| self.entities.get(id).is_some_and(&eligible));
+        let first = results.next().unwrap_or(false);
+        results.all(|next| next == first).then_some(first)
+    }
+
     /// 检查已装备的技能或基本攻击是否有合法目标。筛选型技能使用实际目标抽样并恢复 RNG。
     pub fn has_action_target(
         &mut self,
@@ -1374,17 +1384,27 @@ impl CombatRuntime {
         if team.is_some() && !Self::supports_target_team(skill) {
             return false;
         }
+        let own = self.plain_effective_team(actor);
+        if team.is_some_and(|t| t == own || self.world.team_alive(t).is_none_or(|v| v.is_empty())) {
+            return false;
+        }
+        if skill == PlannedSkill::Builtin(Assassinate)
+            && self.entities.get(actor).is_some_and(|e| e.runtime.assassinate.is_some())
+        {
+            return false;
+        }
         let unconditional_enemy = match skill {
             PlannedSkill::BasicAttack | PlannedSkill::MagicAttack => true,
-            PlannedSkill::Builtin(Fire | Ice | Thunder | Absorb | Poison | Critical | SummonExplode | Quake | Disperse) => true,
-            PlannedSkill::Builtin(Berserk | Charm | Assassinate) => !targeting.smart,
+            PlannedSkill::Builtin(
+                Fire | Ice | Thunder | Absorb | Poison | Critical | SummonExplode | Quake | Disperse | Rapid | Possess,
+            ) => true,
+            PlannedSkill::Builtin(Berserk | Charm | Assassinate | Half | Curse | Slow) => !targeting.smart,
             PlannedSkill::Builtin(Iron | Charge | Accumulate | Summon | Clone | Shadow) => return true,
             #[cfg(feature = "new_skills")]
             PlannedSkill::Builtin(Trap) => return true,
             _ => false,
         };
         if unconditional_enemy && !self.has_boss_entities {
-            let own = self.plain_effective_team(actor);
             return match team {
                 Some(t) => t != own && self.world.team_alive(t).is_some_and(|v| !v.is_empty()),
                 None => self
@@ -1393,6 +1413,39 @@ impl CombatRuntime {
                     .iter()
                     .any(|id| self.entities.get(*id).is_some_and(|e| e.runtime.team != own)),
             };
+        }
+        // 全部候选的资格一致时，无需排序或取随机数。混合候选依然可能被有限次抽样漏掉。
+        let uniform = match skill {
+            PlannedSkill::Builtin(Heal | Haste) => {
+                let ids = self.world.team_alive(own).unwrap_or_default();
+                self.uniform_target_eligibility(ids.iter().copied(), |e| {
+                    if skill == PlannedSkill::Builtin(Heal) {
+                        Self::eligible_heal_target(e, targeting.smart)
+                    } else {
+                        Self::eligible_haste_target(e, targeting.smart)
+                    }
+                })
+            }
+            PlannedSkill::Builtin(Revive) => self.uniform_target_eligibility(
+                self.world.team_roster(own).unwrap_or_default().iter().copied(),
+                Self::eligible_revive_target,
+            ),
+            PlannedSkill::Builtin(Exchange) if !self.has_boss_entities => {
+                let hp = self.entities.get(actor).map_or(0, |e| e.runtime.hp);
+                let ids = team
+                    .map(|t| self.world.team_alive(t).unwrap_or_default())
+                    .unwrap_or_else(|| self.world.flat_alive());
+                self.uniform_target_eligibility(
+                    ids.iter()
+                        .copied()
+                        .filter(|id| self.entities.get(*id).is_some_and(|e| e.runtime.team != own)),
+                    |e| Self::eligible_exchange_target(e, targeting.smart, hp),
+                )
+            }
+            _ => None,
+        };
+        if let Some(available) = uniform {
+            return available;
         }
         let rng = self.rng.clone();
         let available = match skill {
