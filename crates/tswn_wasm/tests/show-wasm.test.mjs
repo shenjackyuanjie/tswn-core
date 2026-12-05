@@ -6,7 +6,7 @@ import { createBattleStreamSource, normalizeStateRateRounds, loadBattleIcon } fr
 import { actorHpMetrics } from "../examples/show-utils.js";
 import { BattleStreamController } from "../examples/show-stream.js";
 
-// 验证召唤物与本体实际绘制的 Emoji，普通名字仍由引擎生成。
+// 验证 Boss 与召唤物实际绘制的 Emoji 与原图，普通同名角色仍由引擎生成。
 test("boss and summoned animal icons use the requested emoji", () => {
   const oldDocument = globalThis.document;
   const painted = [];
@@ -16,12 +16,45 @@ test("boss and summoned animal icons use the requested emoji", () => {
   };}};
   const api = {name_to_png_base64(key) {return 'fallback:' + key;}};
   try {
-    for (const [key, emoji] of [['quilt@!', '🛏️'], ['quilt-monkey', '🐵'], ['quilt-fish', '🐟️'], ['smdd-leopard', '🐆']]) {
+    for (const [key, emoji] of [
+      ['clever@!', '🧠'],
+      ['robot@!', '🐳'],
+      ['会员制餐厅@!', '🍽️'],
+      ['restaurant-dish', '🍽️'],
+      ['quilt@!', '🛏️'],
+      ['quilt@!+extra', '🛏️'],
+      ['quilt-icon', '🛏️'],
+      ['quilt-monkey', '🐵'],
+      ['quilt-fish', '🐟️'],
+      ['smdd-leopard', '🐆'],
+      ['md5@!', '🧩'],
+    ]) {
       assert.equal(loadBattleIcon(api, key), 'data:image/png;base64,' + emoji);
       assert.equal(loadBattleIcon(api, key), 'data:image/png;base64,' + emoji);
     }
-    assert.deepEqual(painted, ['🛏️', '🐵', '🐟️', '🐆']);
-    assert.equal(loadBattleIcon(api, 'quilt@red'), 'fallback:quilt@red');
+    assert.deepEqual(painted, ['🧠', '🐳', '🍽️', '🛏️', '🐵', '🐟️', '🐆', '🧩']);
+    assert.match(loadBattleIcon(api, '咦@!'), /^data:image\/png;base64,/);
+    assert.equal(loadBattleIcon(api, '咦@!+extra'), loadBattleIcon(api, '咦@!'));
+    for (const plainKey of [
+      '咦',
+      '咦@红队',
+      'clever',
+      'clever@红队',
+      'robot',
+      'robot@红队',
+      '会员制餐厅',
+      '会员制餐厅@红队',
+      'md5',
+      'md5@红队',
+      'quilt',
+      'quilt@red',
+      'quilt-monkey@red',
+      'quilt-fish@red',
+      'smdd-leopard@red',
+      'restaurant-dish@red',
+    ]) {
+      assert.equal(loadBattleIcon(api, plainKey), 'fallback:' + plainKey);
+    }
   } finally {
     if (oldDocument === undefined) delete globalThis.document;
     else globalThis.document = oldDocument;
