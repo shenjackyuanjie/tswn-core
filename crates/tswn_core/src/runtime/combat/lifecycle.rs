@@ -55,6 +55,9 @@ impl CombatRuntime {
     }
 
     /// 扫描当前实体列表是否存在任意 Boss 或 Boss 专属子体，用于普通对局热路径快速跳过。
+    ///
+    /// 判定严格以 [`PlayerKindFlags::BOSS`] 或 `entity.runtime.boss.is_some()` 为准，
+    /// 绝不凭 `template.name` 猜测，防止与 Boss/召唤物同名的普通角色错误开启 Boss 热路径。
     pub fn compute_has_boss_entities(entities: &EntityArena) -> bool {
         entities
             .iter()

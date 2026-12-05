@@ -172,7 +172,10 @@ impl CombatRuntime {
         );
     }
 
-    /// 蓄力技能：激活蓄力运行时并回复 32 点 MP。
+    /// 蓄力技能：激活蓄力运行时并固定回复 32 点 MP（可超过 [`MAGIC_POINT_CAP`]）。
+    ///
+    /// 原版规则中蓄力返蓝没有 100 MP 上限（区别于能量药水）；仅在存在存活豹星并施加拜谢压制时
+    /// 按 [`CombatRuntime::mp_regen_scale`] 减半，普通对局恒按完整 +32 结算。
     pub fn drain_plain_charge_skill_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         // 蓄力按固定增量返蓝，受到豹星拜谢压制时减半。
         let mp_scale = self.mp_regen_scale(actor);

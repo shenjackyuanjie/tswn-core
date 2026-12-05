@@ -65,7 +65,12 @@ pub type PlrId = usize;
 /// 行动条触发一次行动所需的移动点数。
 pub const MOVE_POINT_THRESHOLD: i32 = 2048;
 
-/// 能量药水结算后的 MP 上限。蓄力与行动后的返蓝独立结算。
+/// 能量药水结算后的 MP 上限。
+///
+/// 主线三处常见返蓝路径各自独立结算，不得混用同一上限：
+/// - 能量药水（`apply_potion`）：回复 40 MP（受豹星拜谢压制减半），按本常量封顶 100；
+/// - 蓄力技能（`drain_plain_charge_skill_into`）：固定回复 32 MP（受豹星拜谢压制减半），**无上限**，可越过 100；
+/// - 行动后自然恢复（`recover_plain_actor_into`）：按智慧概率回复 16 MP，**无上限**。
 pub const MAGIC_POINT_CAP: i32 = 100;
 
 /// namerena 评分机制里的第一个靶子。
