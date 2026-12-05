@@ -311,6 +311,16 @@ impl CombatRuntime {
         ));
     }
 
+    pub fn eligible_heal_target(entity: &EntityRecord, smart: bool) -> bool {
+        if entity.runtime.is_withered() {
+            true
+        } else if smart {
+            entity.runtime.hp + 80 < entity.template.max_hp
+        } else {
+            entity.runtime.hp < entity.template.max_hp
+        }
+    }
+
     /// 治疗选目标：同队存活且未满血的成员，聪明时要求差距超过 80。
     pub fn select_plain_heal_targets(&mut self, actor: EntityIdx, smart: bool) -> PreparedTargetList {
         let actor_team = self.plain_effective_team(actor);
@@ -349,15 +359,7 @@ impl CombatRuntime {
                 return PreparedTargetList::new();
             };
             let target = candidates[picked];
-            let valid = self.entities.get(target).is_some_and(|entity| {
-                if entity.runtime.is_withered() {
-                    true
-                } else if smart {
-                    entity.runtime.hp + 80 < entity.template.max_hp
-                } else {
-                    entity.runtime.hp < entity.template.max_hp
-                }
-            });
+            let valid = self.entities.get(target).is_some_and(|entity| Self::eligible_heal_target(entity, smart));
             #[cfg(not(feature = "no_debug"))]
             if probe_heal {
                 eprintln!(
