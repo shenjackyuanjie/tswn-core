@@ -17,6 +17,9 @@ enum PlainBossDefend {
 
 impl CombatRuntime {
     /// 驱散命中：清除目标正面状态并按档位扣除 MP。
+    ///
+    /// 仅当对局包含 Boss 实体时才进入 Boss 专属免疫/驱散钩子；这些钩子只读取已有
+    /// `boss` 扩展，不得为普通角色分配空状态。
     pub fn apply_disperse_hit_into(&mut self, caster: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
         if self.has_boss_entities {
             if self.rv_immune(target) {

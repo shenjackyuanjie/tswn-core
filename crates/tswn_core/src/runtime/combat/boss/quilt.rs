@@ -334,7 +334,7 @@ impl CombatRuntime {
     }
 
     pub fn minion_state_mut(&mut self, idx: EntityIdx) -> Option<&mut QuiltMinionState> {
-        self.entities.get_mut(idx)?.runtime.quilt_minion.as_deref_mut()
+        self.entities.get_mut(idx)?.runtime.boss.as_deref_mut()?.quilt_minion.as_deref_mut()
     }
 
     fn quilt_owner_of(&self, idx: EntityIdx) -> Option<EntityIdx> { self.minion_state(idx).and_then(|state| state.owner) }
@@ -466,11 +466,16 @@ impl CombatRuntime {
                 updates.add(RunUpdate::new("[0]从[得意]中解除", actor.0 as usize, actor.0 as usize, 0));
             }
         }
-        let Some(e) = self.entities.get_mut(actor) else {
+        let mut arrests = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut())
+            .map(|b| std::mem::take(&mut b.quilt_arrests))
+            .unwrap_or_default();
+        if arrests.is_empty() {
             return;
-        };
-        let mut arrests = std::mem::take(&mut e.runtime.quilt_arrests);
-        let had = !arrests.is_empty();
+        }
+        let had = true;
         for (caster, damage, remaining) in &mut arrests {
             if !self.entities.get(actor).is_some_and(|e| e.runtime.active()) {
                 break;
@@ -488,7 +493,9 @@ impl CombatRuntime {
                 updates.add_newline();
                 updates.add(RunUpdate::new("[0]从[逮捕]中解除", actor.0 as usize, actor.0 as usize, 0));
             }
-            e.runtime.quilt_arrests = arrests;
+            if let Some(boss) = e.runtime.boss.as_deref_mut() {
+                boss.quilt_arrests = arrests;
+            }
         }
     }
 

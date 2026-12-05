@@ -1,8 +1,8 @@
 use crate::runtime::combat::{
     CloneBuildData, CombatRuntime, DEFAULT_CORE_CLONE_KIND_EXPORT, DEFAULT_CORE_MINION_COUNTER_ENTITY_EXPORT,
     DEFAULT_CORE_SHADOW_BLUEPRINT_ENTITY_EXPORT, DEFAULT_CORE_SUMMON_BLUEPRINT_ENTITY_EXPORT,
-    DEFAULT_CORE_ZOMBIE_BLUEPRINT_ENTITY_EXPORT, DamageKind, EntityIdx, MAGIC_POINT_CAP, PLAIN_ICE_STATE_KEY,
-    PlainAttackOnDamage, PlayerKindFlags, PlayerTemplate, PreparedTargetList, RunUpdates, RuntimeFrame, SlotValue,
+    DEFAULT_CORE_ZOMBIE_BLUEPRINT_ENTITY_EXPORT, DamageKind, EntityIdx, PLAIN_ICE_STATE_KEY, PlainAttackOnDamage,
+    PlayerKindFlags, PlayerTemplate, PreparedTargetList, RunUpdates, RuntimeFrame, SlotValue,
 };
 
 // 通过同一调用凭据捕获原版与武器技能，不复制效果公式。
@@ -183,16 +183,19 @@ impl CombatRuntime {
         );
     }
 
-    /// 蓄力技能：激活蓄力运行时并回复 32 点 MP。
+    /// 蓄力技能：激活蓄力运行时并按固定增量回复 32 点 MP（不受 [`crate::runtime::MAGIC_POINT_CAP`] 封顶）。
+    ///
+    /// 若场上存在存活的豹星且目标正处于拜谢压制下，本次回蓝减半为 16 点；
+    /// 非 Boss 对局由 [`CombatRuntime::mp_regen_scale`] 直接短路返回 `1.0`。
     pub fn drain_plain_charge_skill_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        // 被拜谢过的角色自然回蓝减半。
+        // 蓄力按固定增量返蓝，受到豹星拜谢压制时减半。
         let mp_scale = self.mp_regen_scale(actor);
         let owner = self
             .entities
             .get_mut(actor)
             .unwrap_or_else(|| panic!("unknown runtime charge owner: {}", actor.0));
         owner.activate_charge_runtime();
-        owner.runtime.magic_point = (owner.runtime.magic_point + (32.0 * mp_scale) as i32).min(MAGIC_POINT_CAP);
+        owner.runtime.magic_point += (32.0 * mp_scale) as i32;
         updates.add(crate::runtime::update::RunUpdate::new(
             "[0]开始[蓄力]",
             actor.0 as usize,

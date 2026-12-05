@@ -1,6 +1,6 @@
 use crate::runtime::combat::{
-    CombatRuntime, DamageKind, EntityIdx, PLAIN_MARIO_BOSS_STATE_KEY, PlainAttackOnDamage, PreparedBossSkillAction,
-    PreparedTargetList, RunUpdate, RunUpdates, StateEntry,
+    CombatRuntime, DamageKind, EntityIdx, PLAIN_MARIO_BOSS_STATE_KEY, PlainAttackOnDamage, PlayerKindFlags,
+    PreparedBossSkillAction, PreparedTargetList, RunUpdate, RunUpdates, StateEntry,
 };
 
 use crate::namerena::BossActionSkill;
@@ -66,14 +66,16 @@ impl CombatRuntime {
     /// 每个技能先调用 `au`（无条件消耗随机字节，马里奥采菇与吸血术的
     /// smart 低血量门槛除外），通过后再用技能自己的 `aa` 选目标；
     /// `aa` 返回 null 时继续尝试下一个技能，空数组（马里奥采菇）也算选中。
+    /// 非 [`PlayerKindFlags::BOSS`] 实体直接返回 `None`，避免同名普通角色误入 Boss 技能扫描。
     pub fn scan_plain_boss_action_skills(&mut self, actor: EntityIdx, smart: bool) -> Option<PreparedBossSkillAction> {
-        let name = self
+        let actor_entity = self
             .entities
             .get(actor)
-            .unwrap_or_else(|| panic!("unknown runtime boss action-scan actor: {}", actor.0))
-            .template
-            .name
-            .clone();
+            .unwrap_or_else(|| panic!("unknown runtime boss action-scan actor: {}", actor.0));
+        if !actor_entity.runtime.flags.contains(PlayerKindFlags::BOSS) {
+            return None;
+        }
+        let name = actor_entity.template.name.clone();
         for &(skill, base_level) in crate::namerena::boss_action_skills(&name) {
             // 马里奥的火球术等级由采菇状态改写，初始为 0。
             let level = if matches!(skill, BossActionSkill::Fire) {

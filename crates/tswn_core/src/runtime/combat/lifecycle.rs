@@ -58,17 +58,14 @@ impl CombatRuntime {
     }
 
     /// 扫描当前实体列表是否存在任意 Boss 或 Boss 专属子体，用于普通对局热路径快速跳过。
+    ///
+    /// 严禁在此按 `template.name` 匹配 Boss 或召唤物名，否则与 Boss 同名的普通角色会把
+    /// 普通对局误拖入 Boss 慢路径。只有真实 [`PlayerKindFlags::BOSS`] 身份或已挂载
+    /// `runtime.boss` 扩展态的实体才算 Boss 对局。
     pub fn compute_has_boss_entities(entities: &EntityArena) -> bool {
-        entities.iter().any(|(_, entity)| {
-            entity.runtime.flags.contains(PlayerKindFlags::BOSS)
-                || entity.runtime.boss.is_some()
-                || entity.template.name == crate::runtime::combat::boss::yi::BAIXIE
-                || entity.template.name == crate::runtime::combat::boss::fish::ID
-                || entity.template.name == crate::runtime::combat::boss::tiger::ID
-                || entity.template.name == crate::runtime::combat::boss::yi::ID
-                || entity.template.name == "新纪元"
-                || entity.template.name == crate::runtime::combat::boss::testsubject::ID
-        })
+        entities
+            .iter()
+            .any(|(_, entity)| entity.runtime.flags.contains(PlayerKindFlags::BOSS) || entity.runtime.boss.is_some())
     }
 
     #[cfg(not(feature = "no_debug"))]

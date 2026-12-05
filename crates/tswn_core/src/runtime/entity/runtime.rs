@@ -241,7 +241,10 @@ pub struct PlayerRuntime {
     pub corpse: RuntimeCorpseKind,
 }
 
-// 兼容 Clever Boss 的字段访问；普通角色只读共享空状态，写入时才分配。
+// 兼容 Clever Boss 的字段访问；普通角色只读共享空状态。
+// 注意：`DerefMut` 会在写入/可变借用时懒分配 `Box<BossRuntimeExt>`，因此通用跨实体钩子
+// （行动前后、受击、驱散、净化、死亡等）若只是检查或更新已有 Boss 扩展，必须显式走
+// `entity.runtime.boss.as_deref_mut()`，避免经由 `DerefMut` 为普通角色分配空扩展。
 impl std::ops::Deref for PlayerRuntime {
     type Target = BossRuntimeExt;
     fn deref(&self) -> &Self::Target {
@@ -490,6 +493,12 @@ impl PlayerRuntime {
     }
 
     /// 懒初始化并返回 Boss 扩展运行态的可变引用。
+    ///
+    /// # 使用约束
+    /// 仅在已经确认该实体应持有 Boss 或专属衍生物状态、且准备写入 `Some(...)` 时调用。
+    /// 跨实体的通用钩子（行动前后、受击、驱散、净化、死亡等）若只是检查或修改既有状态，
+    /// 必须使用 `self.boss.as_deref_mut()`，严禁调用本方法或通过 `DerefMut` 为普通角色
+    /// 分配空的 `Box<BossRuntimeExt>`。
     #[inline]
     pub fn boss_mut(&mut self) -> &mut BossRuntimeExt { self.boss.get_or_insert_with(|| Box::new(BossRuntimeExt::default())) }
 
@@ -666,7 +675,7 @@ impl EntityRecord {
                 || s.stat_add[2] != 0
                 || s.stat_scale_bits[2] != 0
                 || s.divine_turns > 0
-                || (s.aura && self.template.name == "remilia")
+                || (s.aura && self.runtime.flags.contains(PlayerKindFlags::BOSS) && self.template.name == "remilia")
         }) {
             return self.states.effective_speed(self.runtime.speed);
         }
@@ -817,7 +826,7 @@ impl EntityRecord {
 
             // 磁场阶段从模板重算，疾走、净化和回放不会叠乘或遗失阶段加成。
             if let Some(m) = &s.magnetic {
-                if m.upgraded && self.template.name == "tigershark" {
+                if m.upgraded && r.flags.contains(PlayerKindFlags::BOSS) && self.template.name == "tigershark" {
                     r.speed *= 2;
                     r.agility *= 2;
                 }
@@ -866,10 +875,10 @@ impl EntityRecord {
                 r.resistance *= 2;
             }
             let bonus = if s.aura_bonus { 1.0 } else { 0.0 };
-            if s.aura && self.template.name == "hong" {
+            if s.aura && r.flags.contains(PlayerKindFlags::BOSS) && self.template.name == "hong" {
                 r.defense = (f64::from(r.defense) * (1.8 + bonus)) as i32;
             }
-            if s.aura && self.template.name == "remilia" {
+            if s.aura && r.flags.contains(PlayerKindFlags::BOSS) && self.template.name == "remilia" {
                 let power = 1.7 + bonus + 0.8 * f64::from(s.scarlet);
                 r.attack = (f64::from(r.attack) * power) as i32;
                 r.magic = (f64::from(r.magic) * power) as i32;
@@ -1074,7 +1083,7 @@ impl EntityRecord {
         }
         // 气场的威力倍率独立于普通聚气，驱散后可恢复基底；化猫、永久部署与磁场加成在此统一结算。
         if let Some(s) = self.runtime.boss.as_deref().and_then(|b| b.rosmontic.as_ref()) {
-            if s.aura {
+            if s.aura && self.runtime.flags.contains(PlayerKindFlags::BOSS) {
                 let bonus = if s.aura_bonus { 1.0 } else { 0.0 };
                 match self.template.name.as_str() {
                     "hong" => at_boost *= 1.8 + bonus,

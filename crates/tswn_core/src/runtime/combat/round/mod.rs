@@ -1,6 +1,8 @@
 use super::*;
 // Clever 候选准备与原版行动共用正式结算入口。
 mod search;
+use crate::namerena::BossActionSkill;
+use crate::runtime::combat::boss::{fish, smdd, testsubject, tiger, xjy, yi};
 use crate::runtime::control::TargetWisdom;
 use crate::runtime::forced_action::ForcedFallback;
 use smallvec::SmallVec;
@@ -349,16 +351,13 @@ impl CombatRuntime {
                     } else if self
                         .entities
                         .get(action.actor)
-                        .is_some_and(|e| e.template.name == crate::runtime::combat::boss::yi::BAIXIE)
+                        .and_then(|entity| entity.runtime.boss.as_deref())
+                        .is_some_and(|boss| boss.baixie.is_some())
                     {
                         self.drain_baixie_action_into(action.actor, &mut updates);
                     } else if self.quilt_minion_kind(action.actor).is_some() {
                         self.drain_quilt_minion_action_into(action.actor, target, &mut updates);
-                    } else if self
-                        .entities
-                        .get(action.actor)
-                        .is_some_and(|e| e.template.name == super::boss::testsubject::ID)
-                    {
+                    } else if self.entities.get(action.actor).is_some_and(testsubject::is_testsubject) {
                         // 实验体一阶段普攻按已行动次数爬升倍率。
                         self.drain_testsubject_default_attack_into(action.actor, target, use_magic, &mut updates);
                     } else {
@@ -675,19 +674,22 @@ impl CombatRuntime {
     }
 
     /// 识别由专属脚本接管整个行动回合的 Boss（不含需特殊条件或衍生体）。
-    fn plain_scripted_boss_skill(&self, actor: EntityIdx) -> Option<crate::namerena::BossActionSkill> {
-        use crate::namerena::BossActionSkill;
+    ///
+    /// 按名字派发的 Boss 必须同时校验 [`PlayerKindFlags::BOSS`]，防止同名普通角色误入专属脚本。
+    fn plain_scripted_boss_skill(&self, actor: EntityIdx) -> Option<BossActionSkill> {
         let entity = self.entities.get(actor)?;
         let boss = entity.runtime.boss.as_deref();
         if boss.is_some_and(|b| b.cirno.is_some()) {
             return Some(BossActionSkill::Cirno);
         }
-        match entity.template.name.as_str() {
-            name if name == crate::runtime::combat::boss::fish::ID => return Some(BossActionSkill::Fish),
-            name if name == crate::runtime::combat::boss::tiger::ID => return Some(BossActionSkill::Tiger),
-            name if name == crate::runtime::combat::boss::yi::ID => return Some(BossActionSkill::Yi),
-            "新纪元" => return Some(BossActionSkill::Xjy),
-            _ => {}
+        if entity.runtime.flags.contains(PlayerKindFlags::BOSS) {
+            match entity.template.name.as_str() {
+                fish::ID => return Some(BossActionSkill::Fish),
+                tiger::ID => return Some(BossActionSkill::Tiger),
+                yi::ID => return Some(BossActionSkill::Yi),
+                xjy::ID => return Some(BossActionSkill::Xjy),
+                _ => {}
+            }
         }
         if boss.is_some_and(|b| b.md5.is_some()) {
             return Some(BossActionSkill::Md5);
@@ -797,14 +799,16 @@ impl CombatRuntime {
             });
         }
 
+        // 只有 Boss 身份或持有 Squall 专属状态的单位可进入 Squall/smdd 专属脚本，
+        // 同名普通角色继续走后面的普通技能扫描与普攻分支。
         if !BUILTIN_DUEL
             && self.has_boss_entities
             && let Some(e) = self.entities.get(actor)
         {
             let selected = if e.runtime.boss.as_deref().is_some_and(|b| b.squall.is_some() || b.squall_helper.is_some()) {
-                Some(crate::namerena::BossActionSkill::Squall)
-            } else if e.template.name == crate::runtime::combat::boss::smdd::ID {
-                Some(crate::namerena::BossActionSkill::Smdd)
+                Some(BossActionSkill::Squall)
+            } else if e.runtime.flags.contains(PlayerKindFlags::BOSS) && e.template.name == smdd::ID {
+                Some(BossActionSkill::Smdd)
             } else {
                 None
             };
@@ -1431,10 +1435,10 @@ impl CombatRuntime {
     fn apply_potion(&mut self, actor: EntityIdx, code: u32) {
         // code = 属性下标 + 1（0 表示没喝药）
         let field = ((code & 0xF) as usize).saturating_sub(1);
-        let mp_scale = self.mp_regen_scale(actor);
+        let mp_scale = if field == 9 { self.mp_regen_scale(actor) } else { 1.0 };
         let Some(entity) = self.entities.get_mut(actor) else { return };
         if field == 9 {
-            // 9 = 能量药水：回复 40 点 MP（与其他返蓝共用上限；被拜谢过则减半）
+            // 9 = 能量药水：回复 40 点 MP，上限 100，受豹星拜谢压制时减半。
             entity.runtime.magic_point = (entity.runtime.magic_point + (40.0 * mp_scale) as i32).min(MAGIC_POINT_CAP);
             return;
         }

@@ -67,10 +67,15 @@ impl CombatRuntime {
             .collect()
     }
 
+    /// 返回同队存活的猎豹召唤物；要求具备 `MINION` 标记，避免误把普通同名队友当成猎豹。
     fn xjy_leopards(&self, actor: EntityIdx) -> Vec<EntityIdx> {
         self.xjy_units(actor)
             .into_iter()
-            .filter(|idx| self.entities.get(*idx).is_some_and(|e| e.template.name == LEOPARD))
+            .filter(|idx| {
+                self.entities
+                    .get(*idx)
+                    .is_some_and(|e| e.runtime.is_minion() && e.template.name == LEOPARD)
+            })
             .collect()
     }
 

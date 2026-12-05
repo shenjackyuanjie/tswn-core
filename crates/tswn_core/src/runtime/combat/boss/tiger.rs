@@ -39,6 +39,7 @@ impl CombatRuntime {
             .collect()
     }
 
+    /// 返回同队存活的猎豹召唤物；要求具备 `MINION` 标记，避免误把普通同名队友当成猎豹自爆。
     pub fn tiger_leopards(&self, actor: EntityIdx) -> Vec<EntityIdx> {
         let team = self.plain_effective_team(actor);
         self.world
@@ -48,7 +49,10 @@ impl CombatRuntime {
             .filter(|idx| {
                 *idx != actor
                     && self.plain_effective_team(*idx) == team
-                    && self.entities.get(*idx).is_some_and(|e| e.template.name == LEOPARD)
+                    && self
+                        .entities
+                        .get(*idx)
+                        .is_some_and(|e| e.runtime.is_minion() && e.template.name == LEOPARD)
             })
             .collect()
     }
@@ -403,11 +407,17 @@ impl CombatRuntime {
         *attr.1 += damage;
     }
 
-    /// 回蓝总倍率：被拜谢（拜谢衍生物或 TigerStar）时减半。
+    /// 仍存活的豹星施加的拜谢压制使返蓝减半。
     ///
-    /// 拜谢衍生物那一半在 kodu 位于 boss/yi.rs::baixie_mp_scale，依赖「咦」的
-    /// 拜谢名单；待它落地后需把 or self.baixie_mp_scale(target) < 1.0 补回条件。
-    pub fn mp_regen_scale(&self, target: EntityIdx) -> f64 { if self.tiger_thanked(target) { 0.5 } else { 1.0 } }
+    /// 非 Boss 对局直接凭 `has_boss_entities` 短路返回 `1.0`，避免遍历实体表或影响普通返蓝规则。
+    #[inline]
+    pub fn mp_regen_scale(&self, target: EntityIdx) -> f64 {
+        if self.has_boss_entities && self.tiger_thanked(target) {
+            0.5
+        } else {
+            1.0
+        }
+    }
 
     /// 目标是否被 TigerStar 拜谢（自然回蓝减半）。
     pub fn tiger_thanked(&self, target: EntityIdx) -> bool {

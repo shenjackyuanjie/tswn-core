@@ -12,17 +12,20 @@ const BIG_KEY: &str = "大@rc";
 // 自动记录实际技能入口，菜品直接重用此处实现。
 #[tswn_skill_capture::capture_skills(rc)]
 impl CombatRuntime {
-    /// 独立身份区分专属召唤物，不影响普通同名角色。
+    /// 独立身份与归属 Boss 身份共同区分「小」召唤物，不影响普通同名角色及其使魔，
+    /// 即使 `rosmontic` 扩展态尚未创建或被重置后仍可稳定识别。
     pub fn is_rc_small(&self, actor: EntityIdx) -> bool {
-        self.entities
-            .get(actor)
-            .is_some_and(|e| e.runtime.is_minion() && e.template.id_key_name == SMALL_KEY)
+        self.entities.get(actor).is_some_and(|e| {
+            e.runtime.is_minion() && e.template.id_key_name == SMALL_KEY && self.is_rc_boss(e.runtime.root_owner)
+        })
     }
 
+    /// 独立身份与归属 Boss 身份共同区分「大」召唤物，不影响普通同名角色及其使魔，
+    /// 即使 `rosmontic` 扩展态尚未创建或被重置后仍可稳定识别。
     pub fn is_rc_big(&self, actor: EntityIdx) -> bool {
         self.entities
             .get(actor)
-            .is_some_and(|e| e.runtime.is_minion() && e.template.id_key_name == BIG_KEY)
+            .is_some_and(|e| e.runtime.is_minion() && e.template.id_key_name == BIG_KEY && self.is_rc_boss(e.runtime.root_owner))
     }
 
     pub fn is_rc_boss(&self, actor: EntityIdx) -> bool {

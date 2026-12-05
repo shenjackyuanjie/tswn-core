@@ -527,7 +527,7 @@ impl CombatRuntime {
         updates.add_with(|| RunUpdate::new(die_message, caster.0 as usize, target.0 as usize, 50));
     }
 
-    /// 行动后恢复：按智慧概率回复 16 点 MP，并追加换行分隔。
+    /// 行动后恢复：按智慧概率回复 16 点 MP（不受 [`MAGIC_POINT_CAP`] 封顶），并追加换行分隔。
     pub fn recover_plain_actor_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         let entity = self
             .entities
@@ -535,8 +535,7 @@ impl CombatRuntime {
             .unwrap_or_else(|| panic!("unknown runtime recovery actor: {}", actor.0));
         let recover_threshold = entity.runtime.wisdom + 64;
         if (self.rng.r127() as i32) < recover_threshold {
-            let caster = self.entities.get_mut(actor).unwrap();
-            caster.runtime.magic_point = (caster.runtime.magic_point + 16).min(MAGIC_POINT_CAP);
+            entity.runtime.magic_point += 16;
         }
         updates.add_newline();
     }

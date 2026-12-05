@@ -180,17 +180,27 @@ pub fn md5_icon() -> Vec<u8> {
     rgba
 }
 
+/// 渲染被子本体与衍生物（猴区、鱼）的 16×16 内置像素徽章。
+///
+/// 仅匹配 Boss 身份 `quilt@!`（含附加修饰符如 `quilt@!+...`）及内部固定图标键
+/// `quilt-icon` / `quilt-monkey` / `quilt-fish`，不拦截带普通队伍后缀的同名角色。
 pub fn quilt_icon(name: &str) -> Option<Vec<u8>> {
-    let color = match name.split('@').next()? {
-        "quilt" if name == "quilt@!" || name == "quilt-icon" => [124, 91, 185],
-        "quilt-monkey" => [140, 76, 38],
-        "quilt-fish" => [30, 130, 172],
-        _ => return None,
+    let is_quilt_boss = name
+        .split_once('@')
+        .is_some_and(|(base, modifiers)| base == "quilt" && modifiers.split(['@', '+']).next() == Some("!"));
+    let (kind, color) = if is_quilt_boss || name == "quilt-icon" {
+        ("quilt", [124, 91, 185])
+    } else if name == "quilt-monkey" {
+        ("quilt-monkey", [140, 76, 38])
+    } else if name == "quilt-fish" {
+        ("quilt-fish", [30, 130, 172])
+    } else {
+        return None;
     };
     let mut rgba = Vec::with_capacity(1024);
     for y in 0_i32..16 {
         for x in 0_i32..16 {
-            let pixel = match name.split('@').next().unwrap() {
+            let pixel = match kind {
                 "quilt-monkey" if (x == 6 || x == 10) && y == 7 => [41, 24, 18, 255],
                 "quilt-monkey" if (x - 8).abs() <= 4 && (y - 9).abs() <= 3 => [242, 185, 118, 255],
                 "quilt-monkey"
@@ -203,7 +213,7 @@ pub fn quilt_icon(name: &str) -> Option<Vec<u8>> {
                 "quilt-fish" if (x - 7).pow(2) + 2 * (y - 8).pow(2) < 23 || x >= 10 && (y - 8).abs() <= x - 10 => {
                     [color[0], color[1], color[2], 255]
                 }
-                "quilt" | "quilt-icon" if (2..14).contains(&x) && (3..13).contains(&y) => {
+                "quilt" if (2..14).contains(&x) && (3..13).contains(&y) => {
                     if (x + y) % 4 == 0 {
                         [196, 174, 236, 255]
                     } else {

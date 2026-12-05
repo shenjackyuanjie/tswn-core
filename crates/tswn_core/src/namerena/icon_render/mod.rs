@@ -258,23 +258,25 @@ pub fn render_icon_b64_from_name(name: &str) -> String {
     format!("data:image/png;base64,{}", base64_encode(&render_icon_png_from_name(name)))
 }
 
-/// 通过名称获取 RGBA 像素。普通图标为 16×16，咦的徽章为 32×32。
+/// 通过名称获取 RGBA 像素。普通图标为 16×16，Boss `咦@!` 的徽章为 32×32。
+///
+/// 仅当名称携带 `@!`（如 `咦@!`、`咦@!+...`、`md5@!`）或命中内部衍生物图标键时才使用
+/// Boss 徽章；与 Boss 同名的普通角色（如 `咦`、`咦@红队`、`md5`）始终走 16×16 常规图标生成。
 pub fn render_icon_vec_from_name(name: &str) -> Vec<u8> {
-    // Squall Boss 与同名队伍角色共用程序生成图标；smdd（曙光）固定使用 nan@nan 的图标。
-    if name == "咦" || name == "咦@" || name.starts_with("咦@") {
+    let boss_base = name
+        .split_once('@')
+        .filter(|(_, modifiers)| modifiers.split(['@', '+']).next() == Some("!"))
+        .map(|(base, _)| base);
+    if boss_base == Some("咦") {
         return YI_ICON.to_vec();
     }
     // MD5大作战的拼图徽章只绑定 Boss 修饰符。
-    if name
-        .split_once('@')
-        .is_some_and(|(base, modifiers)| base == "md5" && modifiers.split(['@', '+']).next() == Some("!"))
-    {
+    if boss_base == Some("md5") {
         return md5_icon();
     }
-    let mapped = name
-        .split_once('@')
-        .filter(|(_, modifiers)| modifiers.split(['@', '+']).next() == Some("!"))
-        .and_then(|(base, _)| match base {
+    // Squall Boss 与同名队伍角色共用程序生成图标；smdd（曙光）固定使用 nan@nan 的图标。
+    let mapped = boss_base
+        .and_then(|base| match base {
             "rc" => Some("RbCl@RbCl"),
             "ReturnVoid" => Some("涵虚@涵虚"),
             "Squall" => Some("Squall@Squall"),

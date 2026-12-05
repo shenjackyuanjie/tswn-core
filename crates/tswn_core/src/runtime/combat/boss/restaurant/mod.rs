@@ -92,12 +92,18 @@ impl CombatRuntime {
         }
     }
     pub fn is_restaurant(&self, id: EntityIdx) -> bool { self.is_rosmontic_boss(id, ID) }
+    /// 判断实体是否为会员制餐厅 Boss 本体、其烹饪出的菜品或内部虚拟厨师（均要求归属餐厅 Boss 本体）。
     pub fn is_restaurant_actor(&self, id: EntityIdx) -> bool {
         self.is_restaurant(id)
-            || self
-                .entities
-                .get(id)
-                .is_some_and(|e| e.template.id_key_name == DISH || e.template.id_key_name == CHEF)
+            || self.entities.get(id).is_some_and(|e| {
+                ((e.runtime.is_minion() && e.template.id_key_name == DISH) || e.template.id_key_name == CHEF)
+                    && self.is_restaurant(e.runtime.root_owner)
+            })
+    }
+
+    /// 判断实体是否为会员制餐厅内部虚拟厨师（要求归属餐厅 Boss 本体，不误伤普通同名玩家）。
+    pub fn is_restaurant_chef(&self, entity: &crate::runtime::combat::EntityRecord) -> bool {
+        entity.template.id_key_name == CHEF && self.is_restaurant(entity.runtime.root_owner)
     }
     pub fn restaurant_state(&mut self, id: EntityIdx) -> &mut RestaurantRuntime {
         self.ros_state(id).restaurant.get_or_insert_with(Default::default)
@@ -133,7 +139,7 @@ impl CombatRuntime {
         if self.restaurant_bosses.is_empty() {
             return;
         }
-        for (chef, entity) in self.entities.iter().filter(|(_, e)| e.template.id_key_name == CHEF) {
+        for (chef, entity) in self.entities.iter().filter(|(_, e)| self.is_restaurant_chef(e)) {
             let chef = chef.0 as usize;
             let owner = entity.runtime.root_owner.0 as usize;
             for event in &mut updates.updates {

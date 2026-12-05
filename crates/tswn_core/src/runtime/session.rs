@@ -185,7 +185,7 @@ impl RuntimeRunner {
         let entity_idx = EntityIdx(id.try_into().ok()?);
         let entity = self.runtime.entities.get(entity_idx)?;
         // 虚拟厨师仅参与内部结算，不进入角色栏、回放或属性查询。
-        if entity.template.id_key_name == "restaurant-chef" {
+        if self.runtime.is_restaurant_chef(entity) {
             return None;
         }
         Some(self.snapshot_entity(entity_idx, entity))
@@ -196,7 +196,7 @@ impl RuntimeRunner {
         self.runtime
             .entities
             .iter()
-            .filter(|(_, entity)| entity.template.id_key_name != "restaurant-chef")
+            .filter(|(_, entity)| !self.runtime.is_restaurant_chef(entity))
             .map(|(entity_idx, entity)| self.snapshot_entity(entity_idx, entity))
             .collect()
     }
@@ -403,7 +403,10 @@ fn status_labels(entity: &EntityRecord) -> Vec<String> {
             if s.divine_turns > 0 {
                 push_status_label(&mut labels, format!("神现 {}", s.divine_turns));
             }
-            if s.charged_skill.is_some() && matches!(entity.template.name.as_str(), "flandre" | "yuyuko") {
+            if s.charged_skill.is_some()
+                && entity.runtime.flags.contains(PlayerKindFlags::BOSS)
+                && matches!(entity.template.name.as_str(), "flandre" | "yuyuko")
+            {
                 push_status_label(&mut labels, "蓄力");
             }
             if s.dream > 0 {
@@ -414,7 +417,7 @@ fn status_labels(entity: &EntityRecord) -> Vec<String> {
                     &mut labels,
                     format!(
                         "{} {}",
-                        if entity.template.name == "yukari" {
+                        if entity.runtime.flags.contains(PlayerKindFlags::BOSS) && entity.template.name == "yukari" {
                             "四重结界"
                         } else {
                             "二重结界"
