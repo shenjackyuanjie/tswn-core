@@ -496,6 +496,120 @@ fn terminal_plain_action_skips_recover_newline_and_post_action_chain() {
     );
 }
 
+/// 真实对局回归：吞噬获得的隐匿 lane 追加在待发背刺之后，吞掉本回合的强制背刺。
+///
+/// 输入来自 `old.txt` 的对拍样本（未使用 DIY）：
+/// 回合 12 潜行标记 sensechat，回合 14 反弹击杀 gpt-4-turbo-preview 触发吞噬并获得隐匿，
+/// 回合 16 本应强制背刺却变成普通攻击；回合 17 待发被伤害识破，回合 20-21 重新潜行后恢复。
+#[test]
+fn plain_merge_gained_hide_swallows_forced_assassinate_in_real_battle() {
+    let raw = "Gotta_Say_It #5L07N4HG5@Shabby_fish\nOh_Boy #NRCrWbQks@Shabby_fish\n\n\
+               gpt-4-turbo-preview #XZLsy9zJg@Shabby_fish\nsensechat-medical-v4 #IAopfMeSv@Shabby_fish";
+    let config = default_custom_runtime_import_config().expect("default runtime profile should build");
+    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw(raw.to_owned(), config)
+        .expect("real-battle assassinate regression runner should construct");
+    let killer = EntityIdx(0);
+    let hidden_victim = 2u32;
+    let pending_target = 3u32;
+
+    let mut events: Vec<(String, u32, u32)> = Vec::new();
+    let mut merge_state: Option<(bool, bool)> = None;
+    let mut rounds = 0u32;
+    loop {
+        rounds += 1;
+        let outcome = runner.run_round();
+        if let Some(frame) = &outcome.frame {
+            for update in &frame.updates.updates {
+                events.push((update.message.to_string(), update.caster as u32, update.target as u32));
+                if update.message == "[0][吞噬]了[1]" && update.caster as u32 == killer.0 && update.target as u32 == hidden_victim
+                {
+                    let runtime = runner.runtime();
+                    let entity = runtime.entities.get(killer).expect("killer should exist");
+                    let pending_alive = entity.runtime.assassinate.is_some();
+                    let order = entity.template.skills.pre_action_order();
+                    let lane_position = |export: &str| {
+                        order.iter().copied().position(|lane| {
+                            entity
+                                .template
+                                .skills
+                                .skills()
+                                .get(lane)
+                                .and_then(|id| runtime.registry.skill(*id))
+                                .is_some_and(|skill| skill.export_name.as_str() == export)
+                        })
+                    };
+                    let assassinate = lane_position(BuiltinActiveSkill::Assassinate.export_name());
+                    let hide = lane_position(DEFAULT_CORE_HIDE_SKILL_EXPORT);
+                    let hide_after_assassinate =
+                        matches!((assassinate, hide), (Some(assassinate), Some(hide)) if hide > assassinate);
+                    merge_state = Some((pending_alive, hide_after_assassinate));
+                }
+            }
+        }
+        if outcome.winner_team.is_some() {
+            break;
+        }
+        assert!(rounds < 64, "real-battle assassinate regression should end within 64 rounds");
+    }
+
+    let mark = events
+        .iter()
+        .position(|(message, caster, target)| message == "[0][潜行]到[1]身后" && *caster == killer.0 && *target == pending_target)
+        .expect("killer should mark the pending target");
+    let merge = events
+        .iter()
+        .position(|(message, caster, target)| message == "[0][吞噬]了[1]" && *caster == killer.0 && *target == hidden_victim)
+        .expect("killer should merge the hidden victim");
+    assert!(merge > mark, "merge must happen while the marked backstab is still pending");
+    assert!(
+        !events[mark..merge]
+            .iter()
+            .any(|(message, caster, _)| message == "[0]发动[背刺]" && *caster == killer.0),
+        "the marked backstab must not fire before the merge"
+    );
+
+    let (pending_alive, hide_after_assassinate) = merge_state.expect("merge frame should expose killer state");
+    assert!(pending_alive, "the merge must leave the assassinate pending record alive");
+    assert!(
+        hide_after_assassinate,
+        "newly merged hide lane must sit after the pending assassinate lane"
+    );
+
+    // 吞噬后的第一次行动不是背刺：强制出手被隐匿 lane 吞掉。
+    let next_action = events[merge..]
+        .iter()
+        .position(|(message, caster, _)| {
+            *caster == killer.0 && message != "\n" && message != "[0][吞噬]了[1]" && message != "[0]属性上升"
+        })
+        .expect("killer should act again after the merge");
+    assert_eq!(
+        events[merge + next_action].0,
+        "[0]发起攻击",
+        "the swallowed turn should fall back to a normal action"
+    );
+
+    // 之后待发被伤害识破；重新潜行时 lane 已回到隐匿之后，强制背刺恢复。
+    let broken = events
+        .iter()
+        .position(|(message, caster, _)| message == "[0]的[潜行]被识破" && *caster == killer.0)
+        .expect("damage should break the pending assassinate");
+    let rematch = events
+        .iter()
+        .enumerate()
+        .skip(broken)
+        .find(|(_, (message, caster, target))| {
+            message == "[0][潜行]到[1]身后" && *caster == killer.0 && *target == pending_target
+        })
+        .map(|(index, _)| index)
+        .expect("killer should mark again after the break");
+    assert!(
+        events[rematch..]
+            .iter()
+            .any(|(message, caster, _)| message == "[0]发动[背刺]" && *caster == killer.0),
+        "the forced backstab should recover after the pending record is cleared"
+    );
+}
+
 #[test]
 fn ordinary_action_does_not_create_empty_boss_state() {
     let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
