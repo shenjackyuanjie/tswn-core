@@ -37,6 +37,12 @@ struct TeamEliminations {
     last: Vec<usize>,
 }
 
+/// 一次只读席位选目暂时移出的其他存活队伍及原有的跨队顺序。
+pub struct TargetingView {
+    hidden: smallvec::SmallVec<[(usize, Vec<EntityIdx>); 4]>,
+    flat: smallvec::SmallVec<[EntityIdx; 16]>,
+    groups: usize,
+}
 impl PartialEq for WorldArena {
     /// 按战斗语义判定相等：比较行动顺序、各队 roster/存活、扁平顺序、存活队计数、游标与胜者状态；
     /// 忽略派生缓存、瞬态 `winner_views_dirty` 和采样用的淘汰记录。
@@ -421,6 +427,45 @@ impl WorldArena {
         view
     }
 
+    /// 在当前战场内短暂切到双队只读视图，只移动其他队的存活列表。调用方选目后恢复。
+    pub fn begin_targeting_duel(&mut self, actor: usize, target: usize) -> TargetingView {
+        let mut view = TargetingView {
+            hidden: smallvec::SmallVec::new(),
+            flat: smallvec::SmallVec::new(),
+            groups: self.alive_group_count,
+        };
+        let mut visible = 0;
+        for (i, team) in self.team_alive.iter_mut().enumerate() {
+            if team.is_empty() {
+                continue;
+            }
+            if i == actor || i == target {
+                visible += 1;
+            } else {
+                view.hidden.push((i, std::mem::take(team)));
+            }
+        }
+        if !view.hidden.is_empty() {
+            view.flat.extend_from_slice(&self.flat_alive);
+            let first = self.team_alive.get(actor).map_or(&[][..], Vec::as_slice);
+            let second = self.team_alive.get(target).map_or(&[][..], Vec::as_slice);
+            self.flat_alive.retain(|id| first.contains(id) || second.contains(id));
+        }
+        self.alive_group_count = visible;
+        view
+    }
+    pub fn end_targeting_duel(&mut self, view: TargetingView) {
+        self.alive_group_count = view.groups;
+        if view.hidden.is_empty() {
+            return;
+        }
+        self.flat_alive.clear();
+        self.flat_alive.extend_from_slice(&view.flat);
+        for (index, team) in view.hidden {
+            self.team_alive[index] = team;
+        }
+    }
+
     /// 返回跨队扁平存活顺序切片。
     pub fn flat_alive(&self) -> &[EntityIdx] { &self.flat_alive }
 
@@ -619,6 +664,25 @@ impl WorldArena {
 mod tests {
     use super::*;
     use crate::runtime::{EntityArena, PlayerTemplate};
+
+    #[test]
+    fn temporary_target_view_preserves_interleaved_order_and_restores_world() {
+        let entities = EntityArena::from_templates(vec![
+            PlayerTemplate::new(1, "a", 2, 10, 3),
+            PlayerTemplate::new(2, "b", 0, 10, 3),
+            PlayerTemplate::new(3, "c", 1, 10, 3),
+            PlayerTemplate::new(4, "d", 0, 10, 3),
+        ]);
+        let mut world = WorldArena::from_entities(&entities);
+        let before = world.clone();
+        for (actor, target) in [(0, 2), (1, 0), (1, 2), (0, 9)] {
+            let expected = before.targeting_duel(actor, target);
+            let saved = world.begin_targeting_duel(actor, target);
+            assert_eq!(world, expected);
+            world.end_targeting_duel(saved);
+            assert_eq!(world, before);
+        }
+    }
 
     #[test]
     fn entity_winner_scan_does_not_replace_alive_view_result() {

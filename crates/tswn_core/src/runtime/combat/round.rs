@@ -1243,10 +1243,9 @@ impl CombatRuntime {
         if team == actor_team {
             return None;
         }
-        let view = self.world.targeting_duel(actor_team, team);
-        let original = std::mem::replace(&mut self.world, view);
+        let view = self.world.begin_targeting_duel(actor_team, team);
         let selected = self.select_plain_default_attack_target(actor, smart);
-        self.world = original;
+        self.world.end_targeting_duel(view);
         selected.filter(|id| self.entities.get(*id).is_some_and(|e| e.runtime.team == team))
     }
 
@@ -1282,10 +1281,9 @@ impl CombatRuntime {
         if team == actor_team {
             return PreparedTargetList::new();
         }
-        let view = self.world.targeting_duel(actor_team, team);
-        let original = std::mem::replace(&mut self.world, view);
+        let view = self.world.begin_targeting_duel(actor_team, team);
         let mut selected = self.select_planned_targets(actor, skill, smart);
-        self.world = original;
+        self.world.end_targeting_duel(view);
         selected.retain(|id| self.entities.get(*id).is_some_and(|e| e.runtime.team == team));
         let Some(first) = selected.first().copied() else {
             return selected;
