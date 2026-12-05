@@ -2,6 +2,27 @@
 //!
 //! 与 [`super::skills::boss`]（Boss 技能的三个 match 派发）是不同层次：这里是单只
 //! Boss 或机制家族的专属实现，`skills/boss.rs` 是「技能 → Boss 技能」的派发逻辑。
+//!
+//! # 普通对局隔离约定
+//!
+//! 新增或移植 Boss 机制时，必须遵守以下四条边界，避免影响非 Boss 对战或同名普通角色：
+//!
+//! 1. **身份判定不唯名字**：Boss 专属行动、防御、免伤、状态修正和模型投影必须同时校验
+//!    [`crate::runtime::PlayerKindFlags::BOSS`]；Boss 召唤物／衍生物必须校验
+//!    [`crate::runtime::PlayerRuntime::is_minion`] 与归属 Boss 身份或专属运行态（如 `baixie`、
+//!    `quilt_minion`、`rosmontic`、`root_owner`），严禁只用 `template.name == ...` 或裸
+//!    `id_key_name` 判断。[`CombatRuntime::compute_has_boss_entities`] 同样只看 `BOSS` 标记与
+//!    `runtime.boss.is_some()`。
+//! 2. **热路径由 `has_boss_entities` 守卫**：共享执行链（`round/mod.rs`、`attack.rs`、
+//!    `defense.rs`、`passive.rs` 等）在进入 Boss 钩子前应先检查 `self.has_boss_entities`，
+//!    确保纯普通对局零额外遍历、零额外随机数消耗。
+//! 3. **禁止对任意目标触发懒分配探查**：[`crate::runtime::PlayerRuntime::boss_mut`] 与
+//!    `PlayerRuntime` 的 `DerefMut` 都会懒分配 `Box<BossRuntimeExt>`。行动前后、受击、驱散、
+//!    净化、死亡等跨实体钩子若只是检查或修改已有状态，必须显式使用
+//!    `entity.runtime.boss.as_deref_mut()`，防止在含 Boss 的混合对局里给普通角色分配空扩展。
+//! 4. **不改写普通对局共享基线**：普通技能的数值上限（例如蓄力固定 +32 MP 与行动后恢复 +16 MP
+//!    无 100 封顶、能量药水封顶 [`crate::runtime::MAGIC_POINT_CAP`]）、名字图标的 `@!` 修饰符规则以及
+//!    `BattleModelState` 投影语义都属于主线基线，移植或新增 Boss 时必须逐项核对，不得顺带覆盖。
 
 // 故障 AI 按实际操作日志反应。
 pub mod cirno;

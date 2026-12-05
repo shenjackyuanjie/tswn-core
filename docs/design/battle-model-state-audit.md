@@ -35,8 +35,8 @@
 原名字、id_key_name、clan_name、display_name 不出现在模型状态中。`ModelIdentity` 保存：
 
 - 阵营相等关系的局内编号；编号只用于关系，不是名字编码。
-- 内置 Boss 种类和名字决定的主动触发次数。
-- BOOST 免疫阈值，以及各类 Boss 状态免疫阈值。
+- 内置 Boss 种类和名字决定的主动触发次数（仅当实体 `kind` 带有 `PlayerKindFlags::BOSS` 时填充，同名普通角色为 `None` / `0`）。
+- BOOST 免疫阈值（仅当实体 `kind` 带有 `PlayerKindFlags::BOOST` 时填充），以及各类 Boss 状态免疫阈值（仅 `BOSS` 实体填充，非 Boss 一律为 `0`）。
 
 已经存在的召唤模板投影成 `ModelTemplate`。延迟蓝图使用引擎同一个纯计算入口预览，保留派生技能顺序、属性和构造参数，但不写 entity slot、不消耗战斗 RNG。蓝图计算中使用的名字派生随机化只产生机制属性，不导出其随机流或名字哈希。
 

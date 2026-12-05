@@ -13,6 +13,7 @@
 
 ### Boss 挑战与回放语义
 
+- **普通对局兼容性与 Boss 隔离收紧（同步上游）**：恢复蓄力固定回复 32 MP 与行动后回复 16 MP 不受 100 MP 封顶的普通对局规则（能量药水仍封顶 100），并按真实 `BOSS` 身份/召唤物运行态派发 Boss 行动；收紧 `quilt_post_action`、`minion_state_mut` 等跨实体钩子以避免通过 `DerefMut` 为普通角色懒分配空 `BossRuntimeExt`，收紧 `icon_render`、`show-wasm.js`、`battle_icon_key`、`restaurant-chef`/`restaurant-dish` 与 `BattleModelState` 的身份门禁，并统一让挑战 Boss 选择器走 `loadBattleIcon` 展示自定义 Emoji/原图徽章。
 - **新增挑战 Boss 与徽章修复**：Core 在 `0.8.0` 之后陆续接入东方系列 Boss（琪露诺、迷迭香、露米娅、灵梦、魔理沙、红魔馆、妖梦/幽幽子、八云蓝、蕾蒂/橙/芙兰）以及八云紫、天童爱丽丝、FOX 小队、RABBIT 小队、RC 与涵虚；修正「咦」32×32 徽章的 PNG / Base64 / RGBA 编码尺寸。
 - **KODU16 扩展 Boss 与机制**：移植海虎黑暗地狱与亚飞Ⅲ（`magnetic` / `magnetic_hell` / `magnetic_ironbird`），新增受敌方操作触发的故障 AI（`robot@!`）、新增「MD5大作战」（`md5@!`，复刻网页版八技能优先级链、守方反应链与拼图徽章），以及「会员制餐厅」（`会员制餐厅@!`，通过 `tswn_skill_capture` 过程宏捕获技能调用参数并同源重放喂菜，见 [餐厅说明](docs/boss-restaurant.md)）。
 - **Boss 台词回放对齐**：Core、`tswn_py` 与 `tswn_wasm` 在 `BattleTone` / `ReplayTone` 中正式启用 `dialogue` 语气并将 Boss 台词独立分行（Squall 预告与普攻同步恢复换行），前端与 Python 回放消费者可统一按 `dialogue` 样式渲染。

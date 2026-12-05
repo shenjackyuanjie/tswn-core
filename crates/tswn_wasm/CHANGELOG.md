@@ -23,6 +23,7 @@
 
 ### 战报与触屏操作
 
+- 收紧 `show-wasm.js` 中 `loadBattleIcon` / `resolveCustomBattleIcon` 的自定义图标匹配：仅对 `@!` Boss（`clever@!`、`robot@!`、`会员制餐厅@!`、`quilt@!`、`md5@!`、`咦@!`）及精确内部衍生物键使用 Emoji 或原图徽章，避免劫持普通同名角色；同时将 `show.js` 的挑战 Boss 选择器统一接入 `loadBattleIcon`。
 - 回放页按 Core 提供的 `dialogue` 语气显示 Boss 台词，后退和重播时沿用同一份行和片段。
 - 适配 KODU16 专属 Boss 展示：会员制餐厅菜品配方与 122 种厨艺读音悬停说明、MD5大作战顶栏五项属性展示，以及评分/胜率测试页顶栏随进度切换当前被测组。
 - 手机版为播放按钮留出独立空间，战报随播放滚动；回放结束后结算表提供「再播一次」和「重新输入」。

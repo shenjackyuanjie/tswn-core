@@ -81,6 +81,15 @@ PRE_DEFEND 使用 `Atp`，POST_DEFEND 使用 `Damage`；选择匹配阶段的 ge
 
 这些能力检查用于组织同进程扩展的访问边界，具体授予范围取决于上下文方法。例如 Skill/State 的跨实体读取按队伍关系检查，EffectContext 的额外实体访问使用它自己的规则。
 
+## Boss 钩子与普通对局的隔离约束
+
+Boss 专属机制（位于 `runtime/combat/boss/`，派发层在 `runtime/combat/skills/boss.rs`）会接入行动前后、防御、受伤、驱散、死亡与复活等共享阶段。为确保 Boss 机制不影响非 Boss 对局或与 Boss 同名的普通角色，代码遵守四条硬约束：
+
+1. **以身份标记或专属运行态为准，不唯名字判定**：Boss 本体必须校验 `PlayerKindFlags::BOSS`，Boss 召唤物必须校验 `is_minion()` 与归属 Boss 身份或专属运行态（如 `baixie`、`quilt_minion`、`rosmontic`、`root_owner`）。`CombatRuntime::compute_has_boss_entities` 同样只看 `BOSS` 标记与 `runtime.boss.is_some()`，不扫描 `template.name`。
+2. **热路径由 `has_boss_entities` 快速跳过**：纯普通对局中，行动前后、防御、受伤与回蓝倍率等钩子先经 `self.has_boss_entities` 短路，既零开销也绝不额外消费 RNG。
+3. **只查改已有状态，不滥用 `boss_mut()` 或 `DerefMut`**：`PlayerRuntime::boss_mut()` 与 `DerefMut` 都会懒分配 `Box<BossRuntimeExt>`。跨实体的共享钩子（如 `quilt_post_action`、`minion_state_mut`、`begin_squall_action`、`record_smdd_hit`、`pcb_child_died`、`dispel_rosmontic_into`、`dispel_squall_effects`、`ros_cleanse`）只能通过 `entity.runtime.boss.as_deref_mut()` 访问既有扩展，避免在含 Boss 的混合局中给普通角色挂载空扩展。
+4. **共享基线独立于 Boss 移植**：蓄力返蓝（+32）与行动后自然恢复（+16）均无 100 封顶，能量药水上限（`MAGIC_POINT_CAP = 100`）、图标 `@!` 修饰符规则以及 `BattleModelState` 身份投影都按主线规则独立维护，不得随 Boss 改动一并覆盖。
+
 ## 一个可运行的低层例子
 
 下面展示“行动前给自己恢复 1 点”的完整接入步骤，采用最小模板，便于单独研究 hook。

@@ -2,6 +2,13 @@
 
 ## 未发布
 
+### 普通对局兼容性与 Boss 隔离（同步上游）
+
+- 恢复蓄力固定回复 32 MP 与行动后自然回复 16 MP 的规则（均不受 100 MP 封顶）；豹星拜谢仍使蓄力/能量药水增量减半且非 Boss 对局由 `has_boss_entities` 直接短路，能量药水仍按 `MAGIC_POINT_CAP`（100）封顶。
+- Boss 专属行动与扫描按 `PlayerKindFlags::BOSS` 或专属运行态触发，`compute_has_boss_entities` 不再扫描原始名字；与 Boss 或衍生物同名的普通角色保持常规行动规则与 `has_boss_entities == false`。
+- 收紧 `quilt_post_action` / `minion_state_mut` 的 `boss.as_deref_mut()` 访问（消除普通角色经由 `DerefMut` 懒分配空 `BossRuntimeExt`），补充 `tiger`/`xjy` 猎豹的 `is_minion()` 校验、`rc`/`ReturnVoid`/`会员制餐厅` 召唤物与虚拟厨师的 `root_owner` 校验、`hong`/`remilia`/`tigershark`/`yukari`/`flandre`/`yuyuko` 的 `BOSS` 门禁，以及 `battle_icon_key` 对普通同名玩家的隔离。
+- 收紧 `icon_render` 中「咦」32×32 与被子像素徽章仅匹配 `@!` Boss 身份及精确内部召唤物键，并为 `BattleModelState` 身份投影补充 `BOSS`/`BOOST` 标记门禁；补充 `boss/mod.rs`、`skills-and-hooks.md` 与 `battle-model-state-audit.md` 隔离约定及防御性回归测试。
+
 ### 多方混战与对局边界采样
 
 - **混战名次概率表**：新增 `cli_api::rank_distribution`、`RankDistributionSession` 及 `tswn-cli bench rank-distribution`。一次采样返回所有输入队伍各名次的场数与百分比，支持分批追加场次。胜者列第一，其余队伍按最后一次全队离场先后排名（计入召唤物与复活），特殊机制提前判胜时其余存活队伍并列，未决场次计入百分比分母而不计入名次。
