@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { startLiveRate } from "../examples/show-live-rate.js";
 import { chartSvg, createRateChart } from "../examples/show-rate-chart.js";
 import { rateTeams } from "../examples/show-rate-summary.js";
-import { multiRateRadar, multiRateRows } from "../examples/show-rate-multi.js";
+import { createMultiRateChart, multiRateRadar, multiRateRows } from "../examples/show-rate-multi.js";
 import { multiRateLineSvg } from "../examples/show-rate-lines.js";
 
 function fixture() {
@@ -83,12 +83,13 @@ function chartFixture() {
   const markers = {}, ticks = {}, caption = {};
   const parts = { ".rate-series": series, ".rate-markers": markers, ".rate-ticks": ticks };
   const svg = { querySelector: key => parts[key], createSVGPoint: () => ({}) };
-  const badges = [0, 1].map(() => ({ style: { setProperty() {}, removeProperty() {} }, classList: { toggle() {} } }));
+  const teams = ["甲", "乙"].map(name => [{ name, icon: "" }]);
+  const badges = teams.map(() => ({ style: { setProperty() {}, removeProperty() {} }, classList: { toggle() {} } }));
   const progress = {}, unresolved = {};
   const summary = { querySelector: key => key === "small" ? unresolved : progress, querySelectorAll: () => badges };
   const elements = { ".rate-plot": { firstElementChild: svg }, ".rate-caption": caption, ".rate-save": {},
     ".rate-chart-nav input": {}, ".rate-follow": {}, ".rate-chart-window": {}, ".rate-summary": summary };
-  const chart = createRateChart({ querySelector: key => elements[key] }, 75, () => {});
+  const chart = createRateChart({ querySelector: key => elements[key] }, 75, () => {}, teams);
   return { chart, markers, caption, coords, series, ticks, badges, progress, unresolved };
 }
 
@@ -185,6 +186,53 @@ test("多队折线按所选队伍和实际回合画点，未决的排名期望�
   assert.deepEqual([...rank.matchAll(/<polyline points="([^"]+)"/g)].map(match => match[1]), ["44.00,76.00", "327.00,16.00"]);
   assert.doesNotMatch(rank, /data-cursor="4"/);
   assert.doesNotMatch(multiRateLineSvg(points, 2, 1, "rank", 3, theme, true), /data-cursor="8"/);
+});
+
+test("密集的多人折线悬停到历史回合并高亮，快退后清除失效的提示", () => {
+  const marker = { setAttribute(name, value) { this[name] = value; } };
+  const svg = {
+    querySelector: () => marker,
+    createSVGPoint: () => ({ matrixTransform() { return this; } }),
+    getScreenCTM: () => ({ inverse() {} }),
+  };
+  const buttons = ["win-line", "rank-line"].map(mode => ({ dataset: { mode }, setAttribute() {} }));
+  const note = {};
+  const bars = { querySelector: () => svg, style: { setProperty() {} } };
+  const parts = { ".rate-multi-progress": {}, ".rate-multi-axis": {}, ".rate-multi-bars": bars, ".rate-multi-note": note };
+  const host = { querySelector: name => name === ".rate-summary" ? {
+    querySelector: name => parts[name], querySelectorAll: () => buttons,
+  } : {} };
+  const seeks = [];
+  const teams = ["甲", "乙", "丙"].map(name => [{ name, icon: "" }]);
+  const chart = createMultiRateChart(host, 100, teams, cursor => seeks.push(cursor));
+  const points = Array.from({ length: 32 }, (_, i) => ({
+    cursor: i * 5, round: i * 3, completed: 100, unresolved: i === 6 ? 100 : 0,
+    wins: [i + 10, 54, 36 - i], rankSums: [150, 200, 250],
+  }));
+  const pointer = index => ({ clientX: 44 + 283 * index / 31, clientY: 76, target: {
+    closest: selector => selector === ".rate-multi-line svg" ? svg : null,
+  } });
+  chart.render(points, points.length, "", null);
+  buttons[0].onclick();
+  assert.equal((bars.innerHTML.match(/data-cursor=/g) ?? []).length, 1);
+  bars.onpointermove(pointer(8));
+  assert.equal(note.textContent, "第 24 回合 · 获胜概率 18.00%");
+  assert.equal(marker.visibility, "visible");
+  bars.onclick({ ...pointer(8), detail: 1 });
+  assert.deepEqual(seeks, [40]);
+  bars.onpointerleave();
+  assert.match(note.textContent, /^第 93 回合/);
+  assert.equal(marker.visibility, "hidden");
+
+  buttons[1].onclick();
+  bars.onpointermove(pointer(6));
+  assert.equal(note.textContent, "第 18 回合 · 排名期望 暂无名次");
+  assert.equal(marker.visibility, "hidden");
+  bars.onpointermove(pointer(22));
+  assert.equal(note.textContent, "第 66 回合 · 排名期望 1.50");
+  assert.equal(marker.visibility, "visible");
+  chart.render(points, 3, "", null);
+  assert.match(note.textContent, /^第 6 回合/);
 });
 
 test("同一回合先报告进度，采满才画点；旧节点在采样时保持原位", () => {

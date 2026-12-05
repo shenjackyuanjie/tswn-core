@@ -1,6 +1,6 @@
 import { escapeHtml } from "./show-utils.js";
 import { createRateGif } from "./show-rate-gif.js";
-import { cursorAtLinePoint, formatMultiRate as formatRate, metricTitle, multiRateLineSvg, ratePointValue, roundTitle } from "./show-rate-lines.js";
+import { formatMultiRate as formatRate, lineIndexAtPointer, markInspectedLinePoint, metricTitle, multiRateLineSvg, ratePointValue, roundTitle } from "./show-rate-lines.js?v=20261205-line-hover";
 
 const lineColor = "#2484e4";
 
@@ -236,6 +236,7 @@ export function createMultiRateChart(host, samples, teams, seek) {
   let selectedTeam = 0;
   let history = [];
   let length = 0;
+  let inspectedIndex = null;
   let point = null;
   let problem = "";
   let disposed = false;
@@ -252,11 +253,18 @@ export function createMultiRateChart(host, samples, teams, seek) {
     if (!exporting) save.textContent = mode.endsWith("-line") ? "导出 PNG" : "导出 GIF";
   }
 
+  function updateNote(metric, svg) {
+    const inspected = inspectedIndex === null ? null : history[inspectedIndex];
+    const value = inspected ? ratePointValue(inspected, selectedTeam, metric) : null;
+    markInspectedLinePoint(svg, inspected?.round, point?.round, value, metric, teams.length);
+    note.textContent = inspected ? `${roundTitle(inspected.round)} · ${metricTitle(metric)} ${formatRate(value, metric)}`
+      : point ? pointSummary(point, metric) : problem ? "" : "正在采样开局胜率…";
+  }
+
   function draw() {
     const [metric, kind] = mode.split("-");
     for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
     updateExportButton();
-    note.textContent = point ? pointSummary(point, metric) : problem ? "" : "正在采样开局胜率…";
     if (kind === "line") {
       const name = teamNames(teams[selectedTeam]);
       const value = point ? " · " + formatRate(ratePointValue(point, selectedTeam, metric), metric) : "";
@@ -265,8 +273,10 @@ export function createMultiRateChart(host, samples, teams, seek) {
       const picker = '<div class="rate-multi-picker" role="group" aria-label="选择队伍">' +
         teams.map((members, index) => teamButton(members, index, index === selectedTeam)).join("") + '</div>';
       bars.innerHTML = picker + '<div class="rate-multi-line">' + multiRateLineSvg(history, length, selectedTeam, metric, teams.length, theme, true) + '</div>';
+      updateNote(metric, inspectedIndex === null ? null : bars.querySelector(".rate-multi-line svg"));
       return;
     }
+    updateNote(metric);
     const radar = kind === "radar";
     const rows = multiRateRows(teams, point, metric, Boolean(radar));
     const radarView = radar ? multiRateRadar(rows, metric, { aliveTeams: point?.aliveTeams, interactive: true }) : null;
@@ -289,19 +299,34 @@ export function createMultiRateChart(host, samples, teams, seek) {
     }).join("");
   }
   for (const button of buttons) {
-    button.onclick = () => { mode = button.dataset.mode; draw(); };
+    button.onclick = () => { mode = button.dataset.mode; inspectedIndex = null; draw(); };
   }
+  bars.onpointermove = event => {
+    if (!mode.endsWith("-line")) return;
+    const svg = event.target.closest(".rate-multi-line svg");
+    const index = lineIndexAtPointer(svg, event, history, length);
+    if (index === inspectedIndex) return;
+    inspectedIndex = index;
+    updateNote(mode.split("-")[0], svg ?? bars.querySelector(".rate-multi-line svg"));
+  };
+  bars.onpointerleave = () => {
+    if (inspectedIndex === null) return;
+    inspectedIndex = null;
+    updateNote(mode.split("-")[0], bars.querySelector(".rate-multi-line svg"));
+  };
   bars.onclick = event => {
     const team = event.target.closest("[data-team]");
     if (team) {
       selectedTeam = Number(team.dataset.team);
       mode = mode.split("-")[0] + "-line";
+      inspectedIndex = null;
       draw();
       bars.querySelector(`[data-team="${selectedTeam}"]`)?.focus({ preventScroll: true });
     } else if (mode.endsWith("-line")) {
       const svg = event.target.closest(".rate-multi-line svg");
-      const cursor = cursorAtLinePoint(svg, event, history, length);
-      if (cursor != null) seek(cursor);
+      const index = event.detail ? lineIndexAtPointer(svg, event, history, length) : null;
+      const cursor = index === null ? event.target.closest("[data-cursor]")?.dataset.cursor : history[index].cursor;
+      if (cursor != null) seek(Number(cursor));
     }
   };
   bars.onkeydown = event => {
@@ -378,6 +403,7 @@ export function createMultiRateChart(host, samples, teams, seek) {
       const previous = point;
       const previousProblem = problem;
       const historyChanged = history !== points || length !== count;
+      if (history !== points || (inspectedIndex !== null && inspectedIndex >= count)) inspectedIndex = null;
       history = points;
       length = count;
       point = points[count - 1] ?? null;
@@ -396,7 +422,7 @@ export function createMultiRateChart(host, samples, teams, seek) {
       for (const button of buttons) button.onclick = null;
       save.onclick = null;
       save.textContent = "导出 PNG";
-      bars.onclick = bars.onkeydown = null;
+      bars.onclick = bars.onkeydown = bars.onpointermove = bars.onpointerleave = null;
       summary.replaceChildren();
       chart.hidden = false;
     },

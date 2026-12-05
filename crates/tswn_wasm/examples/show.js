@@ -33,7 +33,7 @@ import { BattleDisplay } from "./show-display.js?v=20261202-team-icons";
 import { BattleMetrics } from "./show-metrics.js";
 import { startLiveRate } from "./show-live-rate.js?v=20261202-background";
 import { createRateChart } from "./show-rate-chart.js";
-import { createMultiRateChart } from "./show-rate-multi.js?v=20261202-bar-color";
+import { createMultiRateChart } from "./show-rate-multi.js?v=20261205-line-hover";
 import { rateTeams } from "./show-rate-summary.js?v=20261202-team-icons";
 import { setupRateWindow } from "./show-rate-window.js";
 import { setupBossPicker } from "./show-boss-picker.js";
