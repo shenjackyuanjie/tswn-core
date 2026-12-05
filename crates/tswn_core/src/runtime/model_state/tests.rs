@@ -154,6 +154,29 @@ fn entity_list_order_does_not_replace_action_order_or_team_identity() {
 }
 
 #[test]
+fn plain_players_sharing_boss_or_boost_names_export_no_boss_identity() {
+    for name in ["alice", "mario", "咦", "新纪元", "rc", "ReturnVoid", "quilt", "云剑狄卡敢"] {
+        let runner = RuntimeRunner::new_from_namerena_raw(format!("{name}\n\nopponent\nseed:1")).unwrap();
+        let state = runner.model_state().unwrap();
+        let player = &state.entities.iter().find(|e| e.id == EntityIdx(0)).unwrap().template.identity;
+        assert_eq!(player.boss_kind, None, "普通角色 {name} 不应投影 boss_kind");
+        assert_eq!(player.boss_action_prob_count, 0, "普通角色 {name} 不应投影 Boss 技能数");
+        assert_eq!(player.boost_immune_threshold, 0, "普通角色 {name} 不应投影 BOOST 阈值");
+        assert!(
+            player.immunity.iter().all(|entry| entry.threshold == 0),
+            "普通角色 {name} 不应投影 Boss 免疫阈值"
+        );
+    }
+
+    // 带 @! 的正式加成角色仍保留 BOOST 免疫阈值，但不被当作 Boss。
+    let boost_runner = RuntimeRunner::new_from_namerena_raw("云剑狄卡敢@!\n\nopponent\nseed:1".into()).unwrap();
+    let boost_state = boost_runner.model_state().unwrap();
+    let boost_identity = &boost_state.entities.iter().find(|e| e.id == EntityIdx(0)).unwrap().template.identity;
+    assert_eq!(boost_identity.boss_kind, None);
+    assert_eq!(boost_identity.boost_immune_threshold, 25);
+}
+
+#[test]
 fn builtin_bosses_export_name_derived_mechanics() {
     for name in crate::namerena::BOSS_NAMES {
         let mut runner = RuntimeRunner::new_from_namerena_raw(format!("{name}@!\n\nleft\nright")).unwrap();

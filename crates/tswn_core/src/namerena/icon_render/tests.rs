@@ -79,6 +79,33 @@ fn non_boss_ex_players_use_their_base_name_instead_of_the_bang_badge() {
     assert_eq!(render_icon_vec_from_name("a@!x"), render_icon_vec_from_name("!x"));
 }
 
+#[test]
+fn plain_players_with_boss_names_keep_standard_16x16_icons() {
+    // 所有内置 Boss 名字在不带 @! 或带普通队伍后缀时，必须渲染 16×16 普通程序图标。
+    for boss_name in crate::namerena::BOSS_NAMES {
+        for key in [boss_name.to_owned(), format!("{boss_name}@红队")] {
+            let expected = render_icon_vec(&icon_from_name(parse_sglname(&key)));
+            let actual = render_icon_vec_from_name(&key);
+            assert_eq!(actual.len(), 1024, "普通名字 {key} 必须输出 16×16 RGBA");
+            assert_eq!(actual, expected, "普通名字 {key} 不应命中 Boss 专属徽章");
+        }
+    }
+    // 裸 "咦@" 与带普通队伍后缀的被子内部键名同样走普通 16×16 图标。
+    for key in ["咦@", "quilt-monkey@红队", "quilt-fish@蓝队", "quilt-icon@红队"] {
+        let expected = render_icon_vec(&icon_from_name(parse_sglname(key)));
+        let actual = render_icon_vec_from_name(key);
+        assert_eq!(actual.len(), 1024, "{key}");
+        assert_eq!(actual, expected, "{key}");
+    }
+    // 正式 Boss 身份 "咦@!" 及其带修饰符变体仍返回 32×32 徽章；被子及其内部衍生物键名保持生效。
+    assert_eq!(render_icon_vec_from_name("咦@!"), YI_ICON.to_vec());
+    assert_eq!(render_icon_vec_from_name("咦@!+x"), YI_ICON.to_vec());
+    assert_eq!(render_icon_vec_from_name("quilt@!"), quilt_icon("quilt@!").unwrap());
+    assert_eq!(render_icon_vec_from_name("quilt@!+x"), quilt_icon("quilt@!").unwrap());
+    assert_eq!(render_icon_vec_from_name("quilt-monkey"), quilt_icon("quilt-monkey").unwrap());
+    assert_eq!(render_icon_vec_from_name("quilt-fish"), quilt_icon("quilt-fish").unwrap());
+}
+
 // ── 预期像素数据 (16x16 RGBA, 从 Rust 渲染器输出捕获) ──
 
 /// 第 1 个测试图标的期望 RGBA 输出。

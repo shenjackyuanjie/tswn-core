@@ -52,6 +52,21 @@ fn boss_runtime(name: &str) -> CombatRuntime {
 
 #[test]
 fn plain_boss_names_keep_normal_turns() {
+    let extra_names = [
+        "拜谢",
+        "猴区",
+        "鱼",
+        "猎豹",
+        "小",
+        "大",
+        "菜",
+        "fox",
+        "ribbit",
+        "fox_",
+        "ribbit_",
+        "quilt-monkey",
+        "quilt-fish",
+    ];
     for has_boss in [false, true] {
         let (boss_kind, registry) = boss_test_registry();
         let enemy = if has_boss {
@@ -71,11 +86,19 @@ fn plain_boss_names_keep_normal_turns() {
             ))
         };
         let mut expected = runtime_for_name("plain");
+        assert_eq!(expected.has_boss_entities, has_boss);
         let expected_turn = expected.run_minimal_round_once().unwrap();
         let expected_updates = expected_turn.frame.unwrap().updates;
         assert!(messages_of(&expected_updates).iter().any(|message| message == "[0]发起攻击"));
-        for name in ["拜谢", "testsubject", "smdd", "Shabby_fish", "TigerStar", "咦", "新纪元"] {
+        assert!(expected.entities.get(EntityIdx(0)).unwrap().runtime.boss.is_none());
+
+        for name in crate::namerena::BOSS_NAMES.iter().copied().chain(extra_names) {
             let mut actual = runtime_for_name(name);
+            assert_eq!(actual.has_boss_entities, has_boss, "{name}, has_boss={has_boss}");
+            assert!(
+                actual.scan_plain_boss_action_skills(EntityIdx(0), true).is_none(),
+                "普通角色 {name} 不应进入 Boss 技能扫描"
+            );
             let turn = actual.run_minimal_round_once().unwrap();
             assert_eq!(turn.action, expected_turn.action, "{name}, has_boss={has_boss}");
             assert_eq!(
@@ -84,8 +107,172 @@ fn plain_boss_names_keep_normal_turns() {
                 "{name}, has_boss={has_boss}"
             );
             assert_rng_state_eq(&actual.rng, &expected.rng);
+            assert!(
+                actual.entities.get(EntityIdx(0)).unwrap().runtime.boss.is_none(),
+                "普通角色 {name} (has_boss={has_boss}) 行动后不应被分配 BossRuntimeExt"
+            );
         }
     }
+}
+
+#[test]
+fn plain_entities_never_allocate_boss_runtime_in_boss_battles() {
+    let config = default_custom_runtime_import_config().unwrap();
+    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("Squall@!\n\nalice\nbob\n\nseed:1".into(), config).unwrap();
+    let rt = runner.runtime_mut();
+    assert!(rt.has_boss_entities);
+    assert!(!rt.squall_bosses.is_empty());
+
+    let boss = rt
+        .entities
+        .iter()
+        .find(|(_, entity)| entity.runtime.flags.contains(PlayerKindFlags::BOSS))
+        .unwrap()
+        .0;
+    let plain = rt.entities.iter().find(|(_, entity)| entity.template.name == "alice").unwrap().0;
+    assert!(rt.entities.get(plain).unwrap().runtime.boss.is_none());
+
+    let mut updates = RunUpdates::new();
+    rt.begin_squall_action(plain, &mut updates);
+    rt.begin_return_void_action(plain, &mut updates);
+    rt.begin_rosmontic_action(plain, &mut updates);
+    rt.record_smdd_hit(plain);
+    rt.record_tiger_damage(plain, 25);
+    rt.record_squall_damage(boss, plain, 25);
+    rt.apply_disperse_hit_into(boss, plain, &mut updates);
+    rt.dispel_squall_effects(plain, &mut updates);
+    rt.dispel_rosmontic_into(plain, &mut updates);
+    rt.ros_cleanse(plain);
+    rt.end_return_void_action(plain);
+    rt.end_rosmontic_action(plain, &mut updates);
+    rt.end_pcb_action(plain, &mut updates);
+    rt.quilt_post_action(plain, &mut updates);
+    assert!(rt.minion_state_mut(plain).is_none());
+    rt.try_squall_red(plain, &mut updates);
+    rt.try_squall_burn(plain, &mut updates);
+    assert!(
+        rt.entities.get(plain).unwrap().runtime.boss.is_none(),
+        "普通角色在 Boss 对局中经过行动/受击/驱散/净化后不得懒分配 BossRuntimeExt"
+    );
+
+    // 模拟普通角色阵亡，确认死亡钩子与 pcb_child_died 同样不懒分配 BossRuntimeExt。
+    rt.entities.get_mut(plain).unwrap().runtime.hp = 0;
+    rt.drain_die_hooks_into(plain, &mut updates);
+    assert!(
+        rt.entities.get(plain).unwrap().runtime.boss.is_none(),
+        "普通角色阵亡时不得懒分配 BossRuntimeExt"
+    );
+}
+
+#[test]
+fn plain_boss_and_squad_names_without_bang_stay_ordinary_players() {
+    let squad_inputs = [
+        "fox",
+        "ribbit",
+        "fox1",
+        "ribbit1",
+        "fox_",
+        "ribbit_",
+        "fox@red",
+        "ribbit@blue",
+        "小@rc",
+        "大@rc",
+        "菜@ReturnVoid",
+    ];
+    for name in crate::namerena::BOSS_NAMES.iter().copied().chain(squad_inputs) {
+        let runner = RuntimeRunner::new_from_namerena_raw(format!("{name}\n\nopponent\nseed:1")).unwrap();
+        let rt = runner.runtime();
+        assert_eq!(rt.entities.len(), 2, "普通名字 {name} 不应触发小队整队展开");
+        assert!(!rt.has_boss_entities, "普通名字 {name} 不应开启 has_boss_entities");
+        let player = rt.entities.get(EntityIdx(0)).unwrap();
+        assert!(
+            !player.runtime.flags.contains(PlayerKindFlags::BOSS),
+            "普通名字 {name} 不应获得 BOSS 标记"
+        );
+        assert!(player.runtime.boss.is_none(), "普通名字 {name} 不应初始化 BossRuntimeExt");
+    }
+}
+
+#[test]
+fn plain_leopard_teammate_is_not_treated_as_boss_summon() {
+    let config = default_custom_runtime_import_config().unwrap();
+    let mut runner =
+        RuntimeRunner::from_custom_mixed_namerena_raw("TigerStar@!\n猎豹\n\nalpha\nbeta\n\nseed:1".into(), config.clone())
+            .unwrap();
+    let rt = runner.runtime_mut();
+    let tiger = rt
+        .entities
+        .iter()
+        .find(|(_, e)| e.runtime.flags.contains(PlayerKindFlags::BOSS) && e.template.name == "TigerStar")
+        .unwrap()
+        .0;
+    let plain_leopard = rt
+        .entities
+        .iter()
+        .find(|(_, e)| !e.runtime.is_minion() && e.template.name == "猎豹")
+        .unwrap()
+        .0;
+    assert!(rt.tiger_leopards(tiger).is_empty(), "普通队友「猎豹」不应被识别为猎豹召唤物");
+    let mut updates = RunUpdates::new();
+    rt.tiger_boom(tiger, &mut updates);
+    let teammate = rt.entities.get(plain_leopard).unwrap();
+    assert!(
+        teammate.runtime.alive && teammate.runtime.hp > 0,
+        "普通队友「猎豹」不应被豹星自爆带走"
+    );
+
+    let mut xjy_runner =
+        RuntimeRunner::from_custom_mixed_namerena_raw("新纪元@!\n猎豹\n\nalpha\n\nseed:1".into(), config).unwrap();
+    let xjy_rt = xjy_runner.runtime_mut();
+    let xjy = xjy_rt
+        .entities
+        .iter()
+        .find(|(_, e)| e.runtime.flags.contains(PlayerKindFlags::BOSS) && e.template.name == "新纪元")
+        .unwrap()
+        .0;
+    let plain_xjy_leopard = xjy_rt
+        .entities
+        .iter()
+        .find(|(_, e)| !e.runtime.is_minion() && e.template.name == "猎豹")
+        .unwrap()
+        .0;
+    // 把新纪元血量压低到低于普通队友「猎豹」；若误识别为猎豹召唤物，下一手会强制走换血（Swap）。
+    xjy_rt.entities.get_mut(xjy).unwrap().runtime.hp = 10;
+    xjy_rt.entities.get_mut(plain_xjy_leopard).unwrap().runtime.hp = 300;
+    let mut xjy_updates = RunUpdates::new();
+    xjy_rt.drain_xjy_action_into(xjy, &mut xjy_updates);
+    assert!(
+        !messages_of(&xjy_updates).iter().any(|message| message == "[0]使用[那是因为我就是豹]"),
+        "普通队友「猎豹」不应触发新纪元的猎豹换血"
+    );
+}
+
+#[test]
+fn plain_mp_rules_and_score_profile_reset_stay_clean() {
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::new(vec![
+        PlayerTemplate::new(1, "caster", 0, 100, 3).with_magic_point(95).with_wisdom(128),
+        PlayerTemplate::new(2, "enemy", 1, 100, 3),
+    ]));
+    assert!(!runtime.has_boss_entities);
+    assert_eq!(runtime.mp_regen_scale(EntityIdx(0)), 1.0);
+
+    let mut updates = RunUpdates::new();
+    runtime.drain_plain_charge_skill_into(EntityIdx(0), &mut updates);
+    assert_eq!(runtime.entities.get(EntityIdx(0)).unwrap().runtime.magic_point, 127);
+
+    runtime.recover_plain_actor_into(EntityIdx(0), &mut updates);
+    assert_eq!(runtime.entities.get(EntityIdx(0)).unwrap().runtime.magic_point, 143);
+
+    // 验证 score 批处理复用实体时，trap_durability、wither_actions 与 boss 均被彻底清零。
+    let template = PlayerTemplate::new(1, "score-a", 0, 100, 10);
+    let entity = runtime.entities.get_mut(EntityIdx(0)).unwrap();
+    entity.runtime.trap_durability = 50;
+    entity.runtime.wither_actions = 3;
+    let _ = entity.runtime.boss_mut();
+    entity.runtime.reset_score_profile_from_template(&template, EntityIdx(0), 100, true);
+    assert_eq!(entity.runtime.trap_durability, 0);
+    assert_eq!(entity.runtime.wither_actions, 0);
+    assert!(entity.runtime.boss.is_none());
 }
 
 #[test]
