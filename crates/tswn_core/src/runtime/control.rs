@@ -380,8 +380,11 @@ impl BattleControl {
     }
     /// 追加一条指令；是否指定目标队伍决定本次索敌口径。
     pub fn queue(&mut self, action: PlannedAction) {
-        self.queue.push((action, TargetWisdom::for_action(action.target_team.is_some(), true)));
+        self.queue_with_wisdom(action, TargetWisdom::for_action(action.target_team.is_some(), true));
     }
+
+    /// 追加一条保留原始索敌口径的脚本指令。
+    pub fn queue_with_wisdom(&mut self, action: PlannedAction, wisdom: TargetWisdom) { self.queue.push((action, wisdom)); }
 
     /// 批量追加指令，保持给定顺序。
     pub fn queue_all(&mut self, actions: impl IntoIterator<Item = PlannedAction>) {
@@ -452,6 +455,15 @@ impl BattleControl {
         self.passive_cursor = 0;
         self.evade_results.clear();
         self.evade_indices.clear();
+    }
+
+    /// 改写尚未生效的脚本，保留已提交被动的执行回执和伤害批次。
+    pub fn replace_passive_tail(&mut self, decisions: Vec<PassiveDecision>) -> bool {
+        if decisions.get(..self.passive_cursor) != self.passive_decisions.get(..self.passive_cursor) {
+            return false;
+        }
+        self.passive_decisions = decisions;
+        true
     }
 
     /// 开关被动决策模式；关闭时被动按服务器判定自动执行。

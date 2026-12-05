@@ -14,8 +14,8 @@ export function rateTeams(players, display) {
 /** KODU16 的成员名单和红黄绿胜率徽标；只有完整采样点可以更新徽标。 */
 export function createRateSummary(host, teams, samples) {
   const rows = teams.map(team => {
-    const members = team.map(p => '<span class="rate-member" title="' + escapeHtml(p.name) +
-      '"><img alt="" src="' + escapeHtml(p.icon) + '">' + escapeHtml(p.name) + '</span>').join("");
+    const members = team.map(p => '<span class="rate-member" title="' + escapeHtml(p.name) + '">' +
+      (p.icon ? '<img alt="" src="' + escapeHtml(p.icon) + '">' : '') + escapeHtml(p.name) + '</span>').join("");
     return '<div class="rate-team"><div>' + members + '</div><strong class="rate-value is-pending">等待测算</strong></div>';
   });
   host.innerHTML = '<div class="rate-progress" title="当前回合的采样完成进度"></div>' + rows.join("") + '<small hidden></small>';
@@ -43,7 +43,8 @@ export function createRateSummary(host, teams, samples) {
         badge.style.removeProperty("--rate-hue");
       }
     });
-    unresolved.hidden = !point?.counts[2];
-    unresolved.textContent = unresolved.hidden ? "" : `未决 ${point.counts[2]} 场（计入总场数）`;
+    const undecided = point?.counts[teams.length];
+    unresolved.hidden = !undecided;
+    unresolved.textContent = unresolved.hidden ? "" : `未决 ${undecided} 场（计入总场数）`;
   };
 }

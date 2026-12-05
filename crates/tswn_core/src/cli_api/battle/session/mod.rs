@@ -11,8 +11,8 @@ use crate::runtime::control::TargetWisdom;
 use crate::runtime::lang::{get_lang, keys};
 use crate::runtime::update::{RunUpdate, RunUpdates, UpdateType};
 use crate::runtime::{
-    EntityIdx, ForcedAction, PassivePause, PlannedAction, PlannedSkill, PlayerKindFlags, PlrId, RuntimeMinionKind,
-    RuntimePlayerSnapshot, RuntimeRunner,
+    EntityIdx, ForcedAction, PassiveDecision, PassivePause, PlannedAction, PlannedSkill, PlayerKindFlags, PlrId,
+    RuntimeMinionKind, RuntimePlayerSnapshot, RuntimeRunner,
 };
 
 use super::dto::*;
@@ -34,7 +34,7 @@ fn render_icon_b64_from_name(_name: &str) -> String {
 ///
 /// 初始快照保留至会话释放，当前快照随推进替换。启用图标时按完整身份键缓存 PNG data URL；
 /// 不同实体可共用图标，但不以展示名合并身份。缓存随本会话释放，不跨对局共享。
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct BattleSession {
     driver: super::driver::BattleDriver,
     options: BattleOptions,
@@ -53,11 +53,71 @@ pub struct BattleSession {
     pending_passive: Option<crate::runtime::PassiveRequest>,
     /// 仅多队名次采样会话从开局记录淘汰顺序。
     rank_tracking: bool,
+    /// 只有启用续局的会话保留最近的回合前检查点。
+    replay_checkpoint: Option<(super::driver::BattleDriver, Vec<BattlePlayerState>)>,
+    replay_branching: bool,
+    continuation_seed: Option<(usize, u64)>,
 }
 
 impl BattleSession {
     /// 每个边界可使用的独立续局种子数。
     pub const STATE_RATE_MAX_SAMPLES: u32 = 10_000;
+
+    /// 启用受控回放续行。被动 hook 会展开调用栈，补交被动必须从未提交回合的开头重演。
+    pub fn enable_replay_branching(&mut self) { self.replay_branching = true; }
+
+    /// 在指定数量的完整回合提交后换用样本随机流，保留暂停所在回合已经产生的判定。
+    pub fn set_continuation_seed(&mut self, after_rounds: usize, seed: u64) -> CliApiResult<()> {
+        if after_rounds <= self.driver.rounds_advanced {
+            return Err(crate::cli_api::CliApiError::InvalidArgument(
+                "续局种子必须在尚未提交的回合边界生效".into(),
+            ));
+        }
+        self.continuation_seed = Some((after_rounds, seed));
+        Ok(())
+    }
+
+    /// 从最近回合前复制一场续局。主动脚本只能追加，被动可改写还在本回合重演范围内的决定。
+    /// 席位用输入顺序表示。已经提交的历史、实体状态和随机流在副本中完整保留。
+    pub fn fork_replay_round(
+        &self,
+        actions: &[(PlannedAction, TargetWisdom)],
+        passives: Vec<PassiveDecision>,
+    ) -> CliApiResult<Option<Self>> {
+        if self.is_failed() || (self.paused.is_none() && self.pending_passive.is_none() && !self.is_done()) {
+            return Ok(None);
+        }
+        let Some((checkpoint, states)) = &self.replay_checkpoint else {
+            return Ok(None);
+        };
+        let mut branch = Self {
+            driver: checkpoint.clone(),
+            options: self.options.clone(),
+            initial_states: self.initial_states.clone(),
+            has_initial_boss: self.has_initial_boss,
+            current_states: states.clone(),
+            paused_states: None,
+            icon_cache: self.icon_cache.clone(),
+            paused: None,
+            paused_forced_action: None,
+            pending_passive: None,
+            rank_tracking: self.rank_tracking,
+            replay_checkpoint: None,
+            replay_branching: true,
+            continuation_seed: self.continuation_seed,
+        };
+        if !branch.driver.runner.runtime_mut().control.replace_passive_tail(passives) {
+            return Ok(None);
+        }
+        for &(mut action, wisdom) in actions {
+            if !self.options.allow_future_actors && action.actor >= branch.driver.runner.runtime().entities.len() {
+                return Err(crate::cli_api::CliApiError::InvalidArgument("续局指令的实体不存在".into()));
+            }
+            action.target_team = action.target_team.map(|team| self.target_runtime_team(team)).transpose()?;
+            branch.driver.runner.runtime_mut().control.queue_with_wisdom(action, wisdom);
+        }
+        Ok(Some(branch))
+    }
 
     /// 必须在推进前启用，以保留采样边界之前的队伍淘汰记录。
     pub fn enable_rank_tracking(&mut self) -> CliApiResult<()> {
@@ -274,6 +334,9 @@ impl BattleSession {
             paused_forced_action: None,
             pending_passive: None,
             rank_tracking: false,
+            replay_checkpoint: None,
+            replay_branching: false,
+            continuation_seed: None,
         })
     }
 
@@ -581,6 +644,9 @@ impl BattleSession {
             return Ok(None);
         }
         loop {
+            if self.replay_branching {
+                self.replay_checkpoint = Some((self.driver.clone(), self.current_states.clone()));
+            }
             let advanced = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.driver.advance_round()));
             let step = match advanced {
                 Ok(result) => result?,
@@ -639,6 +705,11 @@ impl BattleSession {
                 return Ok(None);
             };
             let round_index = step.round_index;
+            if let Some((boundary, seed)) = self.continuation_seed
+                && boundary == self.driver.rounds_advanced
+            {
+                self.driver.runner.runtime_mut().rng = crate::rc4::RC4::new(&seed.to_le_bytes(), 1);
+            }
             let updates = step.updates;
             let visible = step.frame_index.is_some();
             let states = states_from_runner(
