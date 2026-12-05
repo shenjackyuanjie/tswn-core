@@ -146,17 +146,19 @@ impl CombatRuntime {
             .collect()
     }
 
+    /// 返回被子名下仍存活的猴区衍生物列表（要求具备 `quilt_minion` 专属状态）。
     pub fn quilt_monkeys(&self, boss: EntityIdx) -> Vec<EntityIdx> {
         self.quilt_children(boss)
             .into_iter()
-            .filter(|idx| self.entities.get(*idx).is_some_and(|e| e.template.name == MONKEY_NAME))
+            .filter(|idx| self.quilt_minion_kind(*idx) == Some(MinionKind::Monkey))
             .collect()
     }
 
+    /// 返回被子名下仍存活的鱼衍生物列表（要求具备 `quilt_minion` 专属状态）。
     pub fn quilt_fish(&self, boss: EntityIdx) -> Vec<EntityIdx> {
         self.quilt_children(boss)
             .into_iter()
-            .filter(|idx| self.entities.get(*idx).is_some_and(|e| e.template.name == FISH_NAME))
+            .filter(|idx| self.quilt_minion_kind(*idx) == Some(MinionKind::Fish))
             .collect()
     }
 
@@ -348,8 +350,9 @@ impl CombatRuntime {
         self.entities.get(idx)?.runtime.boss.as_deref().and_then(|b| b.quilt_minion.as_deref())
     }
 
+    /// 仅读取已存在的被子衍生物状态，不为普通实体懒分配 `BossRuntimeExt`。
     pub fn minion_state_mut(&mut self, idx: EntityIdx) -> Option<&mut QuiltMinionState> {
-        self.entities.get_mut(idx)?.runtime.boss_mut().quilt_minion.as_deref_mut()
+        self.entities.get_mut(idx)?.runtime.boss.as_deref_mut()?.quilt_minion.as_deref_mut()
     }
 
     fn quilt_owner_of(&self, idx: EntityIdx) -> Option<EntityIdx> { self.minion_state(idx).and_then(|state| state.owner) }

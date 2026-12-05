@@ -374,6 +374,8 @@ impl PlayerRuntime {
         self.charge = ChargeRuntime::from_permanent(template.permanent_charge);
         self.accumulate = AccumulateRuntime::default();
         self.shield = 0;
+        self.trap_durability = 0;
+        self.wither_actions = 0;
         self.protect_to = None;
         self.protect_from.clear();
         self.protect_pre_defend_skill_count = None;
@@ -457,6 +459,11 @@ impl PlayerRuntime {
     }
 
     /// 懒初始化并返回 Boss 扩展运行态的可变引用。
+    ///
+    /// # 使用约束
+    /// 仅在已经确认该实体应持有 Boss 或专属衍生物状态、且准备写入 `Some(...)` 时调用。
+    /// 跨实体的通用钩子（行动前后、受击、驱散、净化、死亡等）若只是检查或修改既有状态，
+    /// 必须使用 `self.boss.as_deref_mut()`，严禁调用本方法为普通角色分配空的 `Box<BossRuntimeExt>`。
     #[inline]
     pub fn boss_mut(&mut self) -> &mut BossRuntimeExt { self.boss.get_or_insert_with(|| Box::new(BossRuntimeExt::default())) }
 
@@ -645,7 +652,7 @@ impl EntityRecord {
                 || s.stat_add[2] != 0
                 || s.stat_scale_bits[2] != 0
                 || s.divine_turns > 0
-                || (s.aura && self.template.name == "remilia")
+                || (s.aura && self.runtime.flags.contains(PlayerKindFlags::BOSS) && self.template.name == "remilia")
         }) {
             return self.states.effective_speed(self.runtime.speed);
         }
@@ -817,10 +824,10 @@ impl EntityRecord {
                 r.resistance *= 2;
             }
             let bonus = if s.aura_bonus { 1.0 } else { 0.0 };
-            if s.aura && self.template.name == "hong" {
+            if s.aura && r.flags.contains(PlayerKindFlags::BOSS) && self.template.name == "hong" {
                 r.defense = (f64::from(r.defense) * (1.8 + bonus)) as i32;
             }
-            if s.aura && self.template.name == "remilia" {
+            if s.aura && r.flags.contains(PlayerKindFlags::BOSS) && self.template.name == "remilia" {
                 let power = 1.7 + bonus + 0.8 * f64::from(s.scarlet);
                 r.attack = (f64::from(r.attack) * power) as i32;
                 r.magic = (f64::from(r.magic) * power) as i32;
@@ -1025,7 +1032,7 @@ impl EntityRecord {
         }
         // 来源：KODU16。气场的威力倍率独立于普通聚气，驱散后可恢复基底。
         if let Some(s) = self.runtime.boss.as_deref().and_then(|b| b.rosmontic.as_ref()) {
-            if s.aura {
+            if s.aura && self.runtime.flags.contains(PlayerKindFlags::BOSS) {
                 let bonus = if s.aura_bonus { 1.0 } else { 0.0 };
                 match self.template.name.as_str() {
                     "hong" => at_boost *= 1.8 + bonus,

@@ -31,6 +31,7 @@ impl CombatRuntime {
             .collect()
     }
 
+    /// 返回同队存活的猎豹召唤物；要求具备 `MINION` 标记，避免误把普通同名队友当成猎豹自爆。
     pub fn tiger_leopards(&self, actor: EntityIdx) -> Vec<EntityIdx> {
         let team = self.plain_effective_team(actor);
         self.world
@@ -40,7 +41,10 @@ impl CombatRuntime {
             .filter(|idx| {
                 *idx != actor
                     && self.plain_effective_team(*idx) == team
-                    && self.entities.get(*idx).is_some_and(|e| e.template.name == LEOPARD)
+                    && self
+                        .entities
+                        .get(*idx)
+                        .is_some_and(|e| e.runtime.is_minion() && e.template.name == LEOPARD)
             })
             .collect()
     }
@@ -85,7 +89,12 @@ impl CombatRuntime {
             return;
         }
         {
-            let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().tiger.as_mut()) else {
+            let Some(state) = self
+                .entities
+                .get_mut(actor)
+                .and_then(|e| e.runtime.boss.as_deref_mut())
+                .and_then(|b| b.tiger.as_mut())
+            else {
                 return;
             };
             state.turn = state.turn.saturating_add(1);
@@ -143,7 +152,12 @@ impl CombatRuntime {
 
     /// 我是M：两回合内受伤时随机属性提升等量数值。
     pub fn tiger_masochist(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        if let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().tiger.as_mut()) {
+        if let Some(state) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut())
+            .and_then(|b| b.tiger.as_mut())
+        {
             state.m_turns = 2;
         }
         self.tiger_say(actor, "[0]使用[我是M]", updates);
@@ -169,7 +183,12 @@ impl CombatRuntime {
             return;
         };
         self.tiger_say(actor, "[0]使用[拜谢者，出神豹]", updates);
-        if let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().tiger.as_mut()) {
+        if let Some(state) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut())
+            .and_then(|b| b.tiger.as_mut())
+        {
             state.thanks.push(target);
         }
         updates.add(RunUpdate::new("[1]被拜谢", actor.0 as usize, target.0 as usize, 0));
@@ -220,7 +239,7 @@ impl CombatRuntime {
         {
             return;
         }
-        if let Some(state) = entity.runtime.boss_mut().tiger.as_mut() {
+        if let Some(state) = entity.runtime.boss.as_deref_mut().and_then(|b| b.tiger.as_mut()) {
             state.red = true;
         }
         for (runtime, template) in [
@@ -380,6 +399,8 @@ impl CombatRuntime {
     }
 
     /// 仍存活的豹星施加的拜谢压制使返蓝减半。
+    ///
+    /// 非 Boss 对局直接凭 `has_boss_entities` 短路返回 `1.0`，避免遍历实体表或影响普通返蓝规则。
     #[inline]
     pub fn mp_regen_scale(&self, target: EntityIdx) -> f64 {
         if self.has_boss_entities && self.tiger_thanked(target) {

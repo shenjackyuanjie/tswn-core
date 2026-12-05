@@ -76,8 +76,15 @@ impl CombatRuntime {
     }
 
     /// 神现只按受益者自己的实际行动倒计时；施放当回合也算一回合。
+    ///
+    /// 只读取已存在的 `rosmontic` 状态，避免对普通角色触发 `boss_mut()` 懒分配。
     pub fn end_pcb_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        let Some(s) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().rosmontic.as_mut()) else {
+        let Some(s) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut())
+            .and_then(|b| b.rosmontic.as_mut())
+        else {
             return;
         };
         if s.divine_turns > 0 {
@@ -175,6 +182,9 @@ impl CombatRuntime {
     }
 
     /// 式神死亡只向直接召唤者返还一次属性，重复死亡检查不得叠加。
+    ///
+    /// 该钩子在任意含 Boss 的对局中会对每个阵亡单位调用，必须只查已有 `boss` 扩展，
+    /// 不得调用 `boss_mut()` 为普通阵亡角色懒分配空扩展。
     pub fn pcb_child_died(&mut self, target: EntityIdx) {
         let Some(e) = self.entities.get_mut(target) else {
             return;
@@ -182,7 +192,7 @@ impl CombatRuntime {
         if e.runtime.hp > 0 || !e.runtime.alive {
             return;
         }
-        let Some(s) = e.runtime.boss_mut().rosmontic.as_mut() else {
+        let Some(s) = e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()) else {
             return;
         };
         if s.child_death_notified || !(20..=22).contains(&s.child_kind) {

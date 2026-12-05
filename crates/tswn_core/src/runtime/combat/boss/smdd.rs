@@ -56,19 +56,33 @@ impl CombatRuntime {
     }
 
     /// 被敌方本体命中时做局层数 +1；开始做局始终激活，每个自身行动也会 +1。
+    ///
+    /// 该钩子在任意含 Boss 的对局中会对每个实际掉血的目标调用，必须通过 `boss.as_deref_mut()`
+    /// 只修改已有 smdd 状态，严禁调用 `boss_mut()` 为普通角色懒分配空扩展。
     pub fn record_smdd_hit(&mut self, target: EntityIdx) {
-        if let Some(state) = self.entities.get_mut(target).and_then(|e| e.runtime.boss_mut().smdd.as_mut()) {
+        if let Some(state) = self
+            .entities
+            .get_mut(target)
+            .and_then(|e| e.runtime.boss.as_deref_mut())
+            .and_then(|b| b.smdd.as_mut())
+        {
             state.stacks = (state.stacks + 1).min(8);
         }
     }
 
+    /// 曙光的专属行动入口：推进回合与「局」层数，再按随机表结算技能。
     pub fn drain_smdd_action_into(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
         if !self.entities.get(actor).is_some_and(|e| e.runtime.active()) {
             return;
         }
         // 开始做局：始终激活的被动，每次自身行动叠一层。
         let stacks = {
-            let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().smdd.as_mut()) else {
+            let Some(state) = self
+                .entities
+                .get_mut(actor)
+                .and_then(|e| e.runtime.boss.as_deref_mut())
+                .and_then(|b| b.smdd.as_mut())
+            else {
                 return;
             };
             state.turn = state.turn.saturating_add(1);
@@ -107,7 +121,7 @@ impl CombatRuntime {
         let Some(entity) = self.entities.get_mut(actor) else {
             return;
         };
-        let Some(state) = entity.runtime.boss_mut().smdd.as_mut() else {
+        let Some(state) = entity.runtime.boss.as_deref_mut().and_then(|b| b.smdd.as_mut()) else {
             return;
         };
         if state.rp_stacks >= 2 {

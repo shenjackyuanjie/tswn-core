@@ -6,12 +6,14 @@ use crate::runtime::entity::RosmonticRuntime;
 const VEGETABLE: &str = "菜@ReturnVoid";
 
 impl CombatRuntime {
+    /// 判断实体是否为涵虚 Boss 本体或其召唤出的「菜」衍生物（要求归属涵虚 Boss 本体）。
     pub fn is_return_void_actor(&self, id: EntityIdx) -> bool {
         self.is_rosmontic_boss(id, "ReturnVoid")
-            || self
-                .entities
-                .get(id)
-                .is_some_and(|e| e.runtime.is_minion() && e.template.id_key_name == VEGETABLE)
+            || self.entities.get(id).is_some_and(|e| {
+                e.runtime.is_minion()
+                    && e.template.id_key_name == VEGETABLE
+                    && self.is_rosmontic_boss(e.runtime.root_owner, "ReturnVoid")
+            })
     }
     pub fn rv_immune(&self, id: EntityIdx) -> bool {
         self.is_rosmontic_boss(id, "ReturnVoid")

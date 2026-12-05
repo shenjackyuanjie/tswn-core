@@ -412,7 +412,7 @@ fn status_labels(entity: &EntityRecord) -> Vec<String> {
                 &mut labels,
                 format!(
                     "{} {}",
-                    if entity.template.name == "yukari" {
+                    if entity.runtime.flags.contains(PlayerKindFlags::BOSS) && entity.template.name == "yukari" {
                         "四重结界"
                     } else {
                         "二重结界"

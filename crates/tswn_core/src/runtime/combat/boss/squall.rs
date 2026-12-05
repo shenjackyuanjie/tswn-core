@@ -116,7 +116,7 @@ impl CombatRuntime {
             if !e.runtime.active() {
                 continue;
             }
-            if let Some(s) = &mut e.runtime.boss_mut().squall {
+            if let Some(s) = e.runtime.boss.as_deref_mut().and_then(|b| b.squall.as_mut()) {
                 if let Some((_, damage)) = s.damage.iter_mut().find(|(idx, _)| *idx == caster) {
                     *damage += i64::from(amount);
                 } else {
@@ -132,18 +132,16 @@ impl CombatRuntime {
         let pair = self
             .entities
             .get_mut(boss)
-            .and_then(|e| e.runtime.boss_mut().squall.as_mut())
+            .and_then(|e| e.runtime.boss.as_deref_mut())
+            .and_then(|b| b.squall.as_mut())
             .and_then(|s| s.taunt.take());
         if let Some((a, b, _)) = pair {
             for idx in [a, b] {
                 if let Some(e) = self.entities.get_mut(idx) {
-                    if e.runtime
-                        .boss
-                        .as_deref()
-                        .and_then(|b| b.squall_taunt)
-                        .is_some_and(|(owner, _)| owner == boss)
+                    if let Some(boss_ext) = e.runtime.boss.as_deref_mut()
+                        && boss_ext.squall_taunt.is_some_and(|(owner, _)| owner == boss)
                     {
-                        e.runtime.boss_mut().squall_taunt = None;
+                        boss_ext.squall_taunt = None;
                         updates.add_newline();
                         updates.add(RunUpdate::new("[1]的[嘲讽变换]解除了", boss.0 as usize, idx.0 as usize, 0));
                     }
@@ -153,8 +151,16 @@ impl CombatRuntime {
     }
 
     /// 行动前推进专属计时；冻结未获行动时不调用此入口。
+    ///
+    /// 该入口在任意含 Boss 的对局中会对每个行动者调用，必须通过 `boss.as_deref_mut()`
+    /// 只读查改已有状态，严禁调用 `boss_mut()` 为普通角色懒分配空的 `BossRuntimeExt`。
     pub fn begin_squall_action(&mut self, actor: EntityIdx, updates: &mut RunUpdates) {
-        let Some(s) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().squall.as_mut()) else {
+        let Some(s) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut())
+            .and_then(|b| b.squall.as_mut())
+        else {
             return;
         };
         s.turn = s.turn.saturating_add(1);
@@ -191,12 +197,19 @@ impl CombatRuntime {
     }
 
     /// 净化同时解除专属正面效果、剪枝标记以及关联的嘲讽交换，样本与冷却不被重置。
+    ///
+    /// 驱散目标可能是普通角色，只能读取已存在的 `boss` 扩展，不得触发 `boss_mut()` 懒分配。
     pub fn dispel_squall_effects(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
         if self.squall_bosses.is_empty() {
             return;
         }
         let mut cleared = false;
-        if let Some(s) = self.entities.get_mut(target).and_then(|e| e.runtime.boss_mut().squall.as_mut()) {
+        if let Some(s) = self
+            .entities
+            .get_mut(target)
+            .and_then(|e| e.runtime.boss.as_deref_mut())
+            .and_then(|b| b.squall.as_mut())
+        {
             cleared = s.iron_until != 0 || s.amplify > 0;
             s.iron_until = 0;
             s.amplify = 0;
@@ -211,7 +224,12 @@ impl CombatRuntime {
             ));
         }
         for boss in self.squall_bosses.clone() {
-            let Some(s) = self.entities.get_mut(boss).and_then(|e| e.runtime.boss_mut().squall.as_mut()) else {
+            let Some(s) = self
+                .entities
+                .get_mut(boss)
+                .and_then(|e| e.runtime.boss.as_deref_mut())
+                .and_then(|b| b.squall.as_mut())
+            else {
                 continue;
             };
             if boss == target {
@@ -251,7 +269,7 @@ impl CombatRuntime {
         if !e.runtime.active() || i64::from(e.runtime.hp) * 2 >= i64::from(e.template.max_hp) {
             return;
         }
-        let Some(s) = &mut e.runtime.boss_mut().squall else {
+        let Some(s) = e.runtime.boss.as_deref_mut().and_then(|b| b.squall.as_mut()) else {
             return;
         };
         if s.red {
@@ -283,7 +301,7 @@ impl CombatRuntime {
         if !e.runtime.active() || i64::from(e.runtime.hp) * 4 > i64::from(e.template.max_hp) {
             return;
         }
-        let Some(s) = &mut e.runtime.boss_mut().squall else {
+        let Some(s) = e.runtime.boss.as_deref_mut().and_then(|b| b.squall.as_mut()) else {
             return;
         };
         if s.burned {

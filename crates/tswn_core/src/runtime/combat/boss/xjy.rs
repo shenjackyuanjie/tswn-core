@@ -55,10 +55,15 @@ impl CombatRuntime {
             .collect()
     }
 
+    /// 返回同队存活的猎豹召唤物；要求具备 `MINION` 标记，避免误把普通同名队友当成猎豹。
     fn xjy_leopards(&self, actor: EntityIdx) -> Vec<EntityIdx> {
         self.xjy_units(actor)
             .into_iter()
-            .filter(|idx| self.entities.get(*idx).is_some_and(|e| e.template.name == LEOPARD))
+            .filter(|idx| {
+                self.entities
+                    .get(*idx)
+                    .is_some_and(|e| e.runtime.is_minion() && e.template.name == LEOPARD)
+            })
             .collect()
     }
 
@@ -100,7 +105,12 @@ impl CombatRuntime {
         }
         self.begin_xjy_turn(actor, updates);
         {
-            let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().xjy.as_mut()) else {
+            let Some(state) = self
+                .entities
+                .get_mut(actor)
+                .and_then(|e| e.runtime.boss.as_deref_mut())
+                .and_then(|b| b.xjy.as_mut())
+            else {
                 return;
             };
             state.turn = state.turn.saturating_add(1);
@@ -376,7 +386,7 @@ impl CombatRuntime {
             entity.runtime.magic *= 2;
             entity.template.magic *= 2;
             let turn = entity.runtime.boss.as_deref().and_then(|b| b.xjy.as_ref()).map_or(0, |state| state.turn);
-            if let Some(state) = entity.runtime.boss_mut().xjy.as_mut() {
+            if let Some(state) = entity.runtime.boss.as_deref_mut().and_then(|b| b.xjy.as_mut()) {
                 state.iron_until = turn + 2;
                 state.iron_turn = turn;
             }
@@ -403,7 +413,12 @@ impl CombatRuntime {
             let magic = entity.runtime.magic;
             entity.runtime.attack = 0;
             entity.runtime.magic = 0;
-            if let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().xjy.as_mut()) {
+            if let Some(state) = self
+                .entities
+                .get_mut(actor)
+                .and_then(|e| e.runtime.boss.as_deref_mut())
+                .and_then(|b| b.xjy.as_mut())
+            {
                 let turn = state.turn;
                 state.thanks.push((target, turn + 2, attack, magic));
             }
@@ -444,7 +459,7 @@ impl CombatRuntime {
             let Some(entity) = self.entities.get_mut(actor) else {
                 return;
             };
-            let Some(state) = entity.runtime.boss_mut().xjy.as_mut() else {
+            let Some(state) = entity.runtime.boss.as_deref_mut().and_then(|b| b.xjy.as_mut()) else {
                 return;
             };
             if state.iron_until != 0 && state.turn > state.iron_until {

@@ -187,6 +187,8 @@ impl CombatRuntime {
     }
 
     /// 驱散只清除可解除的结界和气场，不重置已经消耗的招式或五行进度。
+    ///
+    /// 只读取已有的 `boss` 扩展，不通过 `boss_mut()` 为普通角色懒分配空状态。
     pub fn dispel_rosmontic_into(&mut self, target: EntityIdx, updates: &mut RunUpdates) {
         let Some(s) = self
             .entities
@@ -201,10 +203,15 @@ impl CombatRuntime {
         // 仅观察次数不可消去，观察带来的临时属性增益仍可正常驱散。
         s.rc_boost_turns = 0;
         s.taunt_turns = 0;
-        if barrier && self.entities.get(target).unwrap().template.name == "yukari" {
+        if barrier && self.is_rosmontic_boss(target, "yukari") {
             self.ros_attract(target, 1.0 / 1.12);
         }
-        let s = self.ros_state(target);
+        let s = self
+            .entities
+            .get_mut(target)
+            .and_then(|entity| entity.runtime.boss.as_deref_mut())
+            .and_then(|boss| boss.rosmontic.as_mut())
+            .unwrap();
         let divine = std::mem::take(&mut s.divine_turns) > 0;
         let aura_or_barrier = s.aura || s.barrier_turns > 0;
         s.aura = false;
@@ -241,6 +248,8 @@ impl CombatRuntime {
     }
 
     /// 支援清除所有负面状态，包含本批新增的燃烧，不清除友方增益。
+    ///
+    /// 支援目标可能是普通队友，只能读取已存在的 `rosmontic` 状态，不得触发 `boss_mut()` 懒分配。
     pub fn ros_cleanse(&mut self, target: EntityIdx) {
         let e = self.entities.get_mut(target).unwrap();
         let keys: Vec<_> = e
@@ -254,7 +263,7 @@ impl CombatRuntime {
         for key in keys {
             e.states.clear_legacy_key(key);
         }
-        if let Some(s) = e.runtime.boss_mut().rosmontic.as_mut() {
+        if let Some(s) = e.runtime.boss.as_deref_mut().and_then(|b| b.rosmontic.as_mut()) {
             s.burn_owner = None;
             s.burn_atp_bits = 0;
             had_negative_state |= s.locked_turns > 0 || s.anger_turns > 0;

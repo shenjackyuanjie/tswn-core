@@ -68,7 +68,12 @@ impl From<&SkillLoadout> for ModelSkills {
 
 impl ModelSlot {
     /// 把槽值投影为模型槽：布尔与整数直接落地，玩家模板递归投影，未审计的文本槽报错。
-    fn project(slot_id: u32, value: &SlotValue, clans: &mut Vec<String>) -> Result<Self, ModelStateError> {
+    fn project(
+        slot_id: u32,
+        value: &SlotValue,
+        registry: &ExtensionRegistry,
+        clans: &mut Vec<String>,
+    ) -> Result<Self, ModelStateError> {
         let mut slot = Self {
             slot_id,
             bool_value: None,
@@ -80,7 +85,7 @@ impl ModelSlot {
             SlotValue::Bool(value) => slot.bool_value = Some(*value),
             SlotValue::I64(value) => slot.i64_value = Some(*value),
             SlotValue::U64(value) => slot.u64_value = Some(*value),
-            SlotValue::PlayerTemplate(value) => slot.template = Some(ModelTemplate::project(value, clans)),
+            SlotValue::PlayerTemplate(value) => slot.template = Some(ModelTemplate::project(value, registry, clans)),
             SlotValue::Text(_) => return Err(ModelStateError(format!("未审计的文本槽 {slot_id}"))),
         }
         Ok(slot)
@@ -152,16 +157,17 @@ impl RuntimeRunner {
                     slots.push(ModelSlot::project(
                         slot_id.0,
                         &SlotValue::PlayerTemplate(Box::new(template)),
+                        registry,
                         &mut clans,
                     )?);
                 } else if let Some(value) = entity.slots.get(slot_id) {
-                    slots.push(ModelSlot::project(slot_id.0, value, &mut clans)?);
+                    slots.push(ModelSlot::project(slot_id.0, value, registry, &mut clans)?);
                 }
             }
             entities.push(ModelEntity {
                 id,
                 input_team_index,
-                template: ModelTemplate::project(&entity.template, &mut clans),
+                template: ModelTemplate::project(&entity.template, registry, &mut clans),
                 runtime: ModelPlayerRuntime::from(&entity.runtime),
                 states: entity
                     .states
@@ -186,11 +192,11 @@ impl RuntimeRunner {
         let template_slots = rt
             .template_slots
             .iter()
-            .map(|(id, value)| ModelSlot::project(id.0, value, &mut clans))
+            .map(|(id, value)| ModelSlot::project(id.0, value, registry, &mut clans))
             .collect::<Result<_, _>>()?;
         let battle_slots = (0..registry.battle_slots().len())
             .filter_map(|index| rt.slots.get(BattleSlotId(index as u32)).map(|value| (index, value)))
-            .map(|(index, value)| ModelSlot::project(index as u32, value, &mut clans))
+            .map(|(index, value)| ModelSlot::project(index as u32, value, registry, &mut clans))
             .collect::<Result<_, _>>()?;
         let state = BattleModelState {
             schema_version: MODEL_STATE_SCHEMA_VERSION,
@@ -506,18 +512,35 @@ pub struct ModelTemplate {
 }
 
 impl ModelTemplate {
-    /// 把玩家模板投影为模型模板：阵营名归并为分组下标，并解析 Boss 身份、免疫表等冷数据。
-    fn project(value: &PlayerTemplate, clans: &mut Vec<String>) -> Self {
+    /// 把玩家模板投影为模型模板：阵营名归并为分组下标，并按真实身份标记解析 Boss/Boost 冷数据。
+    ///
+    /// 只有注册为 [`PlayerKindFlags::BOSS`] 的实体才会填充 `boss_kind`、`boss_action_prob_count`
+    /// 与 Boss 状态免疫阈值；只有 [`PlayerKindFlags::BOOST`] 实体才会填充 `boost_immune_threshold`。
+    /// 避免与 Boss/Boost 同名的普通角色（例如 `alice`、`咦`、`新纪元`）在模型特征中被误判为 Boss。
+    fn project(value: &PlayerTemplate, registry: &ExtensionRegistry, clans: &mut Vec<String>) -> Self {
         let clan_group = clans.iter().position(|name| name == &value.clan_name).unwrap_or_else(|| {
             clans.push(value.clan_name.clone());
             clans.len() - 1
         });
+        let flags = registry.player_kind(value.kind).map_or(PlayerKindFlags::NONE, |kind| kind.flags);
+        let is_boss = flags.contains(PlayerKindFlags::BOSS);
+        let is_boost = flags.contains(PlayerKindFlags::BOOST);
         Self {
             identity: ModelIdentity {
                 clan_group,
-                boss_kind: crate::namerena::BOSS_NAMES.iter().position(|name| *name == value.name),
-                boss_action_prob_count: crate::namerena::boss_action_prob_count(&value.name),
-                boost_immune_threshold: crate::namerena::boost_value(&value.name),
+                boss_kind: is_boss
+                    .then(|| crate::namerena::BOSS_NAMES.iter().position(|name| *name == value.name))
+                    .flatten(),
+                boss_action_prob_count: if is_boss {
+                    crate::namerena::boss_action_prob_count(&value.name)
+                } else {
+                    0
+                },
+                boost_immune_threshold: if is_boost {
+                    crate::namerena::boost_value(&value.name)
+                } else {
+                    0
+                },
                 immunity: [
                     "assassinate",
                     "charm",
@@ -532,7 +555,11 @@ impl ModelTemplate {
                 .into_iter()
                 .map(|status| ModelImmunity {
                     status: status.into(),
-                    threshold: crate::namerena::boss_immune_threshold(&value.name, status),
+                    threshold: if is_boss {
+                        crate::namerena::boss_immune_threshold(&value.name, status)
+                    } else {
+                        0
+                    },
                 })
                 .collect(),
             },

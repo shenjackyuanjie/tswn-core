@@ -29,7 +29,12 @@ impl CombatRuntime {
             return;
         }
         let turn = {
-            let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().yi.as_mut()) else {
+            let Some(state) = self
+                .entities
+                .get_mut(actor)
+                .and_then(|e| e.runtime.boss.as_deref_mut())
+                .and_then(|b| b.yi.as_mut())
+            else {
                 return;
             };
             state.turn = state.turn.saturating_add(1);
@@ -47,9 +52,9 @@ impl CombatRuntime {
             .iter()
             .filter(|(_, entity)| {
                 entity.runtime.alive
-                    && entity.template.name == BAIXIE
                     && entity.runtime.owner == actor
                     && entity.runtime.is_minion()
+                    && entity.runtime.boss.as_deref().is_some_and(|b| b.baixie.is_some())
             })
             .count();
         if alive_baixie < 10 && self.rng.next_u8().is_multiple_of(4) {
@@ -184,7 +189,12 @@ impl CombatRuntime {
             if let Some(entity) = self.entities.get_mut(target) {
                 entity.runtime.magic_point = (entity.runtime.magic_point - 20).max(0);
             }
-            if let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().baixie.as_mut()) {
+            if let Some(state) = self
+                .entities
+                .get_mut(actor)
+                .and_then(|e| e.runtime.boss.as_deref_mut())
+                .and_then(|b| b.baixie.as_mut())
+            {
                 state.thanked.push(target);
             }
             updates.add(RunUpdate::new(
@@ -233,7 +243,12 @@ impl CombatRuntime {
         if let Some(entity) = self.entities.get_mut(target) {
             entity.runtime.magic_point = (entity.runtime.magic_point - 20).max(0);
         }
-        if let Some(state) = self.entities.get_mut(baixie).and_then(|e| e.runtime.boss_mut().baixie.as_mut()) {
+        if let Some(state) = self
+            .entities
+            .get_mut(baixie)
+            .and_then(|e| e.runtime.boss.as_deref_mut())
+            .and_then(|b| b.baixie.as_mut())
+        {
             state.thanked.push(target);
         }
         updates.add(RunUpdate::new(

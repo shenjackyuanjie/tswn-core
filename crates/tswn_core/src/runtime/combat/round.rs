@@ -418,8 +418,6 @@ impl CombatRuntime {
             if !BUILTIN_DUEL && self.has_boss_entities {
                 self.end_return_void_action(action.actor);
                 self.end_rosmontic_action(action.actor, &mut updates);
-            }
-            if !BUILTIN_DUEL {
                 self.quilt_post_action(action.actor, &mut updates);
             }
             if !updates.on_update_end.is_empty() && (!legacy_plain_action || !self.plain_battle_has_ended()) {
@@ -786,7 +784,12 @@ impl CombatRuntime {
             });
         }
 
-        if !BUILTIN_DUEL && let Some(entity) = self.entities.get(actor) {
+        // 只有 Boss 身份或持有 Squall 专属状态的单位可进入 Squall/smdd 专属脚本，
+        // 同名普通角色继续走后面的普通技能扫描与普攻分支。
+        if !BUILTIN_DUEL
+            && self.has_boss_entities
+            && let Some(entity) = self.entities.get(actor)
+        {
             let selected = if entity
                 .runtime
                 .boss

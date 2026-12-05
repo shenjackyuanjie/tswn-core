@@ -17,13 +17,18 @@ enum PlainBossDefend {
 
 impl CombatRuntime {
     /// 驱散命中：清除目标正面状态并按档位扣除 MP。
+    ///
+    /// 仅当对局包含 Boss 实体时才进入 Boss 专属免疫/驱散钩子；这些钩子只读取已有
+    /// `boss` 扩展，不得为普通角色分配空状态。
     pub fn apply_disperse_hit_into(&mut self, caster: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
-        if self.rv_immune(target) {
-            return;
+        if self.has_boss_entities {
+            if self.rv_immune(target) {
+                return;
+            }
+            // 净化也能解除科研 Boss 的铁壁、蓄势、剪枝与嘲讽交换。
+            self.dispel_squall_effects(target, updates);
+            self.dispel_rosmontic_into(target, updates);
         }
-        // 净化也能解除科研 Boss 的铁壁、蓄势、剪枝与嘲讽交换。
-        self.dispel_squall_effects(target, updates);
-        self.dispel_rosmontic_into(target, updates);
         let Some(target_entity) = self.entities.get_mut(target) else {
             panic!("unknown runtime disperse target entity: {}", target.0);
         };
@@ -495,7 +500,7 @@ impl CombatRuntime {
                 defend_value.set_damage(0);
                 return;
             }
-            if self.has_boss_entities && self.remaining_defend(target, defend_value, updates) {
+            if self.remaining_defend(target, defend_value, updates) {
                 return;
             }
             if self.pcb_defend(target, defend_value, updates) {

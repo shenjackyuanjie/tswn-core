@@ -155,7 +155,12 @@ impl CombatRuntime {
         }
         self.cirno_say(actor, "[0]使用[冻符「绝对零度」]", updates);
         let mut atp = self.cirno_atp(actor, true) * 0.99;
-        if let Some(state) = self.entities.get_mut(actor).and_then(|e| e.runtime.boss_mut().cirno.as_mut()) {
+        if let Some(state) = self
+            .entities
+            .get_mut(actor)
+            .and_then(|e| e.runtime.boss.as_deref_mut())
+            .and_then(|b| b.cirno.as_mut())
+        {
             state.zero_level = state.zero_level.saturating_sub(10);
         }
         for target in targets {
