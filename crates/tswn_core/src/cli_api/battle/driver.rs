@@ -4,7 +4,7 @@ use crate::runtime::model_state::{BattleModelState, ModelStateError};
 use crate::runtime::{ForcedAction, PlrId, RunUpdates, RuntimeRunner, forced_action};
 
 /// 两种会话共享的逐回合驱动；展示层仍在每个空回合后更新差分快照。
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct BattleDriver {
     pub runner: RuntimeRunner,
     /// cards 的能力卡快照；指令队列与暂停标记在 runtime 的 control 上，随 runner 一起回滚。

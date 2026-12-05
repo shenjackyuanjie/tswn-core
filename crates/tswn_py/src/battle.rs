@@ -7,6 +7,7 @@ use crate::cli_api::map_cli_error;
 use pyo3::prelude::*;
 use pyo3::types::PyModule;
 use tswn_core::cli_api::{BattleOptions, BattleSession};
+use tswn_core::runtime::control::TargetWisdom;
 use tswn_core::runtime::{BuiltinActiveSkill, PassiveDecision, PlannedAction, PlannedSkill};
 
 /// 从 Python 参数构造 BattleOptions：未提供的项用 core 默认值，手动对战强制开启行动前预览。
@@ -194,6 +195,45 @@ impl PyBattleSession {
             .map(|(actor, skill, magic_cost)| parse_planned_action(actor, &skill, magic_cost, 0))
             .collect::<PyResult<Vec<_>>>()?;
         self.inner.queue_actions(&planned).map_err(map_cli_error)
+    }
+
+    /// 只在采样会话上启用回合前检查点，正式对局仍使用原来的脚本重演路径。
+    fn enable_replay_branching(&mut self) { self.inner.enable_replay_branching(); }
+
+    /// 在当前暂停所在回合结算后切换样本种子。
+    fn set_continuation_seed(&mut self, after_rounds: usize, seed: u64) -> PyResult<()> {
+        self.inner.set_continuation_seed(after_rounds, seed).map_err(map_cli_error)
+    }
+
+    /// 复制最近一次回合前检查点并补交脚本。被动数组含已经消费过的前缀，便于核验。
+    fn fork_replay_round(
+        &self,
+        actions: Vec<(usize, String, Option<u8>, Option<usize>, bool, bool)>,
+        passive_decisions: Vec<(usize, String, bool, bool, Option<usize>)>,
+    ) -> PyResult<Option<Self>> {
+        let actions = actions
+            .into_iter()
+            .map(|(actor, skill, cost, team, wisdom, followups)| {
+                let mut action = parse_planned_action(actor, &skill, cost, 0)?;
+                action.target_team = team;
+                Ok((action, TargetWisdom::for_action(wisdom, followups)))
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let passives = passive_decisions
+            .into_iter()
+            .map(|(actor, skill, activate, success, target)| PassiveDecision {
+                actor,
+                skill,
+                activate,
+                success,
+                target,
+            })
+            .collect();
+        Ok(self
+            .inner
+            .fork_replay_round(&actions, passives)
+            .map_err(map_cli_error)?
+            .map(|inner| Self { inner }))
     }
     /// 受控单位暂停时等待指令的实体 ID；非暂停边界为 None。
     fn paused_actor(&self) -> Option<usize> { self.inner.paused_actor() }

@@ -345,18 +345,22 @@ victim-c@blue+ol:{"attrs":[1,1,1,1,1,1,1,1],"skills":{"zombie":32}}
 seed:kill-pause-snapshot@!"#;
     let mut decisions = Vec::new();
     let mut kills = 0;
+    let options = BattleOptions {
+        team_upgrades: false,
+        include_skills: true,
+        passive_decision_mode: true,
+        ..BattleOptions::default()
+    };
     for _ in 0..40 {
         let mut session = BattleSession::new(
             raw,
             BattleOptions {
-                team_upgrades: false,
-                include_skills: true,
-                passive_decision_mode: true,
                 passive_decisions: decisions.clone(),
-                ..BattleOptions::default()
+                ..options.clone()
             },
         )
         .unwrap();
+        session.enable_replay_branching();
         while session.next_frame().unwrap().is_some() {}
         let request = session.pending_passive().expect("应在击倒被动边界暂停").clone();
         let merge = request.skill == "core.skill.merge";
@@ -378,11 +382,26 @@ seed:kill-pause-snapshot@!"#;
         }
         decisions.push(crate::runtime::PassiveDecision {
             actor: request.actor,
-            skill: request.skill,
+            skill: request.skill.clone(),
             activate: merge,
             success: merge,
             target: None,
         });
+        let mut branch = session.fork_replay_round(&[], decisions.clone()).unwrap().unwrap();
+        while branch.next_frame().unwrap().is_some() {}
+        let mut reference = BattleSession::new(
+            raw,
+            BattleOptions {
+                passive_decisions: decisions.clone(),
+                ..options.clone()
+            },
+        )
+        .unwrap();
+        while reference.next_frame().unwrap().is_some() {}
+        assert_eq!(branch.pending_passive(), reference.pending_passive());
+        assert_eq!(branch.current_states(), reference.current_states());
+        assert_eq!(branch.frames_emitted(), reference.frames_emitted());
+        assert_eq!(session.pending_passive(), Some(&request));
     }
     panic!("未到达第二次击倒");
 }
