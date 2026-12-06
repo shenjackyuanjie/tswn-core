@@ -115,7 +115,7 @@ python scripts/check_runtime_release.py --corpus
 - [开发入口与模块边界](docs/guides/development.md)：代码归属、测试和提交范围。
 - [从技能模板到战斗代码](docs/guides/battle-skill-implementation.md) 介绍技能规格、DIY 装载、倍率和战报。
 - [战斗技能总表](docs/reference/battle-skills.md)：37 项技能的 ID、发动判定、smart 判定、效果与蓄力规则。
-- [疾走待生效倍率](docs/mechanics/haste-pending-multiplier.md)：加速叠层何时生效，以及哪些事件会提交排队倍率。
+- [疾走待生效倍率](docs/mechanics/haste-pending-multiplier.md)：蓄力加速与叠层倍率何时生效，以及哪些事件会提交排队倍率。
 - [文档中心](docs/README.md)：按用途浏览指南、接口参考、设计规格、机制分析、性能、版本记录与历史归档。
 - [公共 API 与跨语言契约](docs/reference/public-api.md)：BattleSession、快照、回放与错误模型。
 - [脚本与验证入口](scripts/README.md)：组件构建、聚合打包与跨语言验证。
