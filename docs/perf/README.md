@@ -32,8 +32,6 @@
 - [Python BattleSession DTO 转换基线](reports/python-battle-session-baseline.md)。
 - [RC4 热点与优化调查（2026-09-05）](reports/rc4-profile-2026-09-05.md)。
 - [0.5.3 优化机会](reports/optimization-opportunities-0.5.3.md)。
-- [目标选择优化](reports/target-selection-optimization.md)。
-- [UB 与 no_debug 修复性能记录](reports/ub-fix-no-debug.md)。
 
 ## Runtime 基准与快照
 
@@ -53,7 +51,7 @@
 | 路径 | 内容 |
 | --- | --- |
 | [fixed_cases_30/](fixed_cases_30/) | 30 个固定输入，文件顺序与内容保持不变 |
-| [fixed_cases_30_results/](fixed_cases_30_results/) | 工具生成的 [初始](fixed_cases_30_results/perf_cases.md)、[0.3.8](fixed_cases_30_results/perf_cases_0.3.8.md)、[0.3.10](fixed_cases_30_results/perf_cases_0.3.10.md) 报告与同名 JSON |
+| [fixed_cases_30_results/](fixed_cases_30_results/) | 工具生成的 [0.3.8](fixed_cases_30_results/perf_cases_0.3.8.md) 与 [0.3.10](fixed_cases_30_results/perf_cases_0.3.10.md) 报告与同名 JSON |
 | [score/](score/)、[cqp/](cqp/)、[win_rate/](win_rate/)、[pgo_training/](pgo_training/) | score、CQP、胜率（含 `left_red_vs_right_blue.case`）与 PGO 输入 |
 | `runtime_*.json` | 对应 Runtime 报告的原始结果；从报告内链接进入 |
 | `reports/ordinary-win-rate-*.json` | 2026-12-01 ~ 02 [普通胜率八线程优化](reports/ordinary-win-rate-2026-12.md) 的三份逐组胜场、哈希与逐轮时间原始数据 |

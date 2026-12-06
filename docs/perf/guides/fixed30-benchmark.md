@@ -70,10 +70,7 @@ cargo run --release --features aux_bins,no_debug --bin track_perf_cases -- `
   --thread 1
 ```
 
-历史工具会输出：
-
-- `perf_cases.md/json`：最近一次运行结果；
-- `perf_cases_<version>.md/json`：按 crate 版本命名的结果文件，适合每个版本留档。
+历史工具会按 crate 版本输出 `perf_cases_<version>.md/json`（当时另生成与最新版同内容的 `perf_cases.md/json`，仓库内仅保留版本化归档）。
 
 ## 4. 报告分组
 
