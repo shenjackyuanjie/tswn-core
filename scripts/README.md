@@ -208,7 +208,7 @@ uv run scripts/serve_wasm.py --port 8080 --no-open
 
 ## build_py.py
 
-构建 `tswn_py` 的 wheel，需要 Python 3.12+；使用的解释器决定 wheel 的 Python/平台标签。详细依赖见 [Python 构建说明](../crates/tswn_py/README_BUILD.md)。
+构建 `tswn_py` 的 wheel，需要 Python 3.12+；使用的解释器决定 wheel 的 Python/平台标签。详细依赖见 [Python 构建说明](../crates/tswn_py/README.md#构建)。
 
 典型用法：
 

@@ -8,21 +8,11 @@
 pip install tswn_py
 ```
 
-或从本地 wheel 安装：
+或从本地 wheel 安装（构建方式见 [构建](#构建)）：
 
 ```bash
 python -m pip install crates/tswn_py/dist/<匹配当前解释器和平台的-wheel-文件名>.whl
 ```
-
-## 构建（发布配置）
-
-```bash
-cargo build --release -p tswn_py --features "no_debug,mimalloc_alloc"
-```
-
-产物是 `target/release/libtswn_py.so`。`tswn_py` 的依赖已固定启用
-`tswn_core` 的 `no_debug,mimalloc_alloc`，同名转发 feature 只是让上面的统一命令
-可以直接使用；线上部署使用 `--release` 产物，debug 与 release-fast 用于本地开发。
 
 ## 分配器与跨制品指针
 
@@ -201,25 +191,40 @@ replay view 中的玩家文本会使用该序号，而唯一对象编号仍保�
 
 ## 构建
 
-详细构建说明见 [README_BUILD.md](./README_BUILD.md)。
+本包要求 Python ≥ 3.12（见 [pyproject.toml](./pyproject.toml)）与 Rust（全功能 workspace 依赖要求 Rust ≥ 1.95），使用 `pyproject.toml + setuptools-rust` 走 PEP 517 流程，不再使用旧的 `setup.py` 或手动改名 `tswn_py.pyd/tswn_py.so`（会丢失多版本 ABI tag）。
 
-以下命令从仓库根目录执行：
+> **线上发布配置**：wheel 必须使用 `--release`，且 `tswn_py` 的依赖已固定启用 `tswn_core` 的 `no_debug,mimalloc_alloc`。直接运行 `cargo build --release -p tswn_py --features "no_debug,mimalloc_alloc"` 可在 `target/release/` 产出扩展库；对外分发应打包成 wheel。
+
+### 常用脚本（从仓库根目录执行）
 
 ```powershell
-# 构建 wheel
+# 构建 wheel（默认输出到 crates/tswn_py/dist/）
 uv run scripts/build_py.py
 
-# 清空 wheel 输出目录，构建后安装到当前 Python 环境并验证
+# 清空输出目录，构建后安装到当前 Python 环境并验证
 uv run scripts/build_py.py --clean --verify
 
 # 验证 CLI 对齐的 Python helper
 python scripts/verify_py_cli_api.py
 ```
 
-## 要求
+`--clean` 会清空 `crates/tswn_py/dist/`；多解释器或跨平台汇总 wheel 时只在首轮加 `--clean`。
 
-- Python ≥ 3.12
-- Windows / Linux / macOS
+### PEP 517 与多版本 wheel 构建
+
+在 `crates/tswn_py` 目录下直接使用 `build`（当前按解释器 ABI 分发，用哪个版本的 Python 执行就产出对应 ABI tag，如 `cp312`、`cp313`）：
+
+```bash
+# 隔离构建依赖：setuptools>=84.2.1、setuptools-rust>=1.13.0、wheel>=0.48.0
+python -m pip install -U pip build "setuptools>=84.2.1" "setuptools-rust>=1.13.0" "wheel>=0.48.0"
+python -m build --wheel -o dist
+
+# 安装验证
+python -m pip install --force-reinstall dist/<匹配的-wheel-文件名>.whl
+python -c "import tswn_py; print(tswn_py.wrapper_version_str(), tswn_py.core_version_str())"
+```
+
+Windows 可用 `py -3.12 -m build --wheel -o dist`、`py -3.13 -m build --wheel -o dist` 分别产出多版本 wheel；Linux/macOS 使用对应版本的 `python3.12` / `python3.13`。若本机导入报 `ImportError: DLL load failed`，优先核对 Python 版本/架构与 wheel tag 是否匹配，以及 Windows MSVC 运行库是否齐全。
 
 ## 版本
 

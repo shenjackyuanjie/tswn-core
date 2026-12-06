@@ -43,7 +43,7 @@ python scripts/build_py.py --clean
 python scripts/build_all.py --release --clean
 ```
 
-聚合脚本会现场构建当前平台的 C API、CLI、Openbox GUI/CLI 和 WASM，无需提前重复构建这些组件。仅 Python wheel 需要提前构建；详细依赖与 wheel 验证见 [Python 构建说明](../../crates/tswn_py/README_BUILD.md)。
+聚合脚本会现场构建当前平台的 C API、CLI、Openbox GUI/CLI 和 WASM，无需提前重复构建这些组件。仅 Python wheel 需要提前构建；详细依赖与 wheel 验证见 [Python 构建说明](../../crates/tswn_py/README.md#构建)。
 
 两种 `--clean` 的范围不同：
 

@@ -130,7 +130,7 @@ cd crates/tswn_capi/dist/capi
 
 `gcc -Iinclude examples/version_and_error.c lib/tswn_capi.dll.lib -o examples/version_and_error.exe`
 
-该命令要求 MinGW 工具链能读取 MSVC import lib；格式不兼容时应先从 DLL 生成 `.dll.a`，步骤见 [Windows C++ 链接指南](../../../docs/guides/c-api-cpp-windows.md#9-g-更稳的做法先生成-dlla)。
+该命令要求 MinGW 工具链能读取 MSVC import lib；格式不兼容时应先从 DLL 生成 `.dll.a`，步骤见 [Windows C++ 链接指南](../../../docs/guides/c-api-cpp-windows.md#53-g--mingw-动态链接先生成-dlla)。
 
 ### clang / gcc / cc（Linux/macOS）
 

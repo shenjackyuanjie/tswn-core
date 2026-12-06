@@ -165,33 +165,7 @@ try {
 | `GroupWinRateResult` | 批量胜率结果：`opponent`, `result`                                                                                                                     |
 | `Cli*Result`         | 与 `tswn-cli` / `tswn_py` 高层 helper 对齐的一组结果类型                                                                                                |
 
-角色名称统一显示为 `#全局实体id 原名`，从 `0` 开始。本体、clone、summon、shadow、zombie
-均使用独立实体 ID，不按可见列表重排；不再追加 `display_index` 的局部分身序号，也不再
-在名字旁重复显示另一份对象编号。例如 `#0 A` 和 `#2 B` 的分身可以是 `#4 A` 和 `#7 B`。
-
-`display_index` 保留在机制 DTO 中用于兼容，但 UI 不再以它命名。若适配器已经格式化名称，
-应传显式 `display_label`。工具根据实体 ID 转换旧的后缀标签。原名 `A#23` 的
-角色 4 显示为 `#4 A#23`。ID 0、缺省快照的 fallback ID 和有空洞的 ID 都保持稳定。角色表、
-消息 player token、详情、胜者和结算统一调用同一规则；`id_name` 仍是未改写的技术身份键。
-
-左侧玩家列表按输入顺序排列：分组与 `Team N` 标签都用 `BattlePlayerState.input_team_index`（输入里第几组，空行或 `@队名` 决定），组内按对象 id（也就是输入行序）排列；运行时 `team_index` 由对局内部分配、可能与输入相反，只参与胜负判定，不参与展示排序。召唤单位紧跟其主人，缺 `input_team_index` 的旧数据退回运行时分队号。
-
-`ReplayClip.delay` 按句子级规则给出：
-frame 首句 `900ms`，雷击/地裂行首句 `150ms`，展示血条的句子 `600ms`，其他句子 `500ms`，按该顺序优先匹配。
-同一句中的多个 `player` part 各自携带独立的 HP 前后值；生命之轮体力互换会强制双方都展示血条，即使某一方或双方 HP 没有变化。
-复活句会固定为 `0 -> 0`，随后“回复体力”句才输出 `0 -> x` 的回血血条，不受运行时帧快照中旧 HP 的影响。
-“`[2]变成了[1]`”等实体转化句会为旧对象和新对象分别输出 `player` part，因此 show 可继续对被转化对象应用普通名字与头像效果。
-死亡特效只读取死亡句中 player part 的 `death_effect`；附体、自爆或 owner 死亡牵连等机制死亡会由底层在“被击倒/消失”句同步 HP 为 `0`。任何 `death_effect == true` 的 player part 都会同时返回 `show_hp == false`。
-
-`examples/index.html` 的战斗正文渲染只消费 `BattleReplayFrame.rows[].clips[]` 结构化 replay view：分行、分段 delay、文本片段、高亮色、玩家 HP 条、死亡效果和侧栏快照均来自底层字段。前端不再从 `message_template`、`message_rendered` 或 `hp_delta` 反推展示语义；`updates[]` 仅保留给结算统计等非正文渲染用途。
-
-show 示例会完整保留 `initial_states`、帧内 `states` 与 `final_states` 的字段，角色详情优先读取当前可见快照，缺失时依次回退到历史、最终和初始快照。苏生 `0 -> x` 的 HP mini bar 只渲染回复段；角色名字是否使用阵亡样式只由对应 `player` part 的 `death_effect` 决定，不按 `alive` 猜测。
-
-normal 播放模式下，对战结束后会等待 `1500ms` 再显示底部结算表；fast、turbo 和单步跳转会即时显示。左侧玩家列表 HP 条使用较慢的过渡动画，以便看清血量变化。
-
-`examples/index.html` 支持通过 `?input=<url-safe-base64>` 直接传入 UTF-8 对局输入并自动播放；`replay` / `data` 可作为兼容别名，解码失败时会停留在输入面板并显示错误。右下角控制栏的分享按钮会复制当前对局对应的 `input` 链接。
-
-show 页面右下角控制栏还支持 `C/P/F/T/I/R/S/D` 字母快捷键；字母键在非编辑焦点且没有 Ctrl、Alt、Meta 修饰键时生效。已有的 `Space` 暂停/逐帧和方向键事件/帧步进行为保持不变，完整按键表见 [`examples/README.md`](examples/README.md#控制栏快捷键)。
+角色名称、分身编号、`input_team_index` 分组排序、`ReplayClip.delay` 时序规则及 `parts[]` / `death_effect` 的前端消费与展示约定见 [示例说明](examples/README.md#indexhtml--完整对局动画展示)。`display_index` 仍保留在机制 DTO 中用于兼容，`id_name` 仍是未改写的技术身份键。
 
 ### 错误
 
@@ -236,20 +210,7 @@ show 页面右下角控制栏还支持 `C/P/F/T/I/R/S/D` 字母快捷键；字�
 
 负面状态（红色）：`魅惑`、`诅咒`、`冰冻`、`中毒`、`迟缓`、`垂死`
 
-`examples/index.html` 演示页面已内置状态标签渲染，在玩家面板中显示彩色 pill；侧栏和角色详情会从实时 `shield` 补出 `护盾 +数值`，不修改规范 `status_labels`。正文两条条形各按自己的变化出现：只有护盾变化时只画盾条并占用 HP 条槽位，HP 与护盾同时变化时盾条叠在 HP 底轨正上方（左端对齐、紧贴不重叠），详见 [示例说明](examples/README.md#indexhtml--完整对局动画展示)。
-
-### 头像 Sprite 渲染
-
-`examples/index.html` 演示页面使用 CSS Sprite 方式渲染玩家头像，不再生成大量 `<img src="data:...">` DOM 节点：
-
-- `show-utils.js` 提供 `iconClassName()` / `buildIconClassCss()` 工具函数，将玩家的 PNG Base64 头像编码为 `.icon_N { background-image: url(...) }` 样式规则。
-- `show.js` 在回放开始时调用 `normalizeReplayPlayers()` 为玩家补齐 `iconClassId`（同队统一使用队首个玩家头像编号），并通过 `syncIconStyles()` 动态注入 `<style>` 标签。
-- 渲染层（`show-render.js` `/` `show-replay.js`）统一使用 `renderIconSprite(iconId, className)` 生成 `<span class="icon-sprite icon_N">` 节点，头像图片由 CSS background-image 加载。
-- 角色详情面板的正文、属性标签和说明文字使用主题变量；白天模式下浅色详情卡片使用深色文字，深色模式下保持浅色文字，避免文字与背景同色。
-
-#### 同队头像统一
-
-多对多对局中，`withTeamIconClassIds()` 确保同队所有玩家共用该队第一个玩家的头像编号，保证整队头像视觉一致性。
+`examples/index.html` 的状态 pill、盾条叠放、CSS Sprite 头像渲染及同队头像统一等前端实现与截图验收详见 [示例说明](examples/README.md#indexhtml--完整对局动画展示)。
 
 ### 示例
 
@@ -304,12 +265,3 @@ cargo install -f wasm-bindgen-cli --version 0.2.129
 ## 版本
 
 当前版本见 [CHANGELOG.md](CHANGELOG.md)。
-
-
-### 全局角色编号验收
-
-下面的桌面和手机截图取自 WASM 展示页。角色表和战报都显示 `#编号 原名`，例如 `#0 星河#23`。
-窄屏下长昵称可以省略，开头的实体编号保持可见。共享组件回归还覆盖同名本体、分身和有空洞的编号。
-
-- [桌面全局实体编号](../../docs/images/wasm-show/global-entity-ids-desktop.png)
-- [窄屏长昵称与全局编号](../../docs/images/wasm-show/global-entity-ids-mobile.png)
