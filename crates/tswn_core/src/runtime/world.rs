@@ -454,6 +454,7 @@ impl WorldArena {
         self.alive_group_count = visible;
         view
     }
+    /// 归还 [`Self::begin_targeting_duel`] 暂时移出的队伍存活列表与跨队顺序。
     pub fn end_targeting_duel(&mut self, view: TargetingView) {
         self.alive_group_count = view.groups;
         if view.hidden.is_empty() {

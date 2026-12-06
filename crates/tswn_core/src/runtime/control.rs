@@ -517,6 +517,7 @@ impl BattleControl {
         self.next_passive_decision()
     }
 
+    /// 返回已消费的被动决策游标位置。
     pub fn passive_cursor(&self) -> usize { self.passive_cursor }
 
     /// 登记一个待调用方确认的被动请求。

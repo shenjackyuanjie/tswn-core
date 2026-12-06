@@ -121,7 +121,8 @@ impl BattleSession {
 
     /// 从已核验的受控暂停点取得独立的回合前副本。本回合中已经提交的脚本仍优先于续局策略。
     pub fn continuation_runner(&self) -> CliApiResult<RuntimeRunner> {
-        if (self.paused.is_some() || self.pending_passive.is_some())
+        if !self.is_failed()
+            && (self.paused.is_some() || self.pending_passive.is_some())
             && let Some((driver, _)) = &self.replay_checkpoint
         {
             return Ok(driver.runner.clone());

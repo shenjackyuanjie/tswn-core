@@ -496,6 +496,7 @@ impl CombatRuntime {
         );
     }
 
+    /// 判断友方单位是否满足加速术目标资格：非聪明不设限；聪明时须非战斗使魔且体力满足叠层门槛。
     pub fn eligible_haste_target(entity: &EntityRecord, smart: bool) -> bool {
         if !smart {
             return true;

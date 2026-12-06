@@ -1,6 +1,7 @@
 use super::super::*;
 
 impl CombatRuntime {
+    /// 判断单位是否满足苏生目标资格：已阵亡、非战斗使魔且未被吞噬/亡灵标记。
     pub fn eligible_revive_target(entity: &EntityRecord) -> bool {
         !entity.runtime.alive && !entity.runtime.is_combat_minion() && entity.runtime.corpse == RuntimeCorpseKind::None
     }
@@ -22,7 +23,7 @@ impl CombatRuntime {
                 return PreparedTargetList::new();
             };
             let target = candidates[picked];
-            let valid = self.entities.get(target).is_some_and(|entity| Self::eligible_revive_target(entity));
+            let valid = self.entities.get(target).is_some_and(Self::eligible_revive_target);
             if !valid {
                 invalid += 1;
                 continue;

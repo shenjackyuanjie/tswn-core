@@ -311,6 +311,7 @@ impl CombatRuntime {
         ));
     }
 
+    /// 判断友方单位是否满足治愈目标资格：带衰亡标记时始终可选，否则须未满血（聪明时缺失超过 80）。
     pub fn eligible_heal_target(entity: &EntityRecord, smart: bool) -> bool {
         if entity.runtime.is_withered() {
             true

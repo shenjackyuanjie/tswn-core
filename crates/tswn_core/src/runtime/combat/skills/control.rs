@@ -440,6 +440,7 @@ impl CombatRuntime {
         }
     }
 
+    /// 判断敌方单位是否满足生命之轮目标资格：体力高于施法者，聪明时须高出 32 以上。
     pub fn eligible_exchange_target(entity: &EntityRecord, smart: bool, actor_hp: i32) -> bool {
         if smart {
             entity.runtime.hp - actor_hp > 32
