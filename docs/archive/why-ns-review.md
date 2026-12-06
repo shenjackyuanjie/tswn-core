@@ -38,7 +38,7 @@ why_ns += 1
 | ProfileMain 输入形状 | 单目标是 1 vs 3，重复双名 collapse 为 1 vs 1 | [评分入口](../../crates/tswn_core/src/cli_api/bench.rs) |
 | TestEx 同队升级 | 对齐 JS `PlrEx.cA()` 的 no-op 路径 | [构建链](../../crates/tswn_core/src/namerena/build.rs) |
 | clone 原始底板 | 保存普通构造底板，再重放相应变换与加成 | [分身机制](../mechanics/clone.md) |
-| summon 重施 | 复用死亡使魔时重置运行状态，并复活原实体 | [plain_summon.rs](../../crates/tswn_core/src/runtime/plain_summon.rs) |
+| summon 重施 | 复用死亡使魔时重置运行状态，并复活原实体 | [skills/summon.rs](../../crates/tswn_core/src/runtime/combat/skills/summon.rs) |
 | Iron 清理时机 | 防御链中击破后即时清理，使后续 hook 读取更新后的状态 | [受击结算](../core-guide/battle-flow.md)、[defense.rs](../../crates/tswn_core/src/runtime/combat/defense.rs) |
 
 当时 Rust 侧也按这些输入、构建、复用和结算语义做了修复。后续判断是否需要为构造序号额外建模，应以能实际命中它门控和生命周期的差分样例为准。

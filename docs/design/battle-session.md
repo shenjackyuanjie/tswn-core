@@ -23,7 +23,7 @@ flowchart TD
 | --- | --- | --- |
 | Runtime | 实体、世界视图、调度器、随机流与效果队列 | [RuntimeRunner](../../crates/tswn_core/src/runtime/runner.rs)：执行机制；批量工具也直接使用这一层 |
 | 共用驱动 | Runtime、推进计数、停止原因、首个运行错误 | [BattleDriver](../../crates/tswn_core/src/cli_api/battle/driver.rs)：把每次真实主回合计入预算，统一终止与失败策略 |
-| 展示会话 | 初始/当前快照、差分快照、图标缓存 | [BattleSession](../../crates/tswn_core/src/cli_api/battle/session.rs)：将可见更新投影成规范 frame；空回合后也同步差分快照 |
+| 展示会话 | 初始/当前快照、差分快照、图标缓存 | [BattleSession](../../crates/tswn_core/src/cli_api/battle/session/mod.rs)：将可见更新投影成规范 frame；空回合后也同步差分快照 |
 | 机制会话 | 同一个驱动及可见帧末元数据 | [BattleModelSession](../../crates/tswn_core/src/cli_api/battle/model_session.rs)：提供采样边界和机制状态，省去展示 DTO 的构造成本 |
 | 完整回放 | 初始状态、全部 frame、最终结果 | [battle_replay](../../crates/tswn_core/src/cli_api/battle/replay.rs)：收集展示会话，方便一次性消费与保存 |
 | 语言绑定 | 宿主侧句柄、对象和异常 | [Python](../../crates/tswn_py/src/battle.rs)、[WASM](../../crates/tswn_wasm/src/battle.rs)、[C](../../crates/tswn_capi/src/battle_api.rs)：转换同一份 core 契约 |
@@ -51,7 +51,7 @@ flowchart TD
 | 决策 | 得到的能力 | 契约与实现入口 |
 | --- | --- | --- |
 | 停止策略集中于 driver | 展示、机制采样和跨语言会话使用相同的真实回合预算与优先级 | [会话与结果](../reference/public-api.md#会话与结果)、[driver.rs](../../crates/tswn_core/src/cli_api/battle/driver.rs) |
-| 运行错误独立查询，并保留首个错误 | 正常终局结果与运行失败分别表达；重复推进能得到一致错误 | [错误与其他高层 API](../reference/public-api.md#错误与其他高层-api)、[session.rs](../../crates/tswn_core/src/cli_api/battle/session.rs) |
+| 运行错误独立查询，并保留首个错误 | 正常终局结果与运行失败分别表达；重复推进能得到一致错误 | [错误与其他高层 API](../reference/public-api.md#错误与其他高层-api)、[session/mod.rs](../../crates/tswn_core/src/cli_api/battle/session/mod.rs) |
 | 身份区分直接 owner 和根 source | 多层召唤物可以同时表达直接所属与根来源 | [规范 DTO](../reference/public-api.md#规范-dto)、[兼容映射](../../crates/tswn_wasm/src/fight.rs) |
 | C options 读取固定 V1 prefix，并按大小识别后续字段 | 不同代 caller 与 library 可识别双方提供的选项范围；旧初始化器保持原写入尺寸 | [C ABI 4](../reference/public-api.md#c-abi-4)、[battle_api.rs](../../crates/tswn_capi/src/battle_api.rs) |
 | Rust DTO 是跨语言数据定义的共同来源 | Python dict、JS object、C JSON 与 CLI payload 可以逐字段对照 | [dto.rs](../../crates/tswn_core/src/cli_api/battle/dto.rs)、[真实跨绑定验证](../../scripts/verify_battle_cross_binding.py) |

@@ -25,7 +25,7 @@
 
 `runtime::model_state::BattleModelState` 是版本化、类型化的机制数据。包含输入队伍、实体、模板、当前属性、技能、状态载荷、引用关系、世界顺序、调度信息和运行时槽。原始 state 保留整数、布尔值和浮点 bit 的精度；固定张量与 f32 数值模型通道由后续 encoder 转换生成。
 
-当前 Rust 方法签名见 [展示会话](../../crates/tswn_core/src/cli_api/battle/session.rs#L311-L316) 和 [无展示会话](../../crates/tswn_core/src/cli_api/battle/model_session.rs#L34-L66)：
+当前 Rust 方法签名见 [展示会话](../../crates/tswn_core/src/cli_api/battle/session/mod.rs#L600-L608) 和 [无展示会话](../../crates/tswn_core/src/cli_api/battle/model_session.rs#L34-L66)：
 
 | 方法 | 参数与返回值 |
 | --- | --- |

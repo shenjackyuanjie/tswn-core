@@ -106,7 +106,7 @@ SlotBoost       : child_level = base + min(saved_boost, base)
 
 ## 5. 验证入口
 
-[entity/tests.rs](../../crates/tswn_core/src/runtime/entity/tests.rs#L234) 覆盖构造基底、当前等级与 boost 重建；[plain_clone_skill_tests.rs](../../crates/tswn_core/src/runtime/tests/plain_clone_skill_tests.rs) 覆盖蓝图继承、score profile 的苏生术等级与自定义幻术克隆。
+[entity/entity_tests.rs](../../crates/tswn_core/src/runtime/entity/entity_tests.rs#L312) 覆盖构造基底、当前等级与 boost 重建；[plain_clone_skill_tests.rs](../../crates/tswn_core/src/runtime/tests/plain_clone_skill_tests.rs) 覆盖蓝图继承、score profile 的苏生术等级与自定义幻术克隆。
 
 ```powershell
 cargo test -p tswn_core --lib skill_loadout_rebuilds_clone_levels_from_build_baseline_before_boosts

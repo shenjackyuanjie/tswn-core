@@ -32,8 +32,8 @@ da678255 fix(core): 隐匿不再吞掉狂暴强制行动
 
 | 提交 | 改动文件 | 规模 |
 | --- | --- | --- |
-| `da678255` | [`runtime/plain_assassinate.rs`](../../crates/tswn_core/src/runtime/plain_assassinate.rs)、[`runtime/tests/plain_action_scheduler_tests.rs`](../../crates/tswn_core/src/runtime/tests/plain_action_scheduler_tests.rs) | +46 −5 |
-| `9c82dc5f` | [`runtime/combat/attack.rs`](../../crates/tswn_core/src/runtime/combat/attack.rs)、[`runtime/tests/plain_probability_tests.rs`](../../crates/tswn_core/src/runtime/tests/plain_probability_tests.rs) | +47 −12 |
+| `da678255` | [`runtime/combat/skills/assassinate.rs`](../../crates/tswn_core/src/runtime/combat/skills/assassinate.rs)（原 `runtime/plain_assassinate.rs`）、[`runtime/tests/plain_action_scheduler_tests.rs`](../../crates/tswn_core/src/runtime/tests/plain_action_scheduler_tests.rs) | +46 −5 |
+| `9c82dc5f` | [`runtime/combat/attack.rs`](../../crates/tswn_core/src/runtime/combat/attack.rs)、[`runtime/tests/plain_damage_and_probability_tests.rs`](../../crates/tswn_core/src/runtime/tests/plain_damage_and_probability_tests.rs)（原 `plain_probability_tests.rs`） | +47 −12 |
 
 两个提交都只动 `tswn_core` 的机制层与单测，不涉及 `cli_api`、WASM、C ABI、Python 绑定，也不改变任何公开类型。
 
