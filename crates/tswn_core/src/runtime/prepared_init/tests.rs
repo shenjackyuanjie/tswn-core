@@ -89,3 +89,28 @@ fn small_team_seed_views_match_scalar_with_inactive_players() {
         }
     }
 }
+
+#[test]
+fn plain_minion_name_base_accepts_derived_names_longer_than_name_max_len() {
+    let base_name = "b".repeat(252);
+    let derived_name = format!("{base_name}?shadow");
+    let (actual_base, actual_rng) = PreparedBattleInit::plain_minion_name_base("shenjack", &derived_name);
+
+    // 与原版 md5.js `LangData.fZ`（前导 0 + 完整 UTF-8 字节）直接跑 2 轮 KSA 逐字节对照。
+    let mut team_key = vec![0u8];
+    team_key.extend_from_slice(b"shenjack");
+    let mut name_key = vec![0u8];
+    name_key.extend_from_slice(derived_name.as_bytes());
+    let mut expected_rng = RC4::new(&team_key, 1);
+    expected_rng.update(&name_key, 2);
+    assert_eq!(actual_rng.main_val, expected_rng.main_val);
+    let expected_base: Vec<u8> = expected_rng
+        .main_val
+        .iter()
+        .filter_map(|&value| {
+            let mapped = ((u32::from(value) * 181) + 160) & 255;
+            (89..217).contains(&mapped).then_some((mapped & 63) as u8)
+        })
+        .collect();
+    assert_eq!(actual_base.as_slice(), expected_base.as_slice());
+}
