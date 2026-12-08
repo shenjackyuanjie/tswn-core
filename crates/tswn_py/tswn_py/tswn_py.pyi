@@ -334,6 +334,19 @@ class BattleSession:
         """首目标按输入席位预览。旧地裂与连击可用 include_followups=False 让智慧只影响首目标。预览不消耗随机数。"""
         ...
     def queue_actions(self, actions: list[tuple[int, str, int | None]]) -> None: ...
+    def enable_replay_branching(self) -> None:
+        """只在采样会话上启用回合前检查点，正式对局仍使用原来的脚本重演路径。"""
+        ...
+    def set_continuation_seed(self, after_rounds: int, seed: int) -> None:
+        """在当前暂停所在回合结算后切换样本种子。"""
+        ...
+    def fork_replay_round(
+        self,
+        actions: list[tuple[int, str, int | None, int | None, bool, bool]],
+        passive_decisions: list[tuple[int, str, bool, bool, int | None]],
+    ) -> BattleSession | None:
+        """复制最近一次回合前检查点并补交脚本。被动数组含已经消费过的前缀，便于核验。"""
+        ...
     def evade_result(self, decision_index: int) -> bool | None:
         """回避实际执行为True，覆盖/跳过为False，未结算为None。"""
         ...

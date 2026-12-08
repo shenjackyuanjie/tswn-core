@@ -1,5 +1,12 @@
 # 更新日志
 
+## [0.2.3] - 2026-12-08
+
+### 构建与特性
+
+- 新增默认开启的 `new_skills` feature，转发至 `tswn_openbox_backend/new_skills`；`tswn_openbox_backend` 依赖改为 `default-features = false`。
+- 跟进 `tswn_core 0.9.0` / `tswn_openbox_backend 0.5.6`，并润色 `README.md` 文档表述。
+
 ## [0.2.2] - 2026-11-26
 
 ### 修复

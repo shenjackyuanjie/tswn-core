@@ -1,9 +1,12 @@
 # 更新日志
 
-## 未发布
+## [0.7.0] - 2026-12-08
 
 - 新增 `tswn_py.rank_distribution(raw, n, eval_rq=None, thread=0)`，返回 `RankDistribution` 对象。`counts[i][r]` 和 `percentages[i][r]` 分别给出输入下标为 `i` 的队伍取得第 `r + 1` 名的场数和百分比。
+- `BattleSession` 新增 `enable_replay_branching()`、`set_continuation_seed(after_rounds, seed)` 与 `fork_replay_round(actions, passive_decisions)`，支持从手动对战暂停点分叉采样续局，并同步补齐 `tswn_py.pyi` 类型存根。
 - 战斗事件及回放片段保留 Core 的 `dialogue` 语气，Python 播放器可据此显示 Boss 台词。
+- 新增默认开启的 `new_skills` Cargo feature（转发 `tswn_core/new_skills`），将陷阱与衰亡技能纳入默认 Python 绑定构建。
+- 跟进 `tswn_core 0.9.0`（含长名字派生召唤物 RC4 越界修复与兼容依赖更新 `smallvec 1.16.6`）；将 `README_BUILD.md` 合并回 `README.md`，统一 Python 构建说明。
 
 ## [0.6.0] - 2026-11-26
 

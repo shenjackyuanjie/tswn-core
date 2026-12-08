@@ -1,8 +1,10 @@
 # 更新日志
 
-## 未发布
+## [0.9.0] - 2026-12-08
 
 ### 普通对局兼容性
+
+- 收口 RC4 前导零密钥编码为 `rc4::write_prefixed_key` / `RC4::new_prefixed` / `RC4::update_prefixed`（固定 256 字节栈缓冲、零堆分配、与原版 KSA 逐字节等价），修复 250~256 字节合法名字派生召唤物内部名超过 256 字节导致 `PlayerBuild::new` / `name_rng` / `plain_minion_name_base` 越界 panic 的问题。
 
 - 恢复蓄力固定回复 32 MP 的规则，可以超过 100 MP。豹星拜谢仍使增量减半，能量药水仍按 100 MP 封顶。
 - Boss 专属行动按角色身份或召唤物状态触发。与 Boss 或拜谢召唤物同名的普通角色使用正常行动规则。
@@ -11,6 +13,8 @@
 - `cli_api::battle::session` 在解析固定徽章键时为 Boss 召唤物（`quilt-monkey`、`quilt-fish`、`smdd-leopard`）保留自身 `icon_key`，不被本体 `@!` 徽章覆盖，同时不影响普通同名玩家。
 - `BattleModelState` 身份投影改为按 `PlayerKindFlags::BOSS` / `BOOST` 过滤，与 Boss 或加成角色同名的普通角色不再被投影出 `boss_kind` 与免疫阈值。
 - 豹星与新纪元的猎豹识别增加 `is_minion()` 校验，避免同队普通同名角色被误判为猎豹召唤物；同时修复 `reset_score_profile_from_template` 遗漏清零 `trap_durability` 与 `wither_actions` 的问题。
+- 补充真实对局回归测试：潜行标记后吞噬带隐匿角色时，新隐匿挂入待发之后且下一次行动不触发强制背刺，待发被识破后重新潜行可恢复强制出手。
+- 清理回合调度、Boss 钩子、战场视图与续局选目中的 clippy 告警，并补齐公开资格判定、索敌视图恢复与被动游标函数的中文文档注释。
 
 ### 陷阱与衰亡
 
@@ -24,6 +28,7 @@
 
 - **混战名次概率表**：新增 `cli_api::rank_distribution`、`RankDistributionSession` 及 `tswn-cli bench rank-distribution`。一次采样返回所有输入队伍各名次的场数与百分比，支持分批追加场次。胜者列第一，其余队伍按最后一次全队离场先后排名（计入召唤物与复活），特殊机制提前判胜时其余存活队伍并列，未决场次计入百分比分母而不计入名次。
 - **对局边界分批采样**：`BattleSession` 新增 `current_win_rate_batch`、`STATE_RATE_MAX_SAMPLES`、`enable_rank_tracking` 与 `current_rank_batch`，支持在开局或帧末边界克隆状态并分批续局统计双队胜率或多队名次。
+- **受控对战暂停点续局与原生策略**：`BattleDriver` 与 `BattleSession` 实现 `Clone`；`BattleSession` 新增 `enable_replay_branching()`、`set_continuation_seed(after_rounds, seed)`、`fork_replay_round(actions, passives)` 与 `continuation_runner()`（受 `!is_failed()` 守卫保护），支持从手动对战暂停点分叉并在后续未提交回合切换样本种子。`runtime::control` 新增 `ContinuationPolicy` trait、`BattleControl.continuation`、`BattleControl::passive_cursor()` 与 `CombatRuntime::resolve_passive_request()`，可在无界面续局采样中于真实触发点直接执行原生策略。
 
 ### Boss 挑战与回放语义
 
@@ -36,11 +41,13 @@
 - **调度、选敌与钩子分发**：合并 `no_debug` 行动序列推进与选敌遍历，并在注册表构建期绑定内置技能/状态处理函数与内置受伤技能，战斗热路径按 ID 直接分发并跳过空防御/行动/死亡钩子计划（遇到占位钩子时仍保留待结算效果队列边界）。
 - **双队胜率与分身复用**：固定 1v1、2v2 的队伍身份串按四局交错混入 RC4，并预先构造好 2 种 / 8 种开局名单；内置双队胜率路径直接沿用按队存活名单选敌并跳过空的玩家控制检查；分身在同一 worker 内共享固定技能布局、构建等级与强化记录，各自维护战斗中的等级。
 - **入场与收尾去分配**：分身和幻术在效果队列为空时直接入场，行动收尾的结界、燃烧和逮捕只访问已存在的 Boss 扩展状态，无战报模式下死亡时延后构造战报消息。
+- **席位索敌与目标资格预览优化**：按席位索敌时只切换 `world` 存活视图并在结束后还原；`CombatRuntime::has_action_target` 对全员资格一致的 `Heal`、`Haste`、`Revive`、`Exchange` 跳过排序与随机抽样，补齐 `Rapid`、`Possess`、`Half`、`Curse`、`Slow` 分支，并在已挂载 `assassinate` 状态时直接判定 `Assassinate` 无合法目标。
 - 以上优化均经工作区测试与 458,752 局（9 组普通 1v1、5 组普通 2v2）逐 seed 轨迹对照验证，逐组实测报告见 `docs/perf/reports/ordinary-win-rate-2026-12.md`，原始数据为同目录的 `ordinary-win-rate-*.json`。
 
-### 构建工具链
+### 构建工具链与依赖
 
 - 新增 `python scripts/pgo_build.py --kind win-rate`，以正式 CLI 的 8 组单挑和 8 组双打训练（固定 8 线程并启用原子插桩计数），默认启用 `no_debug,mimalloc_alloc` 生成独立运行的 `tswn-cli`；复测数据见 `docs/perf/reports/ordinary-win-rate-2026-12.md`。
+- 刷新兼容依赖：`clap` 升至 `4.6.10`、`smallvec` 升至 `1.16.6`、`toml` 升至 `1.2.3`、`js-sys` 升至 `0.3.107`，同步更新工作区 `Cargo.lock`。
 
 ## [0.8.0] - 2026-11-26
 

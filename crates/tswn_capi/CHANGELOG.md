@@ -1,8 +1,10 @@
 # 更新日志
 
-## 未发布
+## [0.8.0] - 2026-12-08
 
 - 新增 `tswn_rank_distribution_json` 和 `tswn_rank_distribution_json_with_eval_rq`。返回的 JSON 按输入顺序列出所有队伍的各名次场数和百分比，并给出总场数和未决场数。调用方使用 `tswn_str_free` 释放结果。
+- 新增默认开启的 `new_skills` Cargo feature（转发 `tswn_core/new_skills`），将陷阱与衰亡技能纳入默认 C ABI 构建；`tswn_core` 依赖改为 `default-features = false` 并显式启用 `no_debug`、`mimalloc_alloc`、`png_render`。
+- 跟进 `tswn_core 0.9.0`，ABI 4 保持不变；同步整理 `examples/README.md` 与 Windows C/C++ 构建指南的引用说明。
 
 ## [0.7.0] - 2026-11-26
 

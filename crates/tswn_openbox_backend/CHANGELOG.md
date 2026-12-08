@@ -1,5 +1,13 @@
 # 更新日志
 
+## [0.5.6] - 2026-12-08
+
+### 构建与修复
+
+- `backend/base.rs` 改用 `tswn_core::rc4::RC4::new_prefixed` 统一构造前导零 RC4 密钥，消除重复的定长栈缓冲编码。
+- 新增默认开启的 `new_skills` feature，转发至 `tswn_core/new_skills`；`tswn_core` 依赖改为 `default-features = false` 并显式启用 `no_debug`、`png_render`。
+- 跟进 `tswn_core 0.9.0` 并更新 `toml` 至 `1.2.3`，默认构建同步启用陷阱与衰亡技能。
+
 ## [0.5.5] - 2026-11-26
 
 ### 内部整理

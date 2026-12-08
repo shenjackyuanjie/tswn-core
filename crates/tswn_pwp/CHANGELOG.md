@@ -1,5 +1,13 @@
 # 更新日志
 
+## [0.1.1] - 2026-12-08
+
+### 构建与兼容调整
+
+- 新增默认开启的 `new_skills` feature，转发至 `tswn_core/new_skills`；`tswn_core` 依赖改为 `default-features = false` 并显式启用 `no_debug`、`mimalloc_alloc`、`png_render`。
+- 适配 `tswn_core` 中 `StatePayload::CovidInfection` 与 `StatePayload::SaitamaBoss` 的 `Box` 装箱结构变更，并清理测试中的 clippy 告警。
+- 跟进 `tswn_core 0.9.0` 及兼容依赖更新（`clap 4.6.10`、`arrow-*`/`parquet 60.2.0`、`zstd 0.14.5`），润色 `README.md` 文档表述。
+
 ## [0.1.0] - 2026-11-26
 
 ### 新增

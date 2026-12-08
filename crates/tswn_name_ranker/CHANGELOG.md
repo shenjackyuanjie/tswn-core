@@ -1,5 +1,11 @@
 # 更新日志
 
+## 未发布
+
+### 文档与维护
+
+- 跟随 `tswn_core` 更新（通过默认 feature 继承 `new_skills` 与核心修复），并润色 `README.md` 文档表述；该 crate 仍由 workspace `exclude`，自身源码、独立锁文件与 `Cargo.toml` 无变动。
+
 ## [0.1.1] - 2026-11-26
 
 ### 依赖更新

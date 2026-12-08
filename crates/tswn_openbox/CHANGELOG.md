@@ -1,5 +1,12 @@
 # 更新日志
 
+## [0.5.6] - 2026-12-08
+
+### 构建与特性
+
+- 新增默认开启的 `new_skills` feature，转发至 `tswn_core/new_skills`、`tswn_openbox_backend/new_skills` 与可选 `tswn_ds4?/new_skills`，将陷阱与衰亡技能纳入 `tswn_openbox` 与 `openbox-cli` 默认构建；`tswn_core` 依赖改为 `default-features = false` 并显式启用 `no_debug`、`png_render`。
+- 跟进 `tswn_core 0.9.0` 与 `tswn_openbox_backend 0.5.6`，更新兼容依赖（`clap 4.6.10`、`toml 1.2.3`），并润色 `README.md` 文档表述。
+
 ## [0.5.5] - 2026-11-26
 
 ### 内部整理

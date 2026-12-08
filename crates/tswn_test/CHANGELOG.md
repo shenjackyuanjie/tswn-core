@@ -17,7 +17,7 @@
 
 ### 文档
 
-- 补充 frozen golden/corpus、跨引擎 adapter 与会话回放的输入输出和失败诊断契约；历史用例说明已整理，golden 基线与预期行为保持原样。
+- 补充 frozen golden/corpus、跨引擎 adapter 与会话回放的输入输出和失败诊断契约；历史用例说明已整理，并润色 `cases/runtime_stress/README.md` 及归档链接，golden 基线与预期行为保持原样。
 
 ### 说明
 
