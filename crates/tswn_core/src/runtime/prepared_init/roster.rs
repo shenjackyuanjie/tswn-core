@@ -126,7 +126,7 @@ impl PreparedBattleRoster {
             }
         }
         scratch.name_keys.clear();
-        scratch.name_keys.resize(scratch.dynamic_inputs.len(), [0u8; NAME_MAX_LEN + 1]);
+        scratch.name_keys.resize(scratch.dynamic_inputs.len(), [0u8; crate::rc4::VAL_LEN]);
         scratch.name_lengths.clear();
         for (index, &(team_index, player_index, _)) in scratch.dynamic_inputs.iter().enumerate() {
             let raw = &raw_groups[team_index][player_index];
@@ -144,14 +144,14 @@ impl PreparedBattleRoster {
                     profile_player_ids,
                 );
             };
-            scratch.name_lengths.push(name.len());
-            scratch.name_keys[index][1..1 + name.len()].copy_from_slice(name.as_bytes());
+            let key_len = crate::rc4::write_prefixed_key(&mut scratch.name_keys[index], name.as_bytes()).len();
+            scratch.name_lengths.push(key_len);
         }
         let key_refs = scratch
             .name_keys
             .iter()
             .zip(&scratch.name_lengths)
-            .map(|(key, &name_len)| &key[..1 + name_len])
+            .map(|(key, &key_len)| &key[..key_len])
             .collect::<smallvec::SmallVec<[_; 4]>>();
         scratch.profile_rngs.resize_with(scratch.dynamic_inputs.len(), RC4::default);
         for rng in &mut scratch.profile_rngs {

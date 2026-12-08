@@ -7,10 +7,7 @@
 
 use std::fmt::Write as _;
 
-use tswn_core::namerena::{
-    NAME_MAX_LEN, NamerenaInput, PlayerClass, PlayerSpec, PreparedPlayer, PreparedRoster, TEAM_MAX_LEN,
-    eval_name::DEFAULT_EVAL_RQ,
-};
+use tswn_core::namerena::{NamerenaInput, PlayerClass, PlayerSpec, PreparedPlayer, PreparedRoster, eval_name::DEFAULT_EVAL_RQ};
 use tswn_core::rc4::RC4;
 
 /// 七围显示名：攻/防/速/敏/魔/抗/智。
@@ -200,14 +197,8 @@ fn render(player: &PreparedPlayer) -> String {
 
 /// 用 RC4 以名字与队伍推导 40 个技能槽的行动顺序。
 fn action_order(player: &PreparedPlayer) -> [u32; 40] {
-    let mut name_key = [0u8; NAME_MAX_LEN + 1];
-    name_key[1..1 + player.name.len()].copy_from_slice(player.name.as_bytes());
-    let clan = &player.clan_name;
-    let mut team_key = [0u8; TEAM_MAX_LEN + 1];
-    team_key[1..1 + clan.len()].copy_from_slice(clan.as_bytes());
-
-    let mut rand = RC4::new(&team_key[..1 + clan.len()], 1);
-    rand.update(&name_key[..1 + player.name.len()], 2);
+    let mut rand = RC4::new_prefixed(player.clan_name.as_bytes(), 1);
+    rand.update_prefixed(player.name.as_bytes(), 2);
     let mut order: [u32; 40] = std::array::from_fn(|index| index as u32);
     rand.sort_list(&mut order);
     order

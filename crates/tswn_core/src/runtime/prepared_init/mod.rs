@@ -6,8 +6,8 @@
 
 use super::*;
 use crate::namerena::{
-    NAME_MAX_LEN, PlayerStats, RINICK_MODIFIER_BOSS_ALIAS, SAITAMA_RETIREMENT_WINNER, boss_combat_identity_override,
-    is_seed_line, raw_namerena_to_id_name_into, trim_js_line_end,
+    PlayerStats, RINICK_MODIFIER_BOSS_ALIAS, SAITAMA_RETIREMENT_WINNER, boss_combat_identity_override, is_seed_line,
+    raw_namerena_to_id_name_into, trim_js_line_end,
 };
 use crate::rc4::Rc4KeySchedulePrefix;
 use crate::runtime::entity::ScoreCloneSkillBoostPlan;
@@ -106,7 +106,7 @@ pub struct ScoreIdentityBuffer {
 pub struct ScoreRoundScratch {
     dynamic_inputs: Vec<(usize, usize, usize)>,
     dynamic_groups: Vec<Vec<usize>>,
-    name_keys: Vec<[u8; NAME_MAX_LEN + 1]>,
+    name_keys: Vec<[u8; crate::rc4::VAL_LEN]>,
     name_lengths: Vec<usize>,
     profile_rngs: Vec<RC4>,
     dynamic_profiles: Vec<ScoreProfileBuild>,

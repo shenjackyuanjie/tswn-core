@@ -468,11 +468,8 @@ impl PreparedBattleInit {
     /// 召唤物不会继承 `!` / `\x02` profile 的特殊变换，因此这里直接复刻
     /// 名字竞技场的普通召唤物路径，并避免临时 Vec。
     pub fn plain_minion_name_base(team: &str, name: &str) -> ([u8; 128], RC4) {
-        assert!(name.len() <= NAME_MAX_LEN, "召唤物名字过长");
-        let mut name_key = [0u8; NAME_MAX_LEN + 1];
-        name_key[1..1 + name.len()].copy_from_slice(name.as_bytes());
         let mut rand = crate::namerena::score_profile_team_rng(team);
-        rand.update(&name_key[..1 + name.len()], 2);
+        rand.update_prefixed(name.as_bytes(), 2);
 
         let mut name_base = [0u8; 128];
         let mut output = 0usize;

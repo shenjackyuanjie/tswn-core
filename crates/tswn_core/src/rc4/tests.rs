@@ -372,3 +372,28 @@ fn feedback_mix_matches_in_place_across_cursor_wrap() {
         }
     }
 }
+
+#[test]
+fn prefixed_ksa_matches_untruncated_key_across_all_lengths() {
+    for len in [0usize, 1, 7, 252, 255, 256, 259, 263, 512] {
+        let raw: Vec<u8> = (0..len).map(|idx| ((idx * 37 + 13) & 0xff) as u8).collect();
+        let mut full = Vec::with_capacity(1 + len);
+        full.push(0);
+        full.extend_from_slice(&raw);
+
+        for round in [1usize, 2] {
+            let actual = RC4::new_prefixed(&raw, round);
+            let expected = RC4::new(&full, round);
+            assert_eq!(actual.main_val, expected.main_val, "new_prefixed len={len} round={round}");
+
+            let mut actual_upd = RC4::new_prefixed(b"shenjack", 1);
+            actual_upd.update_prefixed(&raw, round);
+            let mut expected_upd = RC4::new(b"\0shenjack", 1);
+            expected_upd.update(&full, round);
+            assert_eq!(
+                actual_upd.main_val, expected_upd.main_val,
+                "update_prefixed len={len} round={round}"
+            );
+        }
+    }
+}

@@ -56,6 +56,20 @@ const VAL_INIT: [u8; 256] = val!();
 /// 状态数组长度。
 pub const VAL_LEN: usize = 256;
 
+/// 把 `raw` 编码为原版 `md5.js` `LangData.fZ` 语义的前导 `0` 字节 KSA 密钥切片。
+///
+/// 原版 `SuperRC4.dB` 每轮仅遍历 `p in 0..256` 并读取 `key[p % key.len()]`。
+/// 当 `1 + raw.len() >= VAL_LEN` 时，所有迭代都满足 `p % key.len() == p`，索引 `>= 256`
+/// 的字节永远不会被访问；因此将编码长度上限收口在 256 字节栈缓冲内与任意长度输入逐字节等价，
+/// 且可安全处理长名字派生召唤物（如 252B 名字拼接 `?shadow` / `?summon` / `?zombie` 乃至嵌套召唤）。
+#[inline]
+pub fn write_prefixed_key<'a>(buf: &'a mut [u8; VAL_LEN], raw: &[u8]) -> &'a [u8] {
+    let copy_len = raw.len().min(VAL_LEN - 1);
+    buf[0] = 0;
+    buf[1..1 + copy_len].copy_from_slice(&raw[..copy_len]);
+    &buf[..1 + copy_len]
+}
+
 /// 对现有状态执行一轮 RC4 密钥调度。
 ///
 /// 热路径会为每个玩家执行多次完整的 256 字节调度。这里用循环键下标代替取模，
@@ -459,6 +473,16 @@ impl RC4 {
         states
     }
 
+    /// 以 `[0] + raw`（原版 `LangData.fZ` 语义）作为密钥构造 RC4。
+    ///
+    /// 超出 255 字节的尾部在 256 步 KSA 中不可达，经 [`write_prefixed_key`] 收口后不会越界。
+    #[inline]
+    pub fn new_prefixed(raw: &[u8], round: usize) -> Self {
+        let mut buf = [0u8; VAL_LEN];
+        let key = write_prefixed_key(&mut buf, raw);
+        Self::new(key, round)
+    }
+
     /// 在当前 S-box 上继续执行指定轮数的密钥调度，保留 i/j 和调试计数。
     ///
     /// `round == 0` 不改变状态；正轮数要求密钥非空，否则 panic。
@@ -467,6 +491,14 @@ impl RC4 {
         for _ in 0..round {
             apply_key_scheduling(&mut self.main_val, keys);
         }
+    }
+
+    /// 以 `[0] + raw`（原版 `LangData.fZ` 语义）作为密钥继续执行指定轮数的 KSA。
+    #[inline]
+    pub fn update_prefixed(&mut self, raw: &[u8], round: usize) {
+        let mut buf = [0u8; VAL_LEN];
+        let key = write_prefixed_key(&mut buf, raw);
+        self.update(key, round);
     }
 
     /// 对 2～4 个独立状态交错执行相同轮数的 KSA；其他宽度回退到普通路径。

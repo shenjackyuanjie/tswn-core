@@ -4,8 +4,8 @@ use crate::rc4::RC4;
 
 use super::weapon::{WeaponBuild, WeaponKind};
 use super::{
-    NAME_MAX_LEN, NamerenaInput, PlayerClass, PlayerOverlay, PlayerSpec, PlayerStats, SkillBoost, SkillLoadoutSpec, TEAM_MAX_LEN,
-    boss_append_attr, boss_combat_identity_override, boss_combat_name, boss_default_skill_levels, boss_display_name, median,
+    NamerenaInput, PlayerClass, PlayerOverlay, PlayerSpec, PlayerStats, SkillBoost, SkillLoadoutSpec, boss_append_attr,
+    boss_combat_identity_override, boss_combat_name, boss_default_skill_levels, boss_display_name, median,
 };
 
 /// 属性修改器身份的冷数据；普通构建结果不分配此载荷。
@@ -253,30 +253,23 @@ impl PreparedPlayer {
 }
 
 /// 预先计算 score profile 共用的队名 KSA 状态。
-pub fn score_profile_team_rng(team: &str) -> RC4 {
-    assert!(team.len() <= TEAM_MAX_LEN, "score profile team name is too long");
-    let mut key = [0u8; TEAM_MAX_LEN + 1];
-    key[1..1 + team.len()].copy_from_slice(team.as_bytes());
-    RC4::new(&key[..1 + team.len()], 1)
-}
+pub fn score_profile_team_rng(team: &str) -> RC4 { RC4::new_prefixed(team.as_bytes(), 1) }
 
 impl PlayerBuild {
-    /// 从 `PlayerSpec` 构造构建态：校验长度上限、准备名字键与 RNG。
+    /// 从 `PlayerSpec` 构造构建态：准备名字键与 RNG。
+    ///
+    /// 用户输入的长度上限由 `PlayerSpec::parse` 校验；派生召唤物（`?shadow` / `?summon` / `?zombie`
+    /// 及嵌套召唤）的内部名可超过 `NAME_MAX_LEN`，KSA 通过 `RC4::new_prefixed` / `update_prefixed`
+    /// 按原版 `md5.js` 256 步取模语义无越界处理。
     fn new(id: usize, spec: &PlayerSpec, eval_rq: f64) -> Self {
-        debug_assert!(spec.name.len() <= NAME_MAX_LEN);
-        debug_assert!(spec.team.as_ref().is_none_or(|team| team.len() <= TEAM_MAX_LEN));
         let clan_name = spec.team.clone().unwrap_or_else(|| spec.name.clone());
         let combat_name = if spec.class == PlayerClass::Boss {
             boss_combat_name(&spec.name)
         } else {
             &spec.name
         };
-        let mut name_key = [0u8; NAME_MAX_LEN + 1];
-        name_key[1..1 + combat_name.len()].copy_from_slice(combat_name.as_bytes());
-        let mut team_key = [0u8; TEAM_MAX_LEN + 1];
-        team_key[1..1 + clan_name.len()].copy_from_slice(clan_name.as_bytes());
-        let mut rand = RC4::new(&team_key[..1 + clan_name.len()], 1);
-        rand.update(&name_key[..1 + combat_name.len()], 2);
+        let mut rand = RC4::new_prefixed(clan_name.as_bytes(), 1);
+        rand.update_prefixed(combat_name.as_bytes(), 2);
         let mut name_base = map_name_base(&rand);
         let normal_raw_name_base = name_base;
         let mut raw_name_base = name_base;
@@ -789,12 +782,8 @@ fn map_name_base(rand: &RC4) -> [u8; 128] {
 
 /// 按队伍与名字派生 RC4：先以队伍键初始化，再用名字键更新。
 fn name_rng(team: &str, name: &str) -> RC4 {
-    let mut team_key = [0u8; TEAM_MAX_LEN + 1];
-    team_key[1..1 + team.len()].copy_from_slice(team.as_bytes());
-    let mut name_key = [0u8; NAME_MAX_LEN + 1];
-    name_key[1..1 + name.len()].copy_from_slice(name.as_bytes());
-    let mut rng = RC4::new(&team_key[..1 + team.len()], 1);
-    rng.update(&name_key[..1 + name.len()], 2);
+    let mut rng = RC4::new_prefixed(team.as_bytes(), 1);
+    rng.update_prefixed(name.as_bytes(), 2);
     rng
 }
 
@@ -1055,5 +1044,45 @@ mod tests {
                 .iter()
                 .any(|entry| entry.key < 25 && matches!(entry.boost, Some(SkillBoost::LastBoost(_))))
         );
+    }
+
+    #[test]
+    fn max_length_name_minions_build_without_panicking_and_match_full_rc4_key() {
+        // 252 字节与 256 字节均为合法玩家名，拼接 `?shadow` / `?summon` / `?zombie` 后
+        // 超过 256 字节；原版 md5.js `SuperRC4.dB` 仍按 `p % key.len()` 执行 256 步 KSA。
+        for name_len in [252usize, crate::namerena::NAME_MAX_LEN] {
+            let name = "a".repeat(name_len);
+            let raw = format!("{name}@shenjack");
+            let input = NamerenaInput::parse(&raw).unwrap();
+            let roster = PreparedRoster::build(&input, crate::namerena::eval_name::DEFAULT_EVAL_RQ).unwrap();
+            let player = &roster.players[0];
+
+            for (kind, suffix) in [
+                (MinionKind::Shadow, "?shadow"),
+                (MinionKind::Summon, "?summon"),
+                (MinionKind::Zombie, "?zombie"),
+            ] {
+                let blueprint = player.minion_blueprint(kind, crate::namerena::eval_name::DEFAULT_EVAL_RQ);
+                let expected_name = format!("{name}{suffix}");
+                assert_eq!(blueprint.player.name, expected_name);
+
+                // 直接按原版 md5.js `LangData.fZ`（前导 0 + 完整 UTF-8 字节）喂给 RC4 验证逐字节一致。
+                let mut team_key = Vec::with_capacity(1 + "shenjack".len());
+                team_key.push(0);
+                team_key.extend_from_slice(b"shenjack");
+                let mut name_key = Vec::with_capacity(1 + expected_name.len());
+                name_key.push(0);
+                name_key.extend_from_slice(expected_name.as_bytes());
+                let mut rng = RC4::new(&team_key, 1);
+                rng.update(&name_key, 2);
+                assert_eq!(blueprint.player.raw_name_base, map_name_base(&rng));
+
+                // 嵌套召唤（如幻影再派生丧尸）同样不能 panic。
+                let nested = blueprint
+                    .player
+                    .minion_blueprint(MinionKind::Zombie, crate::namerena::eval_name::DEFAULT_EVAL_RQ);
+                assert_eq!(nested.player.name, format!("{expected_name}?zombie"));
+            }
+        }
     }
 }
