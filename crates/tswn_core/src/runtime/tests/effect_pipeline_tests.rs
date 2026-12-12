@@ -605,6 +605,47 @@ fn flush_effects_emits_replay_effect_without_state_mutation() {
 }
 
 #[test]
+fn merge_preserves_repeated_post_action_registrations() {
+    let mut builder = ExtensionRegistryBuilder::default();
+    let deferred = builder
+        .register_skill_with_hooks(
+            "custom",
+            "deferred",
+            "custom.deferred",
+            ProcMask::POST_ACTION,
+            TargetPolicy::None,
+            SkillPriority(0),
+        )
+        .unwrap();
+    let other = builder
+        .register_skill_with_hooks(
+            "custom",
+            "other",
+            "custom.other",
+            ProcMask::NONE,
+            TargetPolicy::None,
+            SkillPriority(1),
+        )
+        .unwrap();
+    let owner = SkillLoadout::from_skill_levels([(deferred, 1), (other, 0)]).with_post_action_after_states([(1, 0), (2, 0)]);
+    let target = SkillLoadout::from_skill_levels([(deferred, 0), (other, 1)]);
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+        vec![
+            PlayerTemplate::new(1, "owner", 0, 100, 3).with_skill_loadout(owner),
+            PlayerTemplate::new(2, "target", 1, 100, 3).with_skill_loadout(target),
+        ],
+        builder.build(),
+    ));
+    runtime.set_skill_handler(deferred, skill_marks_update);
+    assert!(runtime.apply_plain_merge_into(EntityIdx(0), EntityIdx(1), &mut RunUpdates::new()));
+    let frame = runtime.run_minimal_round().frame.unwrap();
+    assert_eq!(
+        frame.updates.updates.iter().filter(|event| event.message == "skill mark").count(),
+        2
+    );
+}
+
+#[test]
 fn flush_effects_merges_fixed_lane_skill_loadout() {
     let mut builder = ExtensionRegistryBuilder::default();
     let skill_a = builder

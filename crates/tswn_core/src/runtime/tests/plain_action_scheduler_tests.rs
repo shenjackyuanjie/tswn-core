@@ -40,6 +40,42 @@ fn pre_action_runtime(pre_action_order: [usize; 2]) -> CombatRuntime {
 }
 
 #[test]
+fn activating_a_zero_level_skill_preserves_action_order_and_rng_after_reset() {
+    let registry = default_custom_runtime_import_config().unwrap().registry;
+    let fire = registry.skill_id_by_export_name(BuiltinActiveSkill::Fire.export_name()).unwrap();
+    let ice = registry.skill_id_by_export_name(BuiltinActiveSkill::Ice.export_name()).unwrap();
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+        vec![
+            PlayerTemplate::new(1, "caster", 0, 100, 3)
+                .with_skill_loadout(SkillLoadout::from_skill_levels([(fire, 0), (ice, 128)])),
+            PlayerTemplate::new(2, "enemy", 1, 100, 3),
+        ],
+        registry,
+    ));
+    let actor = EntityIdx(0);
+    let baseline = runtime.entities.get(actor).unwrap().template.skills.clone();
+    let initial_rng = runtime.rng.clone();
+    let first = runtime.scan_plain_action_skill_probabilities(actor, false).unwrap();
+    assert_eq!(first.selected.skill, BuiltinActiveSkill::Ice);
+    let after_ice = runtime.rng.clone();
+
+    // 运行期把第一槽从零级升起，必须优先于第二槽参与抽样。
+    assert!(runtime.entities.get_mut(actor).unwrap().template.skills.set_level_at(0, 128));
+    let enabled = runtime.scan_plain_action_skill_probabilities(actor, false).unwrap();
+    assert_eq!(enabled.selected.skill, BuiltinActiveSkill::Fire);
+    runtime
+        .entities
+        .get_mut(actor)
+        .unwrap()
+        .template
+        .skills
+        .reset_battle_fields_from(&baseline);
+    runtime.rng = initial_rng;
+    assert_eq!(runtime.scan_plain_action_skill_probabilities(actor, false), Some(first));
+    assert_rng_state_eq(&runtime.rng, &after_ice);
+}
+
+#[test]
 fn plain_pre_action_hide_before_assassinate_keeps_forced_backstab() {
     let mut runtime = pre_action_runtime([1, 0]);
 

@@ -593,9 +593,10 @@ impl CombatRuntime {
                     .derive_stats();
                 caster_entity.template.apply_derived_stats(stats);
             }
-            let before_levels = caster_entity.template.skills.levels().to_vec();
             let merge_policy = caster_entity.runtime.policies.merge;
             let caster_skills = &mut caster_entity.template.skills;
+            // 仅快照合并前的等级。合并不增删固定槽，之后可按原槽序直接读取新等级和技能 ID。
+            let before_levels = smallvec::SmallVec::<[u32; 64]>::from_slice(caster_skills.levels());
             let merged_skills = match (merge_policy, boss_merge_levels) {
                 (MergePolicy::FixedLane | MergePolicy::FixedLaneHalfResources, Some(levels)) => {
                     caster_skills.merge_slot_levels_from(levels)
@@ -603,15 +604,13 @@ impl CombatRuntime {
                 _ => caster_skills.merge_fixed_lanes_from(&target_skills, merge_policy),
             };
             if merged_skills {
-                let skills = caster_entity.template.skills.skills().to_vec();
-                let after_levels = caster_entity.template.skills.levels().to_vec();
-                for (lane, (before, after)) in before_levels.iter().zip(after_levels.iter()).enumerate() {
-                    if *before != 0 || *after == 0 {
+                // 外部模板可能给同一槽位登记多个延后游标，失效后须沿用逐游标派发，不能按槽合并。
+                let had_deferred = !caster_skills.post_action_after_states().is_empty();
+                for (lane, &before) in before_levels.iter().enumerate() {
+                    if before != 0 || caster_skills.levels()[lane] == 0 {
                         continue;
                     }
-                    let Some(skill_id) = skills.get(lane).copied() else {
-                        continue;
-                    };
+                    let skill_id = caster_skills.skills()[lane];
                     let Some(skill) = self.registry.skill(skill_id) else {
                         continue;
                     };
@@ -619,11 +618,15 @@ impl CombatRuntime {
                     if skill.hook_mask.intersects(ProcMask::POST_ACTION) && skill.post_action_phase == SkillPostActionPhase::Early
                     {
                         let registration_order = caster_entity.states.reserve_runtime_registration_order();
-                        caster_entity.template.skills.register_post_action_after_states(lane, registration_order);
+                        caster_skills.register_post_action_after_states(lane, registration_order);
                     }
                     if skill.export_name == DEFAULT_CORE_HIDE_SKILL_EXPORT {
-                        caster_entity.template.skills.ensure_pre_action_lane(lane);
+                        caster_skills.ensure_pre_action_lane(lane);
                     }
+                }
+                // 零级槽位升阶会作废行动和钩子缓存。等本次吞噬的全部新槽位登记完再统一恢复。
+                if !had_deferred {
+                    caster_skills.prepare_registered_hook_cache(&self.registry);
                 }
             }
             // bed2 召唤物只拿目标一半的 MP 差值与行动点；其它策略保持全量转移。

@@ -329,17 +329,30 @@ fn run_minimal_round_dispatches_late_post_action_skill_after_state() {
         ],
         registry,
     ));
-    runtime.entities.get_mut(EntityIdx(0)).unwrap().states.add_entry(StateEntry {
-        legacy_order_key: 55,
-        extension_state_id: Some(state),
-        hook_mask: ProcMask::POST_ACTION,
-        priority: SkillPriority(0),
-        registration_order: RegistrationOrder(0),
-        payload: StatePayload::None,
+    assert_eq!(state, StateId(0));
+    runtime.set_skill_handler(early, |context, entry| {
+        skill_marks_update(context, entry);
+        context.push_nested(QueuedEffect::AddState {
+            target: entry.owner,
+            state: StateEntry {
+                legacy_order_key: 55,
+                extension_state_id: Some(StateId(0)),
+                hook_mask: ProcMask::POST_ACTION,
+                priority: SkillPriority(0),
+                registration_order: RegistrationOrder(0),
+                payload: StatePayload::None,
+            },
+        });
     });
-    runtime.set_skill_handler(early, skill_marks_update);
-    runtime.set_skill_handler(late, skill_marks_update);
-    runtime.set_state_handler(state, state_marks_update);
+    runtime.set_state_handler(state, |context, entry| {
+        state_marks_update(context, entry);
+        context.defer_owner_state_clear(entry.legacy_order_key).unwrap();
+        assert!(context.owner().unwrap().states.entry(entry.legacy_order_key).is_some());
+    });
+    runtime.set_skill_handler(late, |context, entry| {
+        assert!(context.owner().unwrap().states.entry(55).is_none());
+        skill_marks_update(context, entry);
+    });
 
     let outcome = runtime.run_minimal_round();
     let frame = outcome.frame.expect("post-action hooks plus attack should emit update");
@@ -354,10 +367,61 @@ fn run_minimal_round_dispatches_late_post_action_skill_after_state() {
         vec![
             ("[0]攻击[1]", 3),
             ("skill mark", early.0),
+            ("[1]状态改变", 0),
             ("state mark", 55),
             ("skill mark", late.0),
         ]
     );
+}
+
+#[test]
+fn post_action_merges_refresh_deferred_then_late_without_replaying_earlier_skills() {
+    let mut builder = ExtensionRegistryBuilder::default();
+    let mut register = |name: &str, phase| {
+        builder
+            .register_skill_with_hooks_and_post_action_phase(
+                "custom",
+                name,
+                format!("custom.{name}"),
+                ProcMask::POST_ACTION,
+                TargetPolicy::None,
+                SkillPriority(0),
+                phase,
+            )
+            .unwrap()
+    };
+    let early = register("early", SkillPostActionPhase::Early);
+    let deferred = register("deferred", SkillPostActionPhase::Early);
+    let late = register("late", SkillPostActionPhase::Late);
+    let loadout = |a, b, c| SkillLoadout::from_skill_levels([(early, a), (deferred, b), (late, c)]);
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+        vec![
+            PlayerTemplate::new(1, "left", 0, 10, 3).with_skill_loadout(loadout(1, 0, 0)),
+            PlayerTemplate::new(2, "right", 1, 10, 3).with_skill_loadout(loadout(0, 1, 0)),
+            PlayerTemplate::new(3, "other", 1, 10, 3).with_skill_loadout(loadout(0, 0, 1)),
+        ],
+        builder.build(),
+    ));
+    // 早段吞噬启用唯一的中段技能；它再吞噬启用末段，两个效果都必须在当前阶段内结算。
+    for skill in [early, deferred] {
+        runtime.set_skill_handler(skill, |context, entry| {
+            skill_marks_update(context, entry);
+            context.push_nested(QueuedEffect::Merge {
+                caster: entry.owner,
+                target: EntityIdx(entry.fixed_lane as u32 + 1),
+            });
+        });
+    }
+    runtime.set_skill_handler(late, skill_marks_update);
+    let frame = runtime.run_minimal_round().frame.unwrap();
+    let marks: Vec<_> = frame
+        .updates
+        .updates
+        .iter()
+        .filter(|update| update.message == "skill mark")
+        .map(|update| update.score)
+        .collect();
+    assert_eq!(marks, [early.0, deferred.0, late.0]);
 }
 
 #[test]

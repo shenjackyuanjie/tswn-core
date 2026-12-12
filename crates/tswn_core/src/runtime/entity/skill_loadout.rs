@@ -88,7 +88,7 @@ pub struct SkillLoadout {
     post_damage_order: SmallVec<[usize; 8]>,
     post_action_after_states: SmallVec<[(u64, usize); 4]>,
     effective_skill_weights: Option<Arc<EffectiveActionWeights>>,
-    // 主动技能热路径只需要固定槽位和已解析的内置类型；u16 槽位让常见八项缓存留在栈内。
+    // 只缓存构建时非零的内置主动技能。完整行动序仍含零级槽，供升阶和动态登记时还原顺序。
     action_cache: SmallVec<[CachedBuiltinActionEntry; 8]>,
     action_cache_ready: bool,
     // 这是纯派生缓存，不参与 loadout 的语义相等性；score 会跨场复用其堆容量。
@@ -319,7 +319,9 @@ impl SkillLoadout {
                 active_position_by_key[key] = self.active_order.len();
                 let fixed_lane = lane_by_key[key];
                 self.active_order.push(fixed_lane);
-                if let Some(skill) = BuiltinActiveSkill::from_legacy_key(key) {
+                if levels[key] != 0
+                    && let Some(skill) = BuiltinActiveSkill::from_legacy_key(key)
+                {
                     self.action_cache.push(CachedBuiltinActionEntry {
                         fixed_lane: u16::try_from(fixed_lane).expect("runtime score 主动技能槽位超出 u16"),
                         skill,
@@ -449,7 +451,9 @@ impl SkillLoadout {
             let spec = registry
                 .skill(skill_id)
                 .unwrap_or_else(|| panic!("unknown runtime skill id in loadout: {}", skill_id.0));
-            if let Some(skill) = registry.builtin_active_skill(skill_id) {
+            if self.levels[fixed_lane] != 0
+                && let Some(skill) = registry.builtin_active_skill(skill_id)
+            {
                 if let Ok(fixed_lane) = u16::try_from(fixed_lane) {
                     self.action_cache.push(CachedBuiltinActionEntry { fixed_lane, skill });
                 } else {
@@ -600,6 +604,11 @@ impl SkillLoadout {
         *current = level;
         if eligibility_changed {
             self.refresh_enabled_hook_mask();
+            // 主动扫描缓存省略了构建时的零级槽。重新启用时回退完整行动序；降到零级则由扫描时跳过。
+            if level != 0 {
+                self.action_cache_ready = false;
+                self.battle_dirty |= SKILL_DIRTY_ACTIVE_HOOKS;
+            }
         }
         self.mark_hook_mutation(SKILL_DIRTY_LEVELS);
         true

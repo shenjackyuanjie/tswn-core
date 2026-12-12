@@ -326,6 +326,35 @@ pub fn runtime_score_timed(
     runtime_score_with_timing::<true>(target_group, modifier, n, eval_rq, thread)
 }
 
+/// 封闭的批量评分只借首轮阵容判断双队资格；动态陪测仍逐轮重建身份和随机流。
+fn prepare_score_batch(
+    target_group: &[String],
+    modifier: &str,
+    eval_rq: f64,
+) -> Result<PreparedRuntimeRunner, RuntimeBatchError> {
+    use crate::namerena::{BOOST_NAMES, BOSS_NAMES, PlayerClass, PlayerSpec, is_seed_line};
+
+    let first_groups = ScoreMatchGroups::new(target_group, modifier).groups;
+    let config = default_custom_runtime_import_config()?;
+    let mut prepared = PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(&first_groups, eval_rq, config)?;
+    // set_round 只生成十进制编号。若特殊名表出现纯数字，不能仅凭首轮断定后续 @! 都是普通陪测。
+    let ordinary_profiles = match modifier {
+        "\u{0002}" => true,
+        "!" => !BOSS_NAMES.iter().chain(&BOOST_NAMES).any(|name| name.bytes().all(|b| b.is_ascii_digit())),
+        _ => false,
+    };
+    if ordinary_profiles
+        && target_group.iter().all(|raw| {
+            !is_seed_line(raw)
+                && PlayerSpec::parse(raw)
+                    .is_ok_and(|spec| spec.class == PlayerClass::Normal && spec.weapon.is_none() && spec.overlay.is_none())
+        })
+    {
+        prepared.use_builtin_duel_views(BuiltinWinRateBatch(()));
+    }
+    Ok(prepared)
+}
+
 /// 评分核心：先按第一轮分队构建准备 runner，再按 worker 预算串行或并行逐轮执行；并行 worker 只合并计数。
 fn runtime_score_with_timing<const TIMED: bool>(
     target_group: &[String],
@@ -334,13 +363,7 @@ fn runtime_score_with_timing<const TIMED: bool>(
     eval_rq: f64,
     thread: u32,
 ) -> Result<RuntimeBatchSummary, RuntimeBatchError> {
-    let first_groups = ScoreMatchGroups::new(target_group, modifier).groups;
-    let config = default_custom_runtime_import_config()?;
-    let prepared = Arc::new(PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(
-        &first_groups,
-        eval_rq,
-        config,
-    )?);
+    let prepared = Arc::new(prepare_score_batch(target_group, modifier, eval_rq)?);
     let workers = resolve_win_rate_workers(thread, n);
     if workers <= 1 || n < BATCH_PARALLEL_THRESHOLD {
         return Ok(run_score_range::<TIMED>(
@@ -415,9 +438,7 @@ fn runtime_score_range_with_timing<const TIMED: bool>(
     end: usize,
     eval_rq: f64,
 ) -> Result<RuntimeBatchSummary, RuntimeBatchError> {
-    let first_groups = ScoreMatchGroups::new(target_group, modifier).groups;
-    let config = default_custom_runtime_import_config()?;
-    let prepared = PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(&first_groups, eval_rq, config)?;
+    let prepared = prepare_score_batch(target_group, modifier, eval_rq)?;
     Ok(run_score_range::<TIMED>(target_group, modifier, start, end, eval_rq, &prepared))
 }
 
@@ -887,6 +908,80 @@ mod tests {
         }
 
         runner.input_group_won(0)
+    }
+
+    /// 与不启用双队视图的原评分路径逐局对照，避免汇总胜场掩盖不同轮次的偏差。
+    fn check_score_duel(targets: &[&str], modifier: &str, expect_duel: bool) {
+        let targets = targets.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let rq = crate::namerena::eval_name::WIN_RATE_EVAL_RQ;
+        let mut groups = ScoreMatchGroups::new(&targets, modifier);
+        let mut reference_groups = ScoreMatchGroups::new(&targets, modifier);
+        let prepared = prepare_score_batch(&targets, modifier, rq).unwrap();
+        let reference = PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(
+            &reference_groups.groups,
+            rq,
+            default_custom_runtime_import_config().unwrap(),
+        )
+        .unwrap();
+        let mut runner = prepared.new_reusable_runner();
+        let mut scalar = reference.new_reusable_runner();
+        if expect_duel {
+            let target = runner.runtime.entities.get(crate::runtime::EntityIdx(0)).unwrap();
+            assert!(target.template.skills.levels().iter().any(|&level| level > 0));
+        }
+        let carry = (100_000_000 - crate::runtime::PROFILE_START as usize) / groups.profile_slots.len();
+        for round in [0, 1, 595, 9888, carry, carry + 1, 7] {
+            let mut actual = RuntimeBatchSummary::default();
+            let mut expected = RuntimeBatchSummary::default();
+            run_score_round::<false>(round, rq, &prepared, &mut runner, &mut groups, &mut actual);
+            run_score_round::<false>(round, rq, &reference, &mut scalar, &mut reference_groups, &mut expected);
+            let case = format!("{targets:?}, modifier={modifier:?}, round={round}");
+            assert_eq!((actual.total, actual.errors, actual.guard_exhausted), (1, 0, 0), "{case}");
+            assert_eq!((expected.total, expected.errors, expected.guard_exhausted), (1, 0, 0), "{case}");
+            assert_eq!(actual.wins, expected.wins, "{case}");
+            let a = runner.runtime();
+            let b = scalar.runtime();
+            assert_eq!(a.world.uses_builtin_duel_views(), expect_duel, "{case}");
+            for (&id, &(group, slot)) in groups.profile_player_ids.iter().zip(&groups.profile_slots) {
+                let entity = a.entities.get(crate::runtime::EntityIdx(id as u32)).unwrap();
+                assert_eq!(entity.template.id_key_name, groups.groups[group][slot], "{case}");
+            }
+            assert_eq!(a.round, b.round, "{case}");
+            assert_eq!(a.world, b.world, "{case}");
+            // 反击只在同一更新批内用绝对序号去重；两场对局领取的序号不同，保留有无记录即可。
+            let entities = |runner: &RuntimeRunner| {
+                let mut arena = runner.runtime.entities.clone();
+                for (id, _) in runner.runtime.entities.iter() {
+                    let runtime = &mut arena.get_mut(id).unwrap().runtime;
+                    for counter in [&mut runtime.counter, &mut runtime.counter_xuan_yue] {
+                        counter.last_updates_id = counter.last_updates_id.map(|_| 0);
+                    }
+                }
+                arena
+            };
+            assert_eq!(entities(&runner), entities(&scalar), "{case}");
+            assert_eq!((a.rng.i, a.rng.j, a.rng.main_val), (b.rng.i, b.rng.j, b.rng.main_val), "{case}");
+        }
+    }
+
+    #[test]
+    fn score_duels_match_general_battles_with_dynamic_profiles() {
+        for modifier in ["!", "\u{0002}"] {
+            check_score_duel(&["alpha@red", "alpha@red"], modifier, true);
+            check_score_duel(&["艾泽莉娅 #IAPBVEKLIO@无惨"], modifier, true);
+            check_score_duel(&["alpha@red", "beta@blue"], modifier, true);
+        }
+    }
+
+    #[test]
+    fn score_duel_fallbacks_match_general_battles() {
+        // 无显式阵营时名字自身是 clan；单目标与陪测同组同 clan，必须走完整构造。
+        check_score_duel(&["!"], "!", false);
+        check_score_duel(&["33554434@!"], "!", false);
+        check_score_duel(&["quilt@!"], "\u{0002}", false);
+        check_score_duel(&["Rinick+属性修改器"], "!", false);
+        check_score_duel(&["alpha@red"], "other", false);
+        check_score_duel(&["alpha", "beta", "gamma"], "!", false);
     }
 
     #[test]

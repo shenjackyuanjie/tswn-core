@@ -47,14 +47,17 @@ pub struct SkillHookPlan {
     pub entries: SmallVec<[SkillHookPlanEntry; 4]>,
 }
 
-#[derive(Debug)]
+/// 行动后技能的执行快照。普通阵容每段通常至多一项；扩展技能超出内联容量时仍按原序追加。
+#[derive(Debug, Default)]
 pub struct SkillPostActionPlans {
+    /// 生成快照时的技能表代数；嵌套效果改变登记后，只刷新尚未执行的阶段。
     pub generation: u32,
-    /// 行动后早期技能通常只有少量条目，私有计划内联两项覆盖常见阵容。
-    pub early: SmallVec<[SkillHookPlanEntry; 2]>,
-    pub deferred: SmallVec<[(u64, SkillHookPlanEntry); 4]>,
-    /// 行动后末尾技能与早期段分开内联，超过两项时仍可按需扩容。
-    pub late: SmallVec<[SkillHookPlanEntry; 2]>,
+    /// 初始登记的早段技能，在状态之前执行。
+    pub early: SmallVec<[SkillHookPlanEntry; 1]>,
+    /// 运行期新增的早段技能，按登记游标与状态混排，不能提前到早段执行。
+    pub deferred: SmallVec<[(u64, SkillHookPlanEntry); 1]>,
+    /// 普通末段技能在状态之后执行；已激活的蓄力按自身游标插入中段，末段不重复执行。
+    pub late: SmallVec<[SkillHookPlanEntry; 1]>,
 }
 
 /// 状态 hook 计划条目；同时携带编译期与运行期两种注册序。
@@ -428,9 +431,11 @@ impl PhaseScheduler {
         owner: EntityIdx,
     ) -> SkillPostActionPlans {
         let deferred_lanes = skills.post_action_after_states();
-        let mut deferred = SmallVec::<[(u64, SkillHookPlanEntry); 4]>::new();
-        let mut early_entries = SmallVec::<[SkillHookPlanEntry; 2]>::new();
-        let mut late_entries = SmallVec::<[SkillHookPlanEntry; 2]>::new();
+        // 直接填充快照的三个空分区。只复制本轮启用的条目，派发时不再借用可能被吞噬改写的技能表。
+        let mut plans = SkillPostActionPlans {
+            generation: skills.hook_generation(),
+            ..Default::default()
+        };
 
         if let Some(cached_entries) = skills.cached_hook_entries(ProcMask::POST_ACTION) {
             for cached in cached_entries {
@@ -449,12 +454,12 @@ impl PhaseScheduler {
                 match cached.post_action_phase {
                     SkillPostActionPhase::Early => {
                         if let Some((cursor, _)) = deferred_lanes.iter().find(|(_, lane)| *lane == cached.fixed_lane) {
-                            deferred.push((*cursor, entry));
+                            plans.deferred.push((*cursor, entry));
                         } else {
-                            early_entries.push(entry);
+                            plans.early.push(entry);
                         }
                     }
-                    SkillPostActionPhase::Late => late_entries.push(entry),
+                    SkillPostActionPhase::Late => plans.late.push(entry),
                 }
             }
         } else {
@@ -467,7 +472,7 @@ impl PhaseScheduler {
                     .skill(entry.skill_id)
                     .unwrap_or_else(|| panic!("unknown runtime post-action skill id: {}", entry.skill_id.0));
                 if spec.post_action_phase == SkillPostActionPhase::Early {
-                    deferred.push((*cursor, entry));
+                    plans.deferred.push((*cursor, entry));
                 }
             }
             for entry in plan.entries {
@@ -479,20 +484,15 @@ impl PhaseScheduler {
                     SkillPostActionPhase::Early
                         if !deferred_lanes.iter().any(|(_, fixed_lane)| *fixed_lane == entry.fixed_lane) =>
                     {
-                        early_entries.push(entry);
+                        plans.early.push(entry);
                     }
                     SkillPostActionPhase::Early => {}
-                    SkillPostActionPhase::Late => late_entries.push(entry),
+                    SkillPostActionPhase::Late => plans.late.push(entry),
                 }
             }
         }
 
-        SkillPostActionPlans {
-            generation: skills.hook_generation(),
-            early: early_entries,
-            deferred,
-            late: late_entries,
-        }
+        plans
     }
 
     /// 取延后到状态之后执行的 POST_ACTION 条目，按状态游标排序。

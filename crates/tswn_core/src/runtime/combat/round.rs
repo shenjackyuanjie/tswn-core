@@ -474,6 +474,31 @@ impl CombatRuntime {
         }
     }
 
+    /// 通用状态计划的优先级不等于原版 x2 排序键；只在多个条目竞争顺序时转换。
+    fn post_action_state_priority(&self, entry: &StateHookPlanEntry) -> PostActionPriority {
+        let state = self
+            .entities
+            .get(entry.owner)
+            .and_then(|owner| owner.states.entry(entry.legacy_order_key));
+        let Some(state) = state else {
+            return PostActionPriority::Finite(entry.priority);
+        };
+        match &state.payload {
+            // 中毒本体和守护都直接挂在 x2 上，使用 MEntry 默认的 10000。
+            StatePayload::Poison { .. } => PostActionPriority::Finite(SkillPriority(10_000)),
+            // PostActionImpl 包装的钩子使用 Infinity，而非有限数值。
+            StatePayload::Charm { .. } | StatePayload::Haste { .. } | StatePayload::Slow { .. } | StatePayload::Iron { .. } => {
+                PostActionPriority::Infinity
+            }
+            StatePayload::CovidInfection(_) | StatePayload::LazyInfection { .. } if state.is_boss_infection(&self.entities) => {
+                PostActionPriority::Infinity
+            }
+            // 无原版 x2 对应项的扩展状态沿用自身有限优先级。
+            // 例如实验体易伤（1000）先于中毒（10000）是 Rust 扩展规则，并非 JS 行为。
+            _ => PostActionPriority::Finite(entry.priority),
+        }
+    }
+
     /// 初始早段技能之后，按原版 x2 的优先级和登记序混排中途启用的技能、蓄力和状态。
     /// 反弹登记在前受击链 y1（md5.js:19302），不参与 x2 排序。
     fn drain_post_action_chain_into(&mut self, owner: EntityIdx, updates: &mut RunUpdates) {
@@ -483,110 +508,106 @@ impl CombatRuntime {
             return;
         }
         let mut skill_plans = self.scheduler.skill_post_action_plans(skills, &self.registry, owner);
-        self.drain_skill_hook_entries_into(owner, ProcMask::POST_ACTION, &skill_plans.early, updates);
-        let owner_entity = self
-            .entities
-            .get(owner)
-            .unwrap_or_else(|| panic!("unknown runtime post-action owner entity: {}", owner.0));
-        let skills_after_early = &owner_entity.template.skills;
-        if skills_after_early.hook_generation() != skill_plans.generation {
-            skill_plans = self.scheduler.skill_post_action_plans(skills_after_early, &self.registry, owner);
-        }
-        // 早段技能可能登记状态或修改技能。使用执行后的视图判断后续阶段是否为空。
-        if skill_plans.deferred.is_empty()
-            && skill_plans.late.is_empty()
-            && !owner_entity.states.hook_mask().intersects(ProcMask::POST_ACTION)
-        {
-            return;
-        }
-
-        enum PostActionHook {
-            Skill(SkillHookPlanEntry),
-            State(StateHookPlanEntry),
-        }
-
-        let state_plan = self.scheduler.state_hook_plan(&self.entities, owner, ProcMask::POST_ACTION);
-        let charge = if owner_entity.runtime.charge.post_action_active {
-            self.registry.skill_id_by_export_name(BuiltinActiveSkill::Charge.export_name())
+        // 早段技能的嵌套效果也可能新增状态、启用技能或登记新的延后游标。
+        let actor = if skill_plans.early.is_empty() {
+            actor
+        } else {
+            self.drain_skill_hook_entries_into(owner, ProcMask::POST_ACTION, &skill_plans.early, updates);
+            let actor = self.entities.get(owner).expect("runtime post-action owner missing");
+            let skills = &actor.template.skills;
+            if skills.hook_generation() != skill_plans.generation {
+                skill_plans = self.scheduler.skill_post_action_plans(skills, &self.registry, owner);
+            }
+            actor
+        };
+        let has_states = actor.states.hook_mask().intersects(ProcMask::POST_ACTION);
+        let charge_in_chain = if actor.runtime.charge.post_action_active && !skill_plans.late.is_empty() {
+            self.registry
+                .skill_id_by_export_name(BuiltinActiveSkill::Charge.export_name())
+                .filter(|&id| skill_plans.late.iter().any(|entry| entry.skill_id == id))
         } else {
             None
         };
-        let mut chain = SmallVec::<[((PostActionPriority, u64), PostActionHook); 4]>::new();
-        for &(cursor, entry) in &skill_plans.deferred {
-            chain.push((
-                (PostActionPriority::Finite(entry.priority), cursor),
-                PostActionHook::Skill(entry),
-            ));
+        if !has_states && skill_plans.deferred.is_empty() && charge_in_chain.is_none() {
+            // 普通末段不参与混排；中段为空时也不会发生第二次技能变更。
+            self.drain_skill_hook_entries_into(owner, ProcMask::POST_ACTION, &skill_plans.late, updates);
+            return;
         }
-        let mut charge_in_chain = None;
-        for &entry in skill_plans.late.iter().filter(|entry| Some(entry.skill_id) == charge) {
-            charge_in_chain = Some(entry.skill_id);
-            chain.push((
-                (PostActionPriority::Infinity, owner_entity.states.charge_post_action_cursor()),
-                PostActionHook::Skill(entry),
-            ));
+
+        // 只借用局部快照。混排时移动引用而非整条计划，执行期间仍允许修改实体或移除状态。
+        enum PostActionHook<'a> {
+            Skill(&'a SkillHookPlanEntry),
+            State(&'a StateHookPlanEntry),
         }
-        for entry in state_plan.entries {
-            let priority =
-                owner_entity
-                    .states
-                    .entry(entry.legacy_order_key)
-                    .map_or(PostActionPriority::Finite(entry.priority), |state| {
-                        match &state.payload {
-                            // 中毒本体和守护都直接挂在 x2 上，使用 MEntry 默认的 10000。
-                            StatePayload::Poison { .. } => PostActionPriority::Finite(SkillPriority(10_000)),
-                            // PostActionImpl 包装的钩子使用 Infinity，而非有限数值。
-                            StatePayload::Charm { .. }
-                            | StatePayload::Haste { .. }
-                            | StatePayload::Slow { .. }
-                            | StatePayload::Iron { .. } => PostActionPriority::Infinity,
-                            StatePayload::CovidInfection(_) | StatePayload::LazyInfection { .. }
-                                if state.is_boss_infection(&self.entities) =>
-                            {
-                                PostActionPriority::Infinity
-                            }
-                            // 无原版 x2 对应项的扩展状态沿用自身有限优先级。
-                            // 例如实验体易伤（1000）先于中毒（10000）是 Rust 扩展规则，并非 JS 行为。
-                            _ => PostActionPriority::Finite(entry.priority),
-                        }
-                    });
-            chain.push(((priority, entry.runtime_registration_order), PostActionHook::State(entry)));
-        }
-        // 原版 MList.j 先按 sortId 插入，再按同一 sortId 的登记顺序执行。
-        if chain.len() > 1 {
-            chain.sort_by_key(|(key, _)| *key);
-        }
+
+        let states = if has_states {
+            self.scheduler.state_hook_plan(&self.entities, owner, ProcMask::POST_ACTION).entries
+        } else {
+            SmallVec::new()
+        };
+        // 铁壁等状态必须等中段结束后再统一清除；即使只有一个状态也要保留这个结算边界。
         let mut deferred_owner_state_clears = Vec::new();
         let mut skip_states = false;
-        for (_, hook) in chain {
-            match hook {
-                PostActionHook::Skill(entry) => {
-                    self.drain_skill_hook_entries_into(owner, ProcMask::POST_ACTION, std::slice::from_ref(&entry), updates)
+        let mut run = |runtime: &mut Self, hook: PostActionHook<'_>| match hook {
+            PostActionHook::Skill(entry) => {
+                runtime.drain_skill_hook_entries_into(owner, ProcMask::POST_ACTION, std::slice::from_ref(entry), updates)
+            }
+            PostActionHook::State(entry) => {
+                let owner_alive = runtime.entities.get(owner).is_some_and(|entity| entity.runtime.alive);
+                skip_states |= !owner_alive && runtime.world.alive_group_count() <= 1;
+                if !skip_states {
+                    runtime.drain_state_hook_entry_with_deferred_clears_into(
+                        ProcMask::POST_ACTION,
+                        *entry,
+                        updates,
+                        Some(&mut deferred_owner_state_clears),
+                    );
                 }
-                PostActionHook::State(entry) => {
-                    let owner_alive = self.entities.get(owner).is_some_and(|entity| entity.runtime.alive);
-                    skip_states |= !owner_alive && self.world.alive_group_count() <= 1;
-                    if !skip_states {
-                        self.drain_state_hook_entry_with_deferred_clears_into(
-                            ProcMask::POST_ACTION,
-                            entry,
-                            updates,
-                            Some(&mut deferred_owner_state_clears),
-                        );
-                    }
+            }
+        };
+
+        // 同键稳定保留延后技能、蓄力、状态的先后；单项无需计算状态的 x2 优先级。
+        let deferred = skill_plans.deferred.iter().map(|(cursor, entry)| {
+            (
+                (PostActionPriority::Finite(entry.priority), *cursor),
+                PostActionHook::Skill(entry),
+            )
+        });
+        let charged = skill_plans
+            .late
+            .iter()
+            .filter(|entry| Some(entry.skill_id) == charge_in_chain)
+            .map(|entry| {
+                (
+                    (PostActionPriority::Infinity, actor.states.charge_post_action_cursor()),
+                    PostActionHook::Skill(entry),
+                )
+            });
+        let mut skills = deferred.chain(charged).peekable();
+        match (skills.next(), states.as_slice()) {
+            (None, [entry]) => run(self, PostActionHook::State(entry)),
+            (Some((_, hook)), []) if skills.peek().is_none() => run(self, hook),
+            (first, _) => {
+                let mut chain = SmallVec::<[_; 4]>::new();
+                chain.extend(first);
+                chain.extend(skills);
+                for entry in &states {
+                    let priority = self.post_action_state_priority(entry);
+                    chain.push(((priority, entry.runtime_registration_order), PostActionHook::State(entry)));
+                }
+                chain.sort_by_key(|(key, _)| *key);
+                for (_, hook) in chain {
+                    run(self, hook);
                 }
             }
         }
-        self.flush_deferred_owner_state_clears(owner, &deferred_owner_state_clears);
+        if !deferred_owner_state_clears.is_empty() {
+            self.flush_deferred_owner_state_clears(owner, &deferred_owner_state_clears);
+        }
 
-        let skills_after_states = &self
-            .entities
-            .get(owner)
-            .unwrap_or_else(|| panic!("unknown runtime post-action owner entity: {}", owner.0))
-            .template
-            .skills;
-        if skills_after_states.hook_generation() != skill_plans.generation {
-            skill_plans = self.scheduler.skill_post_action_plans(skills_after_states, &self.registry, owner);
+        let skills = &self.entities.get(owner).expect("runtime post-action owner missing").template.skills;
+        if skills.hook_generation() != skill_plans.generation {
+            skill_plans = self.scheduler.skill_post_action_plans(skills, &self.registry, owner);
         }
         if let Some(charge) = charge_in_chain {
             skill_plans.late.retain(|entry| entry.skill_id != charge);

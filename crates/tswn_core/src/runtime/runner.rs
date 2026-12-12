@@ -928,6 +928,11 @@ impl PreparedRuntimeRunner {
         // 完整 roster 回退不清理实体的动态状态和槽位，须先恢复原型，
         // 避免保留已被截掉的召唤物 ID，以及同局状态和蓝图。
         if !init.has_score_reuse_buffers() {
+            // 完整构造不保证动态槽位仍是普通陪测。同步初始名单不会清除双队标志，
+            // 因此首次回退时连同世界一起重建，本 worker 后续也走通用战斗路径。
+            if runner.runtime.world.uses_builtin_duel_views() {
+                runner.runtime.world = WorldArena::from_entities(&self.prototype.runtime.entities);
+            }
             return self.reset_with_init(runner, init);
         }
         runner

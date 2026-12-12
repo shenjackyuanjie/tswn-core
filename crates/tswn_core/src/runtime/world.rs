@@ -25,7 +25,7 @@ pub struct WorldArena {
     winner_declared: bool,
     // 实体扫描保存的胜者可能与存活视图不同，此时也需要重算。
     winner_views_dirty: bool,
-    // 仅封闭的内置双队胜率 worker 开启。准备、死亡、复活、召唤都维持同队在 flat_alive 中连续。
+    // 仅封闭的内置双队胜率或评分批次开启。准备、死亡、复活、召唤都维持同队在 flat_alive 中连续。
     builtin_duel_views: bool,
     // 仅名次采样启用。序号随每次清空递增，复活后再次清空覆盖该队的旧序号。
     eliminations: Option<Box<TeamEliminations>>,
