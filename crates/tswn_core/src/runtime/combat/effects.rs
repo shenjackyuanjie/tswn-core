@@ -11,24 +11,29 @@ impl CombatRuntime {
         self.ensure_effect_entity("fire-attack", "caster", caster);
         self.ensure_effect_entity("fire-attack", "target", target);
         let fire_mag = self.entities.get(target).unwrap().states.fire_mag(fire_state_key);
-        let atp = self.entities.get(caster).unwrap().runtime.get_at(true, &mut self.rng);
-        let mut defend_value = RuntimeDefendValue::Atp {
-            value: atp * (1.5 + fire_mag),
+        let atp = self.entities.get(caster).unwrap().runtime.get_at(true, &mut self.rng) * (1.5 + fire_mag);
+        updates.add_with(|| RuntimeFrame::replay_update(caster.0 as usize, target.0 as usize, "[0]使用[火球术]", 1));
+        self.drain_fire_hit_into(caster, target, fire_state_key, atp, updates);
+    }
+
+    /// 火球和自爆不预演普通攻击的回避，且命中后走火焰专用回调顺序。
+    fn drain_fire_hit_into(
+        &mut self,
+        caster: EntityIdx,
+        target: EntityIdx,
+        fire_state_key: u32,
+        atp: f64,
+        updates: &mut RunUpdates,
+    ) {
+        let atp = self.pre_defend_atp_into(
             caster,
             target,
-            is_magic: true,
-            kind: DamageKind::Default,
-        };
-        updates.add_with(|| RuntimeFrame::replay_update(caster.0 as usize, target.0 as usize, "[0]使用[火球术]", 1));
-        self.drain_pre_defend_hooks_with_on_damage_into(
-            target,
-            updates,
-            &mut defend_value,
+            true,
+            atp,
+            DamageKind::Default,
             PlainAttackOnDamage::Fire(fire_state_key),
+            updates,
         );
-        let Some(atp) = defend_value.atp() else {
-            panic!("runtime PRE_DEFEND hooks must leave an atp value");
-        };
         if atp == 0.0 {
             return;
         }
@@ -40,22 +45,16 @@ impl CombatRuntime {
                 20,
             ));
         } else {
-            let amount = ceil_damage_to_i32(atp / self.entities.get(target).unwrap().runtime.magic_defense() as f64);
-            let mut defend_value = RuntimeDefendValue::Damage {
-                value: amount,
-                caster,
-                target,
-                kind: DamageKind::Default,
-            };
-            self.drain_post_defend_hooks_into(target, updates, &mut defend_value);
-            let Some(amount) = defend_value.damage() else {
-                panic!("runtime POST_DEFEND hooks must leave a damage value");
-            };
-            self.apply_wheel_post_defend_spsum(target, amount);
+            let amount = self.defended_magic_damage_into(caster, target, atp, updates);
             if self.apply_plain_legacy_damage_with_fire_into(caster, target, amount, Some(fire_state_key), updates) {
                 self.drain_plain_lethal_damage_into(caster, target, updates);
             }
         }
+    }
+
+    fn defended_magic_damage_into(&mut self, caster: EntityIdx, target: EntityIdx, atp: f64, updates: &mut RunUpdates) -> i32 {
+        let amount = self.damage_from_atp(target, true, atp);
+        self.post_defend_damage_into(caster, target, amount, DamageKind::Default, updates)
     }
 
     /// PRE_ACTION 计划中含驱散技能时，选出该技能的驱散目标。
@@ -120,6 +119,12 @@ impl CombatRuntime {
         spawned
     }
 
+    fn drain_direct_damage_into(&mut self, caster: EntityIdx, target: EntityIdx, amount: i32, updates: &mut RunUpdates) {
+        if self.apply_damage_into(caster, target, amount, updates) {
+            self.drain_lethal_damage_hooks_into(caster, target, updates);
+        }
+    }
+
     #[inline(never)]
     fn drain_pending_effects_into(&mut self, updates: &mut RunUpdates) {
         while let Some(effect) = self.effects.pop_next() {
@@ -130,14 +135,11 @@ impl CombatRuntime {
                     let resolved_target = self.resolve_damage_target(target);
                     self.ensure_effect_entity("damage", "resolved target", resolved_target);
                     let share_targets = self.resolve_damage_share_targets(target, resolved_target);
-                    if self.apply_damage_into(caster, resolved_target, amount, updates) {
-                        self.drain_lethal_damage_hooks_into(caster, resolved_target, updates);
-                    }
+                    // 分摊名单在首击前确定；每个目标完成致死钩子后才处理下一个。
+                    self.drain_direct_damage_into(caster, resolved_target, amount, updates);
                     for share_target in share_targets {
                         self.ensure_effect_entity("damage", "share target", share_target);
-                        if self.apply_damage_into(caster, share_target, amount, updates) {
-                            self.drain_lethal_damage_hooks_into(caster, share_target, updates);
-                        }
+                        self.drain_direct_damage_into(caster, share_target, amount, updates);
                     }
                 }
                 QueuedEffect::ReflectedAttack {
@@ -200,60 +202,16 @@ impl CombatRuntime {
                     self.ensure_effect_entity("summon-explode", "caster", caster);
                     self.ensure_effect_entity("summon-explode", "target", target);
                     let fire_mag = self.entities.get(target).unwrap().states.fire_mag(fire_state_key);
-                    let atp = self.entities.get(caster).unwrap().runtime.get_at(true, &mut self.rng);
-                    let mut defend_value = RuntimeDefendValue::Atp {
-                        value: atp * (4.0 + fire_mag),
-                        caster,
-                        target,
-                        is_magic: true,
-                        kind: DamageKind::Default,
-                    };
+                    let atp = self.entities.get(caster).unwrap().runtime.get_at(true, &mut self.rng) * (4.0 + fire_mag);
                     updates.add(RuntimeFrame::replay_update(
                         caster.0 as usize,
                         target.0 as usize,
                         "[0]使用[自爆]",
                         0,
                     ));
+                    // 先标记施法者退场；包括被抵消或回避的情况，都要等目标结算后再跑自爆死亡链。
                     let killed_caster = self.kill_entity_without_damage_mark_only(caster);
-                    self.drain_pre_defend_hooks_with_on_damage_into(
-                        target,
-                        updates,
-                        &mut defend_value,
-                        PlainAttackOnDamage::Fire(fire_state_key),
-                    );
-                    let Some(atp) = defend_value.atp() else {
-                        panic!("runtime PRE_DEFEND hooks must leave an atp value");
-                    };
-                    if atp == 0.0 {
-                        if killed_caster {
-                            self.drain_summon_explode_self_death_into(caster, updates);
-                        }
-                        continue;
-                    }
-                    if self.magic_attack_dodged(caster, target) {
-                        updates.add(RuntimeFrame::replay_update(
-                            target.0 as usize,
-                            caster.0 as usize,
-                            "[0][回避]了攻击",
-                            20,
-                        ));
-                    } else {
-                        let amount = ceil_damage_to_i32(atp / self.entities.get(target).unwrap().runtime.magic_defense() as f64);
-                        let mut defend_value = RuntimeDefendValue::Damage {
-                            value: amount,
-                            caster,
-                            target,
-                            kind: DamageKind::Default,
-                        };
-                        self.drain_post_defend_hooks_into(target, updates, &mut defend_value);
-                        let Some(amount) = defend_value.damage() else {
-                            panic!("runtime POST_DEFEND hooks must leave a damage value");
-                        };
-                        self.apply_wheel_post_defend_spsum(target, amount);
-                        if self.apply_plain_legacy_damage_with_fire_into(caster, target, amount, Some(fire_state_key), updates) {
-                            self.drain_plain_lethal_damage_into(caster, target, updates);
-                        }
-                    }
+                    self.drain_fire_hit_into(caster, target, fire_state_key, atp, updates);
                     if killed_caster {
                         self.drain_summon_explode_self_death_into(caster, updates);
                     }
@@ -304,18 +262,7 @@ impl CombatRuntime {
                     // legacy 的 `DisperseSkill::act_with_level` 会刻意调用 `Player::defned`，
                     // 而不是 `Player::attacked`。因此驱散完全跳过 PRE_DEFEND 和闪避，
                     // 但仍会在结算伤害前执行 POST_DEFEND。
-                    let amount = ceil_damage_to_i32(atp / self.entities.get(target).unwrap().runtime.magic_defense() as f64);
-                    let mut defend_value = RuntimeDefendValue::Damage {
-                        value: amount,
-                        caster,
-                        target,
-                        kind: DamageKind::Default,
-                    };
-                    self.drain_post_defend_hooks_into(target, updates, &mut defend_value);
-                    let Some(amount) = defend_value.damage() else {
-                        panic!("runtime POST_DEFEND hooks must leave a damage value");
-                    };
-                    self.apply_wheel_post_defend_spsum(target, amount);
+                    let amount = self.defended_magic_damage_into(caster, target, atp, updates);
                     if self.apply_disperse_attack_damage_into(caster, target, amount, updates) {
                         self.drain_plain_lethal_damage_into(caster, target, updates);
                     }

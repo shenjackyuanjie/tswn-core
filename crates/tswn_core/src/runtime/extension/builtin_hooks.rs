@@ -70,6 +70,12 @@ impl ExtensionRegistry {
         Some((handler.unwrap_or(run_plain_passive_noop_skill), capabilities))
     }
 
+    /// 被动决策使用与静态 handler 同一份绑定，不必再查完整技能描述。
+    pub fn builtin_skill_hook_name(&self, id: SkillId) -> Option<&'static str> {
+        let index = (*self.skill_hook_indices.get(id.0 as usize)?)?;
+        Some(SKILL_HOOKS[index].0)
+    }
+
     pub fn is_noop_skill_hook(&self, id: SkillId) -> bool {
         self.skill_hook_indices
             .get(id.0 as usize)

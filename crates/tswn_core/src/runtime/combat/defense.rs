@@ -15,6 +15,17 @@ enum PlainBossDefend {
     Quilt,
 }
 
+/// 一次实际扣血的快照。播报和技能看结算量，损失统计只看实际扣除的生命。
+struct LandedHit {
+    caster: EntityIdx,
+    target: EntityIdx,
+    amount: i32,
+    actual_damage: i32,
+    trap_amount: i32,
+    was_alive: bool,
+    survived_hit: bool,
+}
+
 impl CombatRuntime {
     /// 驱散命中：清除目标正面状态并按档位扣除 MP。
     ///
@@ -111,6 +122,51 @@ impl CombatRuntime {
             && self.has_alive_enemy_or_pending_spawn(caster)
     }
 
+    /// 自动结算只在前后防御链都为空时略过这两步，闪避、取整与命中链仍走同一套。
+    /// no_debug 保留既有筛选；普通构建的 Boss 战不能只看技能与状态掩码，
+    /// 衍生物还有专属防御（例如被子衍生物的睡眠），探针开启时也需要记录每个阶段。
+    #[inline]
+    pub fn can_skip_automatic_defense(&self, target: EntityIdx) -> bool {
+        #[cfg(not(feature = "no_debug"))]
+        if self.has_boss_entities || crate::debug::probe_default_attack().is_some() {
+            return false;
+        }
+        self.entities.get(target).is_some_and(|defender| {
+            defender.runtime.boss.as_deref().is_none_or(|b| b.rosmontic.is_none())
+                && !defender.runtime.flags.contains(PlayerKindFlags::BOSS)
+                && defender.runtime.shield <= 0
+                && (defender.runtime.protect_from.is_empty() || defender.runtime.protect_pre_defend_skill_count.is_none())
+                && !defender.states.hook_mask().intersects(ProcMask::PRE_DEFEND | ProcMask::POST_DEFEND)
+                && !defender
+                    .template
+                    .skills
+                    .may_have_enabled_hook(ProcMask::PRE_DEFEND | ProcMask::POST_DEFEND)
+        })
+    }
+
+    /// 前防御期间可发生守护、反射等嵌套结算，返回值必须取自完整执行后的威力。
+    #[inline]
+    pub fn pre_defend_atp_into(
+        &mut self,
+        caster: EntityIdx,
+        target: EntityIdx,
+        is_magic: bool,
+        atp: f64,
+        kind: DamageKind,
+        on_damage: PlainAttackOnDamage,
+        updates: &mut RunUpdates,
+    ) -> f64 {
+        let mut value = RuntimeDefendValue::Atp {
+            value: atp,
+            caster,
+            target,
+            is_magic,
+            kind,
+        };
+        self.drain_pre_defend_hooks_with_on_damage_into(target, updates, &mut value, on_damage);
+        value.atp().expect("runtime PRE_DEFEND hooks must leave an atp value")
+    }
+
     /// 执行目标的 PRE_DEFEND 技能与状态 hook。
     pub fn drain_pre_defend_hooks_into(
         &mut self,
@@ -189,37 +245,24 @@ impl CombatRuntime {
             self.drain_pre_defend_state_hooks_into(target, updates, defend_value);
             return;
         }
-        let skill_plan = self
+        // 守护可能触发嵌套攻击，前后两段仍使用同一份入场快照。
+        let entries = self
             .scheduler
-            .skill_hook_plan_for_loadout(skills, &self.registry, target, ProcMask::PRE_DEFEND);
-        if let Some(protect_split) = protect_split {
-            let started_zero = defend_value.atp() == Some(0.0);
-            let protect_split = protect_split.min(skill_plan.entries.len());
-            let before_protect = SkillHookPlan {
-                owner: skill_plan.owner,
-                hook: skill_plan.hook,
-                loadout_len: skill_plan.loadout_len,
-                entries: smallvec::SmallVec::from_slice(&skill_plan.entries[..protect_split]),
-            };
-            self.drain_skill_hook_plan_with_defend_value_and_on_damage_into(&before_protect, updates, defend_value, on_damage);
-            if defend_value.atp() == Some(0.0) && (!started_zero || protect_split > 0) {
+            .skill_hook_entries_for_loadout::<1>(skills, &self.registry, target, ProcMask::PRE_DEFEND);
+        let (before, after) = entries.split_at(protect_split.unwrap_or(entries.len()).min(entries.len()));
+        let started_zero = defend_value.atp() == Some(0.0);
+        self.drain_skill_hook_plan_with_defend_value_and_on_damage_into(before, updates, defend_value, on_damage);
+        if protect_split.is_some() {
+            if defend_value.atp() == Some(0.0) && (!started_zero || !before.is_empty()) {
                 return;
             }
             if self.drain_plain_protect_pre_defend_into(target, updates, defend_value, on_damage) {
                 return;
             }
-            let after_protect = SkillHookPlan {
-                owner: skill_plan.owner,
-                hook: skill_plan.hook,
-                loadout_len: skill_plan.loadout_len,
-                entries: smallvec::SmallVec::from_slice(&skill_plan.entries[protect_split..]),
-            };
-            self.drain_skill_hook_plan_with_defend_value_and_on_damage_into(&after_protect, updates, defend_value, on_damage);
+            self.drain_skill_hook_plan_with_defend_value_and_on_damage_into(after, updates, defend_value, on_damage);
             if defend_value.atp() == Some(0.0) {
                 return;
             }
-        } else {
-            self.drain_skill_hook_plan_with_defend_value_and_on_damage_into(&skill_plan, updates, defend_value, on_damage);
         }
         self.drain_pre_defend_state_hooks_into(target, updates, defend_value);
     }
@@ -343,18 +386,7 @@ impl CombatRuntime {
                     self.resolve_passive_request(request, Some(updates))
                 });
                 if !decision.activate || !decision.success {
-                    if let Some(target_entity) = self.entities.get_mut(target) {
-                        target_entity.runtime.protect_from.retain(|item| item.owner != link.owner);
-                        if target_entity.runtime.protect_from.is_empty() {
-                            target_entity.runtime.protect_pre_defend_skill_count = None;
-                            target_entity.states.clear_compressed_legacy_state(CompressedLegacyState::Protect);
-                        }
-                    }
-                    if let Some(protector) = self.entities.get_mut(link.owner)
-                        && protector.runtime.protect_to == Some(target)
-                    {
-                        protector.runtime.protect_to = None;
-                    }
+                    self.remove_failed_protection(target, link.owner, None);
                     continue;
                 }
                 force_guard = true;
@@ -391,15 +423,15 @@ impl CombatRuntime {
                     40,
                 ));
 
-                let mut redirected_atp = RuntimeDefendValue::Atp {
-                    value: incoming_atp,
+                let redirected_atp = self.pre_defend_atp_into(
                     caster,
-                    target: link.owner,
+                    link.owner,
                     is_magic,
-                    kind: defend_value.kind(),
-                };
-                self.drain_pre_defend_hooks_with_on_damage_into(link.owner, updates, &mut redirected_atp, on_damage);
-                let redirected_atp = redirected_atp.atp().expect("runtime protect pre-defend hooks must leave an atp value");
+                    incoming_atp,
+                    defend_value.kind(),
+                    on_damage,
+                    updates,
+                );
                 if redirected_atp == 0.0 {
                     defend_value.set_atp(0.0);
                     return true;
@@ -424,43 +456,68 @@ impl CombatRuntime {
                     protector.runtime.damage_defense(is_magic)
                 };
                 let redirected_damage = (redirected_atp * 0.5 / defense as f64).floor() as i32;
-                let mut redirected_damage_value = RuntimeDefendValue::Damage {
-                    value: redirected_damage,
-                    caster,
-                    target: link.owner,
-                    kind: defend_value.kind(),
-                };
-                self.drain_post_defend_hooks_into(link.owner, updates, &mut redirected_damage_value);
-                let redirected_damage = redirected_damage_value
-                    .damage()
-                    .expect("runtime protect post-defend hooks must leave a damage value");
-                self.apply_wheel_post_defend_spsum(link.owner, redirected_damage);
-                if self.apply_plain_attack_damage_with_covid_and_on_damage_into(
-                    caster,
-                    link.owner,
-                    redirected_damage,
-                    None,
-                    on_damage,
-                    updates,
-                ) {
-                    self.drain_plain_lethal_damage_into(caster, link.owner, updates);
-                }
+                let redirected_damage =
+                    self.post_defend_damage_into(caster, link.owner, redirected_damage, defend_value.kind(), updates);
+                self.settle_plain_attack_damage_into(caster, link.owner, redirected_damage, None, on_damage, updates);
                 defend_value.set_atp(0.0);
                 return true;
             }
 
-            let target_entity = self.entities.get_mut(target).unwrap();
-            target_entity.runtime.protect_from.remove(link_index);
-            if target_entity.runtime.protect_from.is_empty() {
-                target_entity.runtime.protect_pre_defend_skill_count = None;
-                target_entity.states.clear_compressed_legacy_state(CompressedLegacyState::Protect);
+            self.remove_failed_protection(target, link.owner, Some(link_index));
+        }
+    }
+
+    /// 手动拒绝会移除该守护者的全部链接，触发或 MP 判定失败只移除本次抽中的一条。
+    fn remove_failed_protection(&mut self, target: EntityIdx, owner: EntityIdx, index: Option<usize>) {
+        if let Some(victim) = self.entities.get_mut(target) {
+            if let Some(index) = index {
+                victim.runtime.protect_from.remove(index);
+            } else {
+                victim.runtime.protect_from.retain(|link| link.owner != owner);
             }
-            if let Some(protector) = self.entities.get_mut(link.owner)
-                && protector.runtime.protect_to == Some(target)
-            {
-                protector.runtime.protect_to = None;
+            if victim.runtime.protect_from.is_empty() {
+                victim.runtime.protect_pre_defend_skill_count = None;
+                victim.states.clear_compressed_legacy_state(CompressedLegacyState::Protect);
             }
         }
+        if let Some(protector) = self.entities.get_mut(owner)
+            && protector.runtime.protect_to == Some(target)
+        {
+            protector.runtime.protect_to = None;
+        }
+    }
+
+    /// 普攻和法术向上取整；守护的半伤在调用处单独向下取整。
+    #[inline]
+    pub fn damage_from_atp(&self, target: EntityIdx, use_magic: bool, atp: f64) -> i32 {
+        let defense = self
+            .entities
+            .get(target)
+            .unwrap_or_else(|| panic!("unknown runtime attack target: {}", target.0))
+            .runtime
+            .damage_defense(use_magic);
+        ceil_damage_to_i32(atp / f64::from(defense))
+    }
+
+    /// 伤害换算后先执行防御钩子，再应用生命之轮的行动值修正。
+    pub fn post_defend_damage_into(
+        &mut self,
+        caster: EntityIdx,
+        target: EntityIdx,
+        amount: i32,
+        kind: DamageKind,
+        updates: &mut RunUpdates,
+    ) -> i32 {
+        let mut value = RuntimeDefendValue::Damage {
+            value: amount,
+            caster,
+            target,
+            kind,
+        };
+        self.drain_post_defend_hooks_into(target, updates, &mut value);
+        let damage = value.damage().expect("runtime POST_DEFEND hooks must leave a damage value");
+        self.apply_wheel_post_defend_spsum(target, damage);
+        damage
     }
 
     /// 执行目标的 POST_DEFEND 技能与状态 hook，含 Boss 专属防御。
@@ -506,11 +563,11 @@ impl CombatRuntime {
             }
         }
         #[derive(Clone, Copy)]
-        enum DefendHookPlanEntry {
-            Skill(SkillHookPlanEntry),
-            State(StateHookPlanEntry),
+        enum DefendHookPlanEntry<'a> {
+            Skill(&'a SkillHookPlanEntry),
+            State(&'a StateHookPlanEntry),
             RuntimeShield,
-            BossDefend(PlainBossDefend),
+            BossDefend(SkillPriority, PlainBossDefend),
         }
 
         let boss_defend = if self.has_boss_entities {
@@ -541,135 +598,44 @@ impl CombatRuntime {
             }
             let skill_generation = skills.hook_generation();
             let state_generation = defender.states.generation();
-            let skill_plan = if skills.may_have_enabled_hook(ProcMask::POST_DEFEND) {
+            let skill_entries =
                 self.scheduler
-                    .skill_hook_plan_for_loadout(skills, &self.registry, target, ProcMask::POST_DEFEND)
-            } else {
-                SkillHookPlan {
-                    owner: target,
-                    hook: ProcMask::POST_DEFEND,
-                    loadout_len: skills.len(),
-                    entries: smallvec::SmallVec::new(),
-                }
-            };
-            let state_plan = if defender.states.hook_mask().intersects(ProcMask::POST_DEFEND) {
-                self.scheduler.state_hook_plan(&self.entities, target, ProcMask::POST_DEFEND)
-            } else {
-                StateHookPlan {
-                    hook: ProcMask::POST_DEFEND,
-                    store_generation: state_generation,
-                    entries: smallvec::SmallVec::new(),
-                }
-            };
-            debug_assert_eq!(state_plan.store_generation, state_generation);
-            let total_entries = skill_plan.entries.len()
-                + state_plan.entries.len()
-                + usize::from(shield_active)
-                + usize::from(boss_defend.is_some());
-            if total_entries == 0 {
-                break;
+                    .skill_hook_entries_for_loadout::<1>(skills, &self.registry, target, ProcMask::POST_DEFEND);
+            let state_plan = defender
+                .states
+                .hook_mask()
+                .intersects(ProcMask::POST_DEFEND)
+                .then(|| self.scheduler.state_hook_plan(&self.entities, target, ProcMask::POST_DEFEND));
+            // 只混排局部快照的引用。单项不排序，和多项共用执行、去重及逐项重建检查。
+            let mut entries = smallvec::SmallVec::<[DefendHookPlanEntry; 4]>::new();
+            entries.extend(skill_entries.iter().map(DefendHookPlanEntry::Skill));
+            if let Some(plan) = &state_plan {
+                debug_assert_eq!(plan.store_generation, state_generation);
+                entries.extend(plan.entries.iter().map(DefendHookPlanEntry::State));
             }
-            // 快路径：绝大多数受击只有单个 POST_DEFEND 钩子（仅防御/仅护盾/仅状态），跳过 528 B 数组与排序。
-            if total_entries == 1 {
-                let mut ran = false;
-                if let Some(&entry) = skill_plan.entries.first() {
-                    if !executed_skill_lanes.contains(&entry.fixed_lane) {
-                        executed_skill_lanes.push(entry.fixed_lane);
-                        self.drain_skill_hook_entry_with_defend_value_and_on_damage_into(
-                            entry,
-                            updates,
-                            defend_value,
-                            PlainAttackOnDamage::None,
-                        );
-                        ran = true;
-                    }
-                } else if let Some(&entry) = state_plan.entries.first() {
-                    if !executed_state_keys.contains(&entry.legacy_order_key) {
-                        executed_state_keys.push(entry.legacy_order_key);
-                        self.drain_state_hook_entry_with_defend_value_into(state_plan.hook, entry, updates, defend_value);
-                        ran = true;
-                    }
-                } else if shield_active {
-                    if !executed_runtime_shield {
-                        executed_runtime_shield = true;
-                        self.apply_runtime_shield_post_defend(target, defend_value);
-                        ran = true;
-                    }
-                } else if let Some((_, boss)) = boss_defend {
-                    if !executed_boss_defend {
-                        executed_boss_defend = true;
-                        self.apply_plain_boss_defend(target, boss, defend_value, updates);
-                        ran = true;
-                    }
-                }
-                if !ran {
-                    break;
-                }
-                let entity = self
-                    .entities
-                    .get(target)
-                    .unwrap_or_else(|| panic!("runtime 防御钩子目标已消失：{}", target.0));
-                let rebuild = entity.template.skills.hook_generation() != skill_generation
-                    || entity.states.generation() != state_generation
-                    || (entity.runtime.shield > 0) != shield_active;
-                if !rebuild {
-                    break;
-                }
-                continue;
-            }
-            let mut entries =
-                smallvec::SmallVec::<[(SkillPriority, u8, usize, RegistrationOrder, DefendHookPlanEntry); 8]>::new();
-            entries.extend(skill_plan.entries.iter().copied().map(|entry| {
-                (
-                    entry.priority,
-                    0_u8,
-                    entry.active_order,
-                    entry.registration_order,
-                    DefendHookPlanEntry::Skill(entry),
-                )
-            }));
-            entries.extend(state_plan.entries.iter().copied().map(|entry| {
-                (
-                    entry.priority,
-                    1_u8,
-                    usize::MAX,
-                    entry.registration_order,
-                    DefendHookPlanEntry::State(entry),
-                )
-            }));
             if shield_active {
-                // legacy 的 ShieldStat 是优先级 6000 的 y2/post_defend 项，位于
-                // Defend（2000）和 Curse（10000）之间。即使护盾压缩成 runtime 字段，
-                // 也不能把它移到整条钩子链的末尾。
-                entries.push((
-                    SkillPriority(6000),
-                    1_u8,
-                    usize::MAX,
-                    RegistrationOrder(u32::MAX),
-                    DefendHookPlanEntry::RuntimeShield,
-                ));
+                entries.push(DefendHookPlanEntry::RuntimeShield);
             }
             if let Some((priority, boss)) = boss_defend {
-                // 专属防御技能在 `ac()` 中最先注册，且青雉使用默认 ga4=10000、
-                // 斑鸠使用 `$.pk()`=20000；同等优先级下先于状态项执行。
-                entries.push((
-                    priority,
-                    0_u8,
-                    0_usize,
-                    RegistrationOrder(0),
-                    DefendHookPlanEntry::BossDefend(boss),
-                ));
+                entries.push(DefendHookPlanEntry::BossDefend(priority, boss));
             }
-            entries.sort_by_key(|(priority, kind_order, active_order, registration_order, _)| {
-                (*priority, *kind_order, *active_order, *registration_order)
-            });
+            if entries.len() > 1 {
+                entries.sort_by_key(|entry| match entry {
+                    DefendHookPlanEntry::Skill(e) => (e.priority, 0, e.active_order, e.registration_order),
+                    DefendHookPlanEntry::State(e) => (e.priority, 1, usize::MAX, e.registration_order),
+                    // 压缩护盾仍在防御（2000）和诅咒（10000）之间；同优先级排在状态之后。
+                    DefendHookPlanEntry::RuntimeShield => (SkillPriority(6000), 1, usize::MAX, RegistrationOrder(u32::MAX)),
+                    // 专属防御按首次登记处理，同优先级先于状态。
+                    DefendHookPlanEntry::BossDefend(priority, _) => (*priority, 0, 0, RegistrationOrder(0)),
+                });
+            }
             let mut rebuild = false;
-            for (_, _, _, _, entry) in entries {
+            for &entry in &entries {
                 match entry {
                     DefendHookPlanEntry::Skill(entry) if !executed_skill_lanes.contains(&entry.fixed_lane) => {
                         executed_skill_lanes.push(entry.fixed_lane);
                         self.drain_skill_hook_entry_with_defend_value_and_on_damage_into(
-                            entry,
+                            *entry,
                             updates,
                             defend_value,
                             PlainAttackOnDamage::None,
@@ -677,13 +643,13 @@ impl CombatRuntime {
                     }
                     DefendHookPlanEntry::State(entry) if !executed_state_keys.contains(&entry.legacy_order_key) => {
                         executed_state_keys.push(entry.legacy_order_key);
-                        self.drain_state_hook_entry_with_defend_value_into(state_plan.hook, entry, updates, defend_value);
+                        self.drain_state_hook_entry_with_defend_value_into(ProcMask::POST_DEFEND, *entry, updates, defend_value);
                     }
                     DefendHookPlanEntry::RuntimeShield if !executed_runtime_shield => {
                         executed_runtime_shield = true;
                         self.apply_runtime_shield_post_defend(target, defend_value);
                     }
-                    DefendHookPlanEntry::BossDefend(boss) if !executed_boss_defend => {
+                    DefendHookPlanEntry::BossDefend(_, boss) if !executed_boss_defend => {
                         executed_boss_defend = true;
                         self.apply_plain_boss_defend(target, boss, defend_value, updates);
                     }
@@ -934,42 +900,71 @@ impl CombatRuntime {
         self.apply_plain_legacy_damage_with_fire_into(caster, target, amount, None, updates)
     }
 
-    pub fn apply_plain_legacy_damage_with_fire_into(
-        &mut self,
-        caster: EntityIdx,
-        target: EntityIdx,
-        amount: i32,
-        fire_state_key: Option<u32>,
-        updates: &mut RunUpdates,
-    ) -> bool {
-        // 涵虚减伤进入所有实际扣血入口。
-        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
+    /// 涵虚与被子作用于所有扣血入口。毒伤和通用伤害仍按带符号的结果直接扣血。
+    fn mitigated_damage(&self, caster: EntityIdx, target: EntityIdx, amount: i32) -> i32 {
+        self.return_void_damage(caster, target, self.quilt_damage(target, amount))
+    }
+
+    /// 普攻、火球和净化的负伤害表示吸收，回复后不再进入命中和受伤链。
+    fn damage_or_absorb(&mut self, caster: EntityIdx, target: EntityIdx, amount: i32, updates: &mut RunUpdates) -> Option<i32> {
+        let amount = self.mitigated_damage(caster, target, amount);
         if amount < 0 {
             self.apply_plain_absorb_heal_into(caster, target, amount.saturating_neg(), updates);
-            return false;
+            return None;
         }
+        Some(amount)
+    }
+
+    /// 陷阱资格取扣血前，反雷资格取扣血后；回调可能再次改变生命和存活标记。
+    #[inline]
+    fn land_damage(&mut self, caster: EntityIdx, target: EntityIdx, amount: i32, on_damage: PlainAttackOnDamage) -> LandedHit {
         let target_entity = self
             .entities
             .get_mut(target)
-            .unwrap_or_else(|| panic!("unknown runtime plain legacy damage target entity: {}", target.0));
-        let trap_amount = Self::trap_hit_amount(caster, target, target_entity, amount);
+            .unwrap_or_else(|| panic!("unknown runtime damage target entity: {}", target.0));
+        let trap_amount = if matches!(on_damage, PlainAttackOnDamage::Trap | PlainAttackOnDamage::ReflectedTrap { .. }) {
+            0
+        } else {
+            Self::trap_hit_amount(caster, target, target_entity, amount)
+        };
         let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
         target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
-        let was_alive = target_entity.runtime.alive;
-        let survived_hit = target_entity.runtime.hp > 0;
-        self.record_squall_damage(caster, target, actual_damage);
-        updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
-        self.return_void_after_damage(caster, target, actual_damage, updates);
-        self.relay_quilt_damage(caster, target, amount, updates);
-        // 原版 damage 先调用命中回调（含火球免疫随机数），再由 onDamaged 登记反击。
-        if amount > 0
-            && let Some(key) = fire_state_key
-        {
-            self.apply_fire_on_damage(target, key);
+        LandedHit {
+            caster,
+            target,
+            amount,
+            actual_damage,
+            trap_amount,
+            was_alive: target_entity.runtime.alive,
+            survived_hit: target_entity.runtime.hp > 0,
         }
+    }
+
+    fn land_legacy_damage(&mut self, caster: EntityIdx, target: EntityIdx, amount: i32, updates: &mut RunUpdates) -> LandedHit {
+        let hit = self.land_damage(caster, target, amount, PlainAttackOnDamage::None);
+        self.record_squall_damage(caster, target, hit.actual_damage);
+        updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
+        hit
+    }
+
+    fn relay_hit_into(&mut self, hit: &LandedHit, updates: &mut RunUpdates) {
+        self.return_void_after_damage(hit.caster, hit.target, hit.actual_damage, updates);
+        self.relay_quilt_damage(hit.caster, hit.target, hit.amount, updates);
+    }
+
+    /// 普通伤害先让受伤技能及反雷完成嵌套结算，再按最新状态判死，最后安排陷阱。
+    fn finish_plain_hit_into(&mut self, hit: LandedHit, allow_thunder: bool, updates: &mut RunUpdates) -> bool {
+        let LandedHit {
+            caster,
+            target,
+            amount,
+            actual_damage,
+            trap_amount,
+            survived_hit,
+            was_alive,
+        } = hit;
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
-        // 火球与净化走独立扣血入口，同样只让存活的小在实际受伤后反雷。
-        if actual_damage > 0 && survived_hit && fire_state_key.is_some() {
+        if allow_thunder && actual_damage > 0 && survived_hit {
             self.rc_thunder_on_attack(target, caster, updates);
         }
         let lethal = was_alive
@@ -981,6 +976,81 @@ impl CombatRuntime {
         lethal
     }
 
+    /// 应用普攻伤害，同时指定新冠来源与附带效果；负伤害转为吸收回复。
+    pub fn apply_plain_attack_damage_with_covid_and_on_damage_into(
+        &mut self,
+        caster: EntityIdx,
+        target: EntityIdx,
+        amount: i32,
+        covid_source: Option<(EntityIdx, i32)>,
+        on_damage: PlainAttackOnDamage,
+        updates: &mut RunUpdates,
+    ) -> bool {
+        let Some(amount) = self.damage_or_absorb(caster, target, amount, updates) else {
+            return false;
+        };
+        let hit = self.land_damage(caster, target, amount, on_damage);
+        let trap_owner = match on_damage {
+            PlainAttackOnDamage::Trap | PlainAttackOnDamage::GuardedTrap => Some(caster),
+            PlainAttackOnDamage::ReflectedTrap { owner } | PlainAttackOnDamage::ReflectedGuardedTrap { owner } => Some(owner),
+            _ => None,
+        };
+        if let Some(owner) = trap_owner
+            && amount > 0
+        {
+            // 按减伤后结算的伤害扣耐久，先于后续受伤回调。
+            let runtime = &mut self.entities.get_mut(owner).unwrap().runtime;
+            runtime.trap_durability = runtime.trap_durability.saturating_sub(amount).max(0);
+        }
+        if self.has_boss_entities {
+            self.record_squall_damage(caster, target, hit.actual_damage);
+            if hit.actual_damage > 0 {
+                // 曙光的「局」层数：被本体命中一次加一层。
+                self.record_smdd_hit(target);
+                // TigerStar 的「我是M」：受伤时随机属性提升等量数值。
+                self.record_tiger_damage(target, hit.actual_damage);
+            }
+        }
+        updates.add_with(|| {
+            let mut update = RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount);
+            if matches!(on_damage, PlainAttackOnDamage::Trap | PlainAttackOnDamage::GuardedTrap) {
+                update.message = "[0]的陷阱生效，[1]受到[2]点伤害".into();
+                update.caster = caster.0 as usize;
+                update.target = target.0 as usize;
+                update.param = Some(amount as u32);
+            }
+            update
+        });
+        self.relay_hit_into(&hit, updates);
+        if amount == 0 {
+            return false;
+        }
+        self.apply_plain_attack_callbacks_into(caster, target, amount, covid_source, on_damage, updates);
+        self.finish_plain_hit_into(hit, true, updates)
+    }
+
+    pub fn apply_plain_legacy_damage_with_fire_into(
+        &mut self,
+        caster: EntityIdx,
+        target: EntityIdx,
+        amount: i32,
+        fire_state_key: Option<u32>,
+        updates: &mut RunUpdates,
+    ) -> bool {
+        let Some(amount) = self.damage_or_absorb(caster, target, amount, updates) else {
+            return false;
+        };
+        let hit = self.land_legacy_damage(caster, target, amount, updates);
+        self.relay_hit_into(&hit, updates);
+        // 原版 damage 先调用命中回调（含火球免疫随机数），再由 onDamaged 登记反击。
+        if amount > 0
+            && let Some(key) = fire_state_key
+        {
+            self.apply_fire_on_damage(target, key);
+        }
+        self.finish_plain_hit_into(hit, fire_state_key.is_some(), updates)
+    }
+
     /// 施加伤害并允许调用方自定义受击消息。
     pub fn apply_damage_with_replay_into(
         &mut self,
@@ -990,30 +1060,24 @@ impl CombatRuntime {
         updates: &mut RunUpdates,
         replay: fn(usize, usize, i32) -> crate::runtime::update::RunUpdate,
     ) -> bool {
-        // 涵虚减伤进入所有实际扣血入口。
-        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
-        let Some(target_entity) = self.entities.get_mut(target) else {
-            panic!("unknown runtime damage target entity: {}", target.0);
-        };
-        let trap_amount = Self::trap_hit_amount(caster, target, target_entity, amount);
-        let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
-        target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
-        let killed = target_entity.runtime.hp == 0 && target_entity.runtime.alive;
-        if killed {
-            target_entity.runtime.alive = false;
-        }
-        let team = target_entity.runtime.team;
-        self.record_squall_damage(caster, target, actual_damage);
+        let amount = self.mitigated_damage(caster, target, amount);
+        let hit = self.land_damage(caster, target, amount, PlainAttackOnDamage::None);
+        // 通用伤害在受伤回调前先撤销存活标记，回调后按原队伍登记退场。
+        let killed = hit.was_alive && !hit.survived_hit;
+        let team = killed.then(|| {
+            let victim = &mut self.entities.get_mut(target).unwrap().runtime;
+            victim.alive = false;
+            victim.team
+        });
+        self.record_squall_damage(caster, target, hit.actual_damage);
         updates.add(replay(caster.0 as usize, target.0 as usize, amount));
-        self.return_void_after_damage(caster, target, actual_damage, updates);
-        self.relay_quilt_damage(caster, target, amount, updates);
+        self.relay_hit_into(&hit, updates);
         self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
-        if killed {
-            // 通用伤害入口先登记退场，再由调用方处理 DIE 钩子。
-            // 衰亡要保留到护身符的判定结束。
+        if let Some(team) = team {
+            // 衰亡保留到调用方执行 DIE 钩子中的护身符判定。
             self.remove_dead_entity_and_linked_minions_into(target, team, updates);
         }
-        self.settle_trap_after_hit_into(caster, target, trap_amount, killed, updates);
+        self.settle_trap_after_hit_into(caster, target, hit.trap_amount, killed, updates);
         killed
     }
 
@@ -1025,28 +1089,10 @@ impl CombatRuntime {
         amount: i32,
         updates: &mut RunUpdates,
     ) -> bool {
-        // 涵虚减伤进入所有实际扣血入口。
-        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
-        let target_entity = self
-            .entities
-            .get_mut(target)
-            .unwrap_or_else(|| panic!("unknown runtime poison target entity: {}", target.0));
-        let trap_amount = Self::trap_hit_amount(caster, target, target_entity, amount);
-        let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
-        target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
-        let was_alive = target_entity.runtime.alive;
-        self.record_squall_damage(caster, target, actual_damage);
-        updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
-        self.return_void_after_damage(caster, target, actual_damage, updates);
-        self.relay_quilt_damage(caster, target, amount, updates);
-        self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
-        let lethal = was_alive
-            && self
-                .entities
-                .get(target)
-                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive);
-        self.settle_trap_after_hit_into(caster, target, trap_amount, lethal, updates);
-        lethal
+        let amount = self.mitigated_damage(caster, target, amount);
+        let hit = self.land_legacy_damage(caster, target, amount, updates);
+        self.relay_hit_into(&hit, updates);
+        self.finish_plain_hit_into(hit, false, updates)
     }
 
     /// 施加驱散攻击伤害。
@@ -1061,39 +1107,16 @@ impl CombatRuntime {
         if self.rv_immune(target) {
             return false;
         }
-        // 涵虚减伤进入所有实际扣血入口。
-        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
-        if amount < 0 {
-            self.apply_plain_absorb_heal_into(caster, target, amount.saturating_neg(), updates);
+        let Some(amount) = self.damage_or_absorb(caster, target, amount, updates) else {
             return false;
-        }
-        let Some(target_entity) = self.entities.get_mut(target) else {
-            panic!("unknown runtime disperse damage target entity: {}", target.0);
         };
-        let trap_amount = Self::trap_hit_amount(caster, target, target_entity, amount);
-        let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
-        target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
-        let was_alive = target_entity.runtime.alive;
-        let survived_hit = target_entity.runtime.hp > 0;
-        self.record_squall_damage(caster, target, actual_damage);
-        updates.add_with(|| RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount));
+        let hit = self.land_legacy_damage(caster, target, amount, updates);
+        // 直接净化先驱散再传导；守护或反射携带的净化走普攻回调，顺序相反。
         if amount > 0 {
             self.apply_disperse_hit_into(caster, target, updates);
         }
-        self.return_void_after_damage(caster, target, actual_damage, updates);
-        self.relay_quilt_damage(caster, target, amount, updates);
-        self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
-        // 火球与净化走独立扣血入口，同样只让存活的小在实际受伤后反雷。
-        if actual_damage > 0 && survived_hit {
-            self.rc_thunder_on_attack(target, caster, updates);
-        }
-        let lethal = was_alive
-            && self
-                .entities
-                .get(target)
-                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive);
-        self.settle_trap_after_hit_into(caster, target, trap_amount, lethal, updates);
-        lethal
+        self.relay_hit_into(&hit, updates);
+        self.finish_plain_hit_into(hit, true, updates)
     }
 
     /// 中毒层数被清零时播报解除消息。

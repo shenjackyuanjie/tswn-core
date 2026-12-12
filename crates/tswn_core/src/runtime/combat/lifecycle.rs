@@ -1,15 +1,13 @@
 use super::*;
 
-/// 需要玩家确认的被动技能；护盾、垂死和护身符由核心自动判定。
-fn passive_decision_skill(export_name: &str) -> Option<&'static str> {
-    match export_name {
-        DEFAULT_CORE_DEFEND_SKILL_EXPORT => Some(DEFAULT_CORE_DEFEND_SKILL_EXPORT),
-        DEFAULT_CORE_PROTECT_SKILL_EXPORT => Some(DEFAULT_CORE_PROTECT_SKILL_EXPORT),
-        DEFAULT_CORE_REFLECT_SKILL_EXPORT => Some(DEFAULT_CORE_REFLECT_SKILL_EXPORT),
-        _ => None,
-    }
-}
 use smallvec::SmallVec;
+
+/// 只有被动决策模式才需要查技能名、询问玩家。跳过的条目不排空效果，也不触发 DIE 截断。
+enum SkillActivation {
+    Natural,
+    Forced(Option<EntityIdx>),
+    Skip,
+}
 
 /// 内置静态 handler 的能力声明：不需要读取队友或敌人。
 const NO_EXTENSION_CAPABILITIES: &[ExtensionCapability] = &[];
@@ -269,118 +267,9 @@ impl CombatRuntime {
         selected_target: Option<EntityIdx>,
     ) {
         for entry in entries {
-            let skill_export = self.registry.skill(entry.skill_id).map(|skill| skill.export_name.as_str());
-            let mut force_passive = false;
-            let mut force_target = None;
-            let export_name = skill_export.unwrap_or_default();
-            // 兼容旧即时对局已经确认的护符结果，保留原随机数消费与后续决策顺序。
-            // 没有匹配的旧决策时直接走自然判定，不再生成护符暂停点。
-            if self.control.passive_decision_mode()
-                && export_name == DEFAULT_CORE_RERAISE_SKILL_EXPORT
-                && let Some(decision) = self.control.next_passive_decision_for(owner.0 as PlrId, export_name)
-            {
-                if !decision.activate || !decision.success {
-                    continue;
-                }
-                force_passive = true;
+            if !self.dispatch_skill_hook(owner, entry, updates, selected_target, None) {
+                continue;
             }
-            // 守护候选只在被动决策模式下需要；自动模式不为每个钩子分配。
-            let candidates = if self.control.passive_decision_mode() && export_name == "core.skill.protect" {
-                self.protect_target_candidates(owner)
-                    .into_iter()
-                    .map(|entity| entity.0 as PlrId)
-                    .collect::<Vec<_>>()
-            } else {
-                Vec::new()
-            };
-            if self.control.passive_decision_mode()
-                && let Some(export_name) = passive_decision_skill(export_name)
-                && !(export_name == "core.skill.protect" && candidates.is_empty())
-            {
-                let decision = self.control.next_passive_decision().unwrap_or_else(|| {
-                    let level = self
-                        .entities
-                        .get(owner)
-                        .and_then(|entity| entity.template.skills.level_at(entry.fixed_lane))
-                        .unwrap_or(0);
-                    let phase = match export_name {
-                        "core.skill.reflect" => Some(crate::runtime::DamageDecisionPhase::Reflect),
-                        "core.skill.defend" => Some(crate::runtime::DamageDecisionPhase::Defend),
-                        "core.skill.protect" => Some(crate::runtime::DamageDecisionPhase::Protect),
-                        _ => None,
-                    };
-                    let batch_id = self.control.damage_batch().map(|batch| batch.id);
-                    let request = PassiveRequest {
-                        initiator: self.control.damage_batch().map(|batch| batch.attacker),
-                        mp_costs: self.passive_mp_costs(owner, export_name, false),
-                        actor: owner.0 as PlrId,
-                        target: None,
-                        skill: export_name.to_owned(),
-                        level,
-                        candidates,
-                        unavoidable: false,
-                        intercept: false,
-                        batch_id,
-                        phase,
-                    };
-                    if batch_id.is_some() {
-                        if let Some(phase) = phase {
-                            self.control.record_damage_phase(phase);
-                        }
-                    }
-                    self.resolve_passive_request(request, Some(updates))
-                });
-                if !decision.activate || !decision.success {
-                    continue;
-                }
-                force_passive = true;
-                force_target = decision.target.map(|target| EntityIdx(target as u32));
-            }
-            // 被动技能同样使用实际发动者的独立能力。
-            #[cfg(feature = "cards")]
-            let _ability = self.ability_scope(
-                entry.owner,
-                &self.registry.skill(entry.skill_id).expect("skill exists").export_name,
-            );
-            let (handler, capabilities) = if let Some(static_handler) = self.registry.builtin_static_skill_handler(entry.skill_id)
-            {
-                static_handler
-            } else {
-                let Some(handler) = self.skill_handlers.get(entry.skill_id) else {
-                    panic!("missing runtime skill handler implementation: {}", entry.skill_id.0);
-                };
-                let capabilities = self.skill_handlers.capabilities(entry.skill_id).unwrap_or(NO_EXTENSION_CAPABILITIES);
-                (handler, capabilities)
-            };
-            {
-                let mut context = {
-                    let context = SkillContext::new(
-                        &mut self.entities,
-                        &mut self.world,
-                        &self.registry,
-                        &self.template_slots,
-                        &mut self.slots,
-                        &mut self.effects,
-                        updates,
-                        &mut self.rng,
-                        *entry,
-                        capabilities,
-                    );
-                    match selected_target {
-                        Some(target) => context.with_selected_target(target),
-                        None => context,
-                    }
-                };
-                context = context.with_skill_multiplier(self.control.skill_multiplier());
-                if force_passive {
-                    context = context.with_force_passive(true);
-                }
-                if let Some(target) = force_target {
-                    context = context.with_selected_target(target);
-                }
-                handler(&mut context, entry);
-            }
-            self.drain_effects_into(updates);
             if hook.intersects(ProcMask::DIE) && self.entities.get(owner).is_some_and(|entity| entity.runtime.hp > 0) {
                 break;
             }
@@ -394,18 +283,23 @@ impl CombatRuntime {
         updates: &mut RunUpdates,
         defend_value: &mut RuntimeDefendValue,
     ) {
-        self.drain_skill_hook_plan_with_defend_value_and_on_damage_into(plan, updates, defend_value, PlainAttackOnDamage::None);
+        self.drain_skill_hook_plan_with_defend_value_and_on_damage_into(
+            &plan.entries,
+            updates,
+            defend_value,
+            PlainAttackOnDamage::None,
+        );
     }
 
     /// 带受击值与普攻附带效果执行技能计划。
     pub fn drain_skill_hook_plan_with_defend_value_and_on_damage_into(
         &mut self,
-        plan: &SkillHookPlan,
+        entries: &[SkillHookPlanEntry],
         updates: &mut RunUpdates,
         defend_value: &mut RuntimeDefendValue,
         on_damage: PlainAttackOnDamage,
     ) {
-        for entry in &plan.entries {
+        for entry in entries {
             self.drain_skill_hook_entry_with_defend_value_and_on_damage_into(*entry, updates, defend_value, on_damage);
         }
     }
@@ -418,54 +312,29 @@ impl CombatRuntime {
         defend_value: &mut RuntimeDefendValue,
         on_damage: PlainAttackOnDamage,
     ) {
-        let export_name = self
-            .registry
-            .skill(entry.skill_id)
-            .map(|skill| skill.export_name.as_str())
-            .unwrap_or_default();
-        let phase = match export_name {
-            DEFAULT_CORE_REFLECT_SKILL_EXPORT => Some(crate::runtime::DamageDecisionPhase::Reflect),
-            DEFAULT_CORE_DEFEND_SKILL_EXPORT => Some(crate::runtime::DamageDecisionPhase::Defend),
-            _ => None,
-        };
-        let reflect_caster_active = export_name != DEFAULT_CORE_REFLECT_SKILL_EXPORT
-            || self.entities.get(defend_value.caster()).is_some_and(|entity| entity.runtime.active());
-        let force_passive = if self.control.passive_decision_mode()
-            && reflect_caster_active
-            && let Some(export_name) = passive_decision_skill(export_name)
-        {
-            let decision = self.control.next_passive_decision().unwrap_or_else(|| {
-                let level = self
-                    .entities
-                    .get(entry.owner)
-                    .and_then(|entity| entity.template.skills.level_at(entry.fixed_lane))
-                    .unwrap_or(0);
-                let request = PassiveRequest {
-                    initiator: Some(defend_value.caster().0 as PlrId),
-                    mp_costs: self.passive_mp_costs(entry.owner, export_name, false),
-                    actor: entry.owner.0 as PlrId,
-                    target: Some(defend_value.target().0 as PlrId),
-                    skill: export_name.to_owned(),
-                    level,
-                    candidates: Vec::new(),
-                    unavoidable: false,
-                    intercept: false,
-                    batch_id: self.control.damage_batch().map(|batch| batch.id),
-                    phase,
-                };
-                if let Some(phase) = phase {
-                    self.control.record_damage_phase(phase);
-                }
-                self.resolve_passive_request(request, Some(updates))
-            });
-            if !decision.activate || !decision.success {
-                return;
-            }
-            true
+        self.dispatch_skill_hook(entry.owner, &entry, updates, None, Some((defend_value, on_damage)));
+    }
+
+    /// 普通和防御技能共用 handler 选择、能力作用域和逐条排空边界。
+    #[inline]
+    fn dispatch_skill_hook(
+        &mut self,
+        owner: EntityIdx,
+        entry: &SkillHookPlanEntry,
+        updates: &mut RunUpdates,
+        selected_target: Option<EntityIdx>,
+        defense: Option<(&mut RuntimeDefendValue, PlainAttackOnDamage)>,
+    ) -> bool {
+        let activation = if self.control.passive_decision_mode() {
+            self.skill_activation(owner, entry, updates, defense.as_ref().map(|(value, _)| &**value))
         } else {
-            false
+            SkillActivation::Natural
         };
-        // 防御与反弹按实际发动者计算独立能力。
+        let (force_passive, target) = match activation {
+            SkillActivation::Skip => return false,
+            SkillActivation::Natural => (false, selected_target),
+            SkillActivation::Forced(target) => (true, target.or(selected_target)),
+        };
         #[cfg(feature = "cards")]
         let _ability = self.ability_scope(
             entry.owner,
@@ -475,34 +344,117 @@ impl CombatRuntime {
             static_handler
         } else {
             let Some(handler) = self.skill_handlers.get(entry.skill_id) else {
-                panic!("缺少 runtime 技能处理器实现：{}", entry.skill_id.0);
+                if defense.is_some() {
+                    panic!("缺少 runtime 技能处理器实现：{}", entry.skill_id.0);
+                }
+                panic!("missing runtime skill handler implementation: {}", entry.skill_id.0);
             };
             let capabilities = self.skill_handlers.capabilities(entry.skill_id).unwrap_or(NO_EXTENSION_CAPABILITIES);
             (handler, capabilities)
         };
-        {
-            let context = SkillContext::new(
-                &mut self.entities,
-                &mut self.world,
-                &self.registry,
-                &self.template_slots,
-                &mut self.slots,
-                &mut self.effects,
-                updates,
-                &mut self.rng,
-                entry,
-                capabilities,
-            )
-            .with_defend_value(defend_value)
-            .with_defend_on_damage(on_damage);
-            let mut context = if force_passive {
-                context.with_force_passive(true)
-            } else {
-                context
-            };
-            handler(&mut context, &entry);
+        let mut context = SkillContext::new(
+            &mut self.entities,
+            &mut self.world,
+            &self.registry,
+            &self.template_slots,
+            &mut self.slots,
+            &mut self.effects,
+            updates,
+            &mut self.rng,
+            *entry,
+            capabilities,
+        )
+        .with_force_passive(force_passive);
+        if let Some((value, on_damage)) = defense {
+            // 防御上下文沿用默认倍率，不继承普通技能的选中目标。
+            context = context.with_defend_value(value).with_defend_on_damage(on_damage);
+        } else {
+            context = context.with_skill_multiplier(self.control.skill_multiplier());
+            if let Some(target) = target {
+                context = context.with_selected_target(target);
+            }
         }
+        handler(&mut context, entry);
         self.drain_effects_into(updates);
+        true
+    }
+
+    fn skill_activation(
+        &mut self,
+        owner: EntityIdx,
+        entry: &SkillHookPlanEntry,
+        updates: &mut RunUpdates,
+        defense: Option<&RuntimeDefendValue>,
+    ) -> SkillActivation {
+        let Some(export_name) = self.registry.builtin_skill_hook_name(entry.skill_id) else {
+            return SkillActivation::Natural;
+        };
+        let phase = match export_name {
+            // 只兼容已有护符决策，不生成新的暂停点。
+            DEFAULT_CORE_RERAISE_SKILL_EXPORT if defense.is_none() => {
+                return match self.control.next_passive_decision_for(owner.0 as PlrId, export_name) {
+                    Some(decision) if decision.activate && decision.success => SkillActivation::Forced(None),
+                    Some(_) => SkillActivation::Skip,
+                    None => SkillActivation::Natural,
+                };
+            }
+            DEFAULT_CORE_REFLECT_SKILL_EXPORT => {
+                if let Some(value) = defense
+                    && !self.entities.get(value.caster()).is_some_and(|entity| entity.runtime.active())
+                {
+                    return SkillActivation::Natural;
+                }
+                Some(DamageDecisionPhase::Reflect)
+            }
+            DEFAULT_CORE_DEFEND_SKILL_EXPORT => Some(DamageDecisionPhase::Defend),
+            DEFAULT_CORE_PROTECT_SKILL_EXPORT => defense.is_none().then_some(DamageDecisionPhase::Protect),
+            _ => return SkillActivation::Natural,
+        };
+        let candidates = if phase == Some(DamageDecisionPhase::Protect) {
+            let targets = self.protect_target_candidates(owner);
+            if targets.is_empty() {
+                return SkillActivation::Natural;
+            }
+            targets.into_iter().map(|entity| entity.0 as PlrId).collect()
+        } else {
+            Vec::new()
+        };
+        let decision = self.control.next_passive_decision().unwrap_or_else(|| {
+            let level = self
+                .entities
+                .get(owner)
+                .and_then(|entity| entity.template.skills.level_at(entry.fixed_lane))
+                .unwrap_or(0);
+            let batch = self.control.damage_batch();
+            let batch_id = batch.map(|batch| batch.id);
+            let request = PassiveRequest {
+                initiator: match defense {
+                    Some(value) => Some(value.caster().0 as PlrId),
+                    None => batch.map(|batch| batch.attacker),
+                },
+                mp_costs: self.passive_mp_costs(owner, export_name, false),
+                actor: owner.0 as PlrId,
+                target: defense.map(|value| value.target().0 as PlrId),
+                skill: export_name.to_owned(),
+                level,
+                candidates,
+                unavoidable: false,
+                intercept: false,
+                batch_id,
+                phase,
+            };
+            if (defense.is_some() || batch_id.is_some())
+                && let Some(phase) = phase
+            {
+                self.control.record_damage_phase(phase);
+            }
+            self.resolve_passive_request(request, Some(updates))
+        });
+        if decision.activate && decision.success {
+            SkillActivation::Forced(decision.target.map(|target| EntityIdx(target as u32)))
+        } else {
+            SkillActivation::Skip
+        }
     }
 
     /// 构造并执行一个 hook 的状态计划；有产出时返回帧。

@@ -285,19 +285,30 @@ impl PhaseScheduler {
         owner: EntityIdx,
         hook: ProcMask,
     ) -> SkillHookPlan {
-        let mut entries = SmallVec::<[SkillHookPlanEntry; 4]>::new();
+        SkillHookPlan {
+            owner,
+            hook,
+            loadout_len: skills.len(),
+            entries: self.skill_hook_entries_for_loadout(skills, registry, owner, hook),
+        }
+    }
+
+    /// 防御等阶段可缩小内联容量；仍在首次派发前拍下整段，嵌套效果不修改本轮计划。
+    pub fn skill_hook_entries_for_loadout<const N: usize>(
+        &self,
+        skills: &SkillLoadout,
+        registry: &ExtensionRegistry,
+        owner: EntityIdx,
+        hook: ProcMask,
+    ) -> SmallVec<[SkillHookPlanEntry; N]>
+    where
+        [SkillHookPlanEntry; N]: smallvec::Array<Item = SkillHookPlanEntry>,
+    {
+        let mut entries = SmallVec::<[SkillHookPlanEntry; N]>::new();
         if let Some(cached_entries) = skills.cached_hook_entries(hook) {
             for entry in cached_entries {
                 if skills.level_at(entry.fixed_lane) != Some(0) {
-                    entries.push(SkillHookPlanEntry {
-                        owner,
-                        skill_id: entry.skill_id,
-                        target_policy: entry.target_policy,
-                        priority: entry.priority,
-                        active_order: entry.active_order,
-                        fixed_lane: entry.fixed_lane,
-                        registration_order: entry.registration_order,
-                    });
+                    entries.push(entry.plan_entry(owner));
                 }
             }
         } else {
@@ -326,12 +337,7 @@ impl PhaseScheduler {
             }
             entries.sort_by_key(|entry| (entry.priority, entry.active_order, entry.registration_order));
         }
-        SkillHookPlan {
-            owner,
-            hook,
-            loadout_len: skills.len(),
-            entries,
-        }
+        entries
     }
 
     /// 按 POST_ACTION 的 early / late 阶段过滤技能计划。
@@ -382,15 +388,7 @@ impl PhaseScheduler {
                 if skills.level_at(cached.fixed_lane) == Some(0) {
                     continue;
                 }
-                let entry = SkillHookPlanEntry {
-                    owner,
-                    skill_id: cached.skill_id,
-                    target_policy: cached.target_policy,
-                    priority: cached.priority,
-                    active_order: cached.active_order,
-                    fixed_lane: cached.fixed_lane,
-                    registration_order: cached.registration_order,
-                };
+                let entry = cached.plan_entry(owner);
                 match cached.post_action_phase {
                     SkillPostActionPhase::Early => {
                         if let Some((cursor, _)) = deferred_lanes.iter().find(|(_, lane)| *lane == cached.fixed_lane) {

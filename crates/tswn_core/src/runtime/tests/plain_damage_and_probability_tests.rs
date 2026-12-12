@@ -151,7 +151,82 @@ fn zero_disperse_damage_skips_post_damage_rng() {
     assert_eq!(updates.updates[0].score, 10);
 }
 
-#[cfg(feature = "no_debug")]
+#[test]
+fn damage_routes_distinguish_absorption_and_death_registration() {
+    let base = CombatRuntime::from_template(PreparedCombatTemplate::new(vec![
+        PlayerTemplate::new(1, "caster", 0, 100, 3),
+        PlayerTemplate::new(2, "target", 1, 100, 1),
+    ]));
+    let (actor, target) = (EntityIdx(0), EntityIdx(1));
+    for (apply, absorbs, immediate) in [
+        (
+            CombatRuntime::apply_plain_attack_damage_into
+                as fn(&mut CombatRuntime, EntityIdx, EntityIdx, i32, &mut RunUpdates) -> bool,
+            true,
+            false,
+        ),
+        (CombatRuntime::apply_plain_legacy_damage_into, true, false),
+        (CombatRuntime::apply_disperse_attack_damage_into, true, false),
+        (CombatRuntime::apply_poison_tick_damage_into, false, false),
+        (CombatRuntime::apply_legacy_damage_into, false, true),
+    ] {
+        let mut runtime = base.clone();
+        let mut updates = RunUpdates::new();
+        assert!(!apply(&mut runtime, actor, target, -7, &mut updates));
+        assert_eq!(
+            runtime.entities.get(target).unwrap().runtime.hp,
+            if absorbs { 100 } else { 107 }
+        );
+        assert_eq!(updates.updates[0].param, Some(if absorbs { 7 } else { 0 }));
+        assert!(apply(&mut runtime, actor, target, 120, &mut updates));
+        let victim = &runtime.entities.get(target).unwrap().runtime;
+        assert_eq!((victim.hp, victim.alive), (0, !immediate));
+        assert_eq!(runtime.world.flat_alive().contains(&target), !immediate);
+        assert_eq!(updates.updates[1].score, 120);
+        assert_rng_state_eq(&runtime.rng, &base.rng);
+    }
+}
+
+#[test]
+fn guard_rounds_down_and_refunds_the_covered_evade_without_capture() {
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::new(vec![
+        PlayerTemplate::new(1, "caster", 0, 100, 3),
+        PlayerTemplate::new(2, "target", 1, 100, 1),
+        PlayerTemplate::new(3, "guard", 1, 100, 1).with_def_res(0, 0).with_magic_point(1000),
+    ]));
+    let (actor, target, guard) = (EntityIdx(0), EntityIdx(1), EntityIdx(2));
+    let victim = &mut runtime.entities.get_mut(target).unwrap().runtime;
+    victim.protect_pre_defend_skill_count = Some(0);
+    victim.protect_from.push(ProtectLinkRuntime {
+        owner: guard,
+        level: 128,
+    });
+    runtime.entities.get_mut(guard).unwrap().runtime.protect_to = Some(target);
+    runtime.control.set_passive_decision_mode(true);
+    runtime
+        .control
+        .set_passive_decisions(
+            [(1, "evade"), (2, "core.skill.protect")].map(|(actor, skill)| crate::runtime::PassiveDecision {
+                actor,
+                skill: skill.to_owned(),
+                activate: true,
+                success: true,
+                target: None,
+            }),
+        );
+    let mut updates = RunUpdates::new_no_capture();
+    assert_eq!(
+        runtime.drain_plain_attack_with_atp_into(actor, target, false, 1279.0, &mut updates),
+        0
+    );
+    assert_eq!(runtime.entities.get(target).unwrap().runtime.hp, 100);
+    assert_eq!(runtime.entities.get(guard).unwrap().runtime.hp, 91);
+    assert_eq!(runtime.control.passive_cursor(), 2);
+    assert_eq!(runtime.control.evade_result(0), Some(false));
+    assert!(runtime.control.damage_batch().is_none());
+    assert_eq!(runtime.control.begin_damage_batch(0, 1), 2);
+}
+
 #[test]
 fn uncaptured_attack_matches_captured_dodge_and_damage() {
     let base = CombatRuntime::from_template(PreparedCombatTemplate::new(vec![
@@ -306,6 +381,54 @@ fn reflect_failed_level_roll_only_consumes_r255() {
     assert!(updates.updates.is_empty());
     assert!(runtime.effects.is_empty());
     assert_rng_state_eq(&runtime.rng, &expected_rng);
+}
+
+#[test]
+fn automatic_reflection_preserves_next_interactive_damage_batch() {
+    let config = default_custom_runtime_import_config().unwrap();
+    let reflect = config.registry.skill_id_by_export_name(DEFAULT_CORE_REFLECT_SKILL_EXPORT).unwrap();
+    let mut base = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+        vec![
+            PlayerTemplate::new(1, "caster", 0, 100, 3),
+            PlayerTemplate::new(2, "reflector", 1, 100, 3)
+                .with_magic_point(1000)
+                .with_skill_loadout(SkillLoadout::from_skill_levels([(reflect, 256)])),
+        ],
+        config.registry,
+    ));
+    base.set_skill_handler(reflect, run_reflect_pre_defend_skill);
+    // 固定一次能触发反射的随机流，反射内部的攻击另占一个批次。
+    while {
+        let mut probe = base.rng.clone();
+        probe.r255();
+        !probe.c50()
+    } {
+        base.rng.next_u8();
+    }
+    let (actor, target) = (EntityIdx(0), EntityIdx(1));
+    let mut silent = base.clone();
+    let mut replay = RunUpdates::new();
+    let mut uncaptured = RunUpdates::new_no_capture();
+    assert_eq!(base.drain_plain_attack_with_atp_into(actor, target, true, 64.0, &mut replay), 0);
+    assert_eq!(replay.updates[0].message, "[0]使用[伤害反弹]");
+    assert_eq!(
+        silent.drain_plain_attack_with_atp_into(actor, target, true, 64.0, &mut uncaptured),
+        0
+    );
+    assert_rng_state_eq(&silent.rng, &base.rng);
+    assert_eq!(silent.entities, base.entities);
+    assert!(silent.effects.is_empty());
+    assert!(silent.control.damage_batch().is_none());
+
+    silent.control.set_passive_decision_mode(true);
+    let paused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        silent.drain_plain_attack_with_atp_into(actor, target, true, 64.0, &mut uncaptured);
+    }));
+    assert!(paused.is_err());
+    let request = silent.control.pending_passive().unwrap();
+    assert_eq!(request.batch_id, Some(3));
+    assert_eq!(request.phase, Some(crate::runtime::DamageDecisionPhase::Evade));
+    assert_eq!(request.initiator, Some(0));
 }
 
 #[test]

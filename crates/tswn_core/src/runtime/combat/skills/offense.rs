@@ -244,14 +244,13 @@ impl CombatRuntime {
     pub fn drain_plain_fire_skill_into(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
         if self.effects.is_empty() {
             self.drain_fire_attack_effect_into(actor, target, PLAIN_FIRE_STATE_KEY, updates);
-            self.drain_effects_into(updates);
-            return;
+        } else {
+            self.effects.push(QueuedEffect::FireAttack {
+                caster: actor,
+                target,
+                fire_state_key: PLAIN_FIRE_STATE_KEY,
+            });
         }
-        self.effects.push(QueuedEffect::FireAttack {
-            caster: actor,
-            target,
-            fire_state_key: PLAIN_FIRE_STATE_KEY,
-        });
         self.drain_effects_into(updates);
     }
 
@@ -364,25 +363,11 @@ impl CombatRuntime {
 
     /// 吸血攻击：1.3 倍魔法威力并附加吸血效果。
     pub fn drain_plain_absorb_skill_into(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
-        let atp = self
-            .entities
-            .get(actor)
-            .unwrap_or_else(|| panic!("unknown runtime absorb actor: {}", actor.0))
-            .runtime
-            .get_at(true, &mut self.rng)
-            * 1.2999999523162842;
-        updates.add(crate::runtime::update::RunUpdate::new(
-            "[0]发起[吸血攻击]",
-            actor.0 as usize,
-            target.0 as usize,
-            1,
-        ));
-        self.drain_plain_attack_with_atp_and_on_damage_into(
+        self.drain_magic_skill_hit_into(
             actor,
             target,
-            true,
-            atp,
-            DamageKind::Default,
+            1.2999999523162842,
+            "[0]发起[吸血攻击]",
             PlainAttackOnDamage::Absorb,
             updates,
         );
@@ -390,27 +375,28 @@ impl CombatRuntime {
 
     /// 投毒：按魔法威力攻击并附加中毒效果。
     pub fn drain_plain_poison_skill_into(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
+        self.drain_magic_skill_hit_into(actor, target, 1.0, "[0][投毒]", PlainAttackOnDamage::Poison, updates);
+    }
+
+    /// 先取一次魔法威力，再播报并进入完整攻击链。
+    fn drain_magic_skill_hit_into(
+        &mut self,
+        actor: EntityIdx,
+        target: EntityIdx,
+        scale: f64,
+        message: &'static str,
+        on_damage: PlainAttackOnDamage,
+        updates: &mut RunUpdates,
+    ) {
         let atp = self
             .entities
             .get(actor)
-            .unwrap_or_else(|| panic!("unknown runtime poison actor: {}", actor.0))
+            .unwrap_or_else(|| panic!("unknown runtime magic actor: {}", actor.0))
             .runtime
-            .get_at(true, &mut self.rng);
-        updates.add(crate::runtime::update::RunUpdate::new(
-            "[0][投毒]",
-            actor.0 as usize,
-            target.0 as usize,
-            1,
-        ));
-        self.drain_plain_attack_with_atp_and_on_damage_into(
-            actor,
-            target,
-            true,
-            atp,
-            DamageKind::Default,
-            PlainAttackOnDamage::Poison,
-            updates,
-        );
+            .get_at(true, &mut self.rng)
+            * scale;
+        updates.add(RunUpdate::new(message, actor.0 as usize, target.0 as usize, 1));
+        self.drain_plain_attack_with_atp_and_on_damage_into(actor, target, true, atp, DamageKind::Default, on_damage, updates);
     }
 
     /// 会心一击：三段物理取样取最高值攻击。
@@ -473,27 +459,7 @@ impl CombatRuntime {
 
     /// 狂暴术：魔法威力攻击并附加狂暴效果。
     pub fn drain_plain_berserk_skill_into(&mut self, actor: EntityIdx, target: EntityIdx, updates: &mut RunUpdates) {
-        let atp = self
-            .entities
-            .get(actor)
-            .unwrap_or_else(|| panic!("unknown runtime berserk actor: {}", actor.0))
-            .runtime
-            .get_at(true, &mut self.rng);
-        updates.add(crate::runtime::update::RunUpdate::new(
-            "[0]使用[狂暴术]",
-            actor.0 as usize,
-            target.0 as usize,
-            1,
-        ));
-        self.drain_plain_attack_with_atp_and_on_damage_into(
-            actor,
-            target,
-            true,
-            atp,
-            DamageKind::Default,
-            PlainAttackOnDamage::Berserk,
-            updates,
-        );
+        self.drain_magic_skill_hit_into(actor, target, 1.0, "[0]使用[狂暴术]", PlainAttackOnDamage::Berserk, updates);
     }
 
     /// 判断友方单位是否满足加速术目标资格：非聪明不设限；聪明时须非战斗使魔且体力满足叠层门槛。

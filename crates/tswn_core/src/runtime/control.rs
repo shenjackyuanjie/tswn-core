@@ -572,6 +572,18 @@ impl BattleControl {
         self.next_damage_batch_id
     }
 
+    /// 自动且无回放的攻击不读取决策栈，但仍为反射等嵌套攻击逐次分配编号。
+    /// 交互模式即使不捕获回放也要保留栈，供暂停、预演和回避回执使用。
+    #[inline]
+    pub fn begin_attack_batch(&mut self, attacker: PlrId, target: PlrId, capture_updates: bool) -> Option<u64> {
+        if self.passive_decision_mode || capture_updates {
+            Some(self.begin_damage_batch(attacker, target))
+        } else {
+            self.advance_damage_batch_id();
+            None
+        }
+    }
+
     /// 开始一个新的伤害决策批次并返回其 ID。
     pub fn begin_damage_batch(&mut self, attacker: PlrId, target: PlrId) -> u64 {
         let id = self.advance_damage_batch_id();

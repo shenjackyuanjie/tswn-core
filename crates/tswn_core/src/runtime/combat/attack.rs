@@ -639,51 +639,42 @@ impl CombatRuntime {
         if self.miss_squad_blinded_attack(actor, target, updates) {
             return 0;
         }
-        let passive_decisions = self.control.passive_decision_mode();
-        let batch_id = if cfg!(feature = "no_debug") && !updates.capture_updates && !passive_decisions {
-            // 自动结算不会读取伤害决策栈，只推进编号以便后续交互沿用相同批次号。
-            self.control.advance_damage_batch_id();
-            None
-        } else {
-            Some(self.control.begin_damage_batch(actor.0 as PlrId, target.0 as PlrId))
-        };
-        #[cfg(feature = "no_debug")]
-        if !updates.capture_updates
-            && !passive_decisions
-            && let Some(defender) = self.entities.get(target)
-            && defender.runtime.boss.as_deref().is_none_or(|b| b.rosmontic.is_none())
-            && !defender.runtime.flags.contains(PlayerKindFlags::BOSS)
-            && defender.runtime.shield <= 0
-            && (defender.runtime.protect_from.is_empty() || defender.runtime.protect_pre_defend_skill_count.is_none())
-            && !defender.states.hook_mask().intersects(ProcMask::PRE_DEFEND | ProcMask::POST_DEFEND)
-            && !defender
-                .template
-                .skills
-                .may_have_enabled_hook(ProcMask::PRE_DEFEND | ProcMask::POST_DEFEND)
-        {
-            // 两个防御阶段均为空，可从同一个目标记录读取闪避与基础防御。命中后沿用正式伤害链。
-            let amount = if atp == 0.0 {
-                0
-            } else {
-                let actor_runtime = &self.entities.get(actor).unwrap().runtime;
-                let (accuracy, dodge, active) = Self::plain_dodge_values_for(actor_runtime, defender, use_magic);
-                if active && PlayerRuntime::dodge(accuracy, dodge, &mut self.rng) {
-                    updates.add_with(|| RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, "[0][回避]了攻击", 20));
-                    0
-                } else {
-                    let defense = defender.runtime.damage_defense(use_magic);
-                    let amount = ceil_damage_to_i32(atp / defense as f64);
-                    self.settle_plain_attack_damage_into(actor, target, amount, covid_source, on_damage, updates);
-                    amount
-                }
-            };
-            if let Some(batch_id) = batch_id {
-                self.control.finish_damage_batch(batch_id);
+        let batch_id = self
+            .control
+            .begin_attack_batch(actor.0 as PlrId, target.0 as PlrId, updates.capture_updates);
+        let skip_defense = batch_id.is_none() && self.can_skip_automatic_defense(target);
+        let damage = match self.plain_hit_atp_into(actor, target, use_magic, atp, kind, on_damage, skip_defense, updates) {
+            None => 0,
+            Some(atp) if skip_defense => {
+                let amount = self.damage_from_atp(target, use_magic, atp);
+                self.settle_plain_attack_damage_into(actor, target, amount, covid_source, on_damage, updates);
+                amount
             }
-            return amount;
+            Some(atp) => {
+                self.drain_plain_attack_after_dodge_into(actor, target, use_magic, atp, kind, covid_source, on_damage, updates)
+            }
+        };
+        // 反弹等嵌套攻击结算完才关闭外层批次；若交互暂停则保留当前栈供重放。
+        if let Some(batch_id) = batch_id {
+            self.control.finish_damage_batch(batch_id);
         }
+        damage
+    }
+
+    /// 回避预演、前防御和实际回避。返回命中后的剩余威力，不在此处关闭决策批次。
+    fn plain_hit_atp_into(
+        &mut self,
+        actor: EntityIdx,
+        target: EntityIdx,
+        use_magic: bool,
+        atp: f64,
+        kind: DamageKind,
+        on_damage: PlainAttackOnDamage,
+        skip_defense: bool,
+        updates: &mut RunUpdates,
+    ) -> Option<f64> {
         // 回避预演必须在 PRE_DEFEND 之前询问（被动决策协议），且只在决策模式下需要判定口径。
-        if passive_decisions {
+        if self.control.passive_decision_mode() {
             let (accuracy, dodge_value, target_active) = self.plain_dodge_values(actor, target, use_magic);
             if target_active {
                 self.prepare_plain_dodge(target, accuracy, dodge_value, false, updates);
@@ -691,13 +682,6 @@ impl CombatRuntime {
         }
         #[cfg(not(feature = "no_debug"))]
         let debug_attack = self.probe_default_attack_matches(actor);
-        let mut defend_value = RuntimeDefendValue::Atp {
-            value: atp,
-            caster: actor,
-            target,
-            is_magic: use_magic,
-            kind,
-        };
         #[cfg(not(feature = "no_debug"))]
         if debug_attack {
             eprintln!(
@@ -705,9 +689,10 @@ impl CombatRuntime {
                 actor.0, target.0, atp, self.rng.i, self.rng.j,
             );
         }
-        self.drain_pre_defend_hooks_with_on_damage_into(target, updates, &mut defend_value, on_damage);
-        let Some(atp) = defend_value.atp() else {
-            panic!("runtime PRE_DEFEND hooks must leave an atp value");
+        let atp = if skip_defense {
+            atp
+        } else {
+            self.pre_defend_atp_into(actor, target, use_magic, atp, kind, on_damage, updates)
         };
         #[cfg(not(feature = "no_debug"))]
         if debug_attack {
@@ -717,10 +702,7 @@ impl CombatRuntime {
             );
         }
         if atp == 0.0 {
-            if let Some(batch_id) = batch_id {
-                self.control.finish_damage_batch(batch_id);
-            }
-            return 0;
+            return None;
         }
         // 实际判定沿用 PRE_DEFEND 之后的状态：反弹/守护钩子可能改变目标存活或攻防敏，
         // main 一直在这里重算，提前取值会让命中与随机数消耗偏离开源语义。
@@ -742,19 +724,9 @@ impl CombatRuntime {
         }
         if dodged {
             updates.add_with(|| RuntimeFrame::replay_update(target.0 as usize, actor.0 as usize, "[0][回避]了攻击", 20));
-            if let Some(batch_id) = batch_id {
-                self.control.finish_damage_batch(batch_id);
-            }
-            return 0;
+            return None;
         }
-
-        // 伤害链本身可能嵌套别的攻击（反弹/反击），批次由外层释放。
-        let damage =
-            self.drain_plain_attack_after_dodge_into(actor, target, use_magic, atp, kind, covid_source, on_damage, updates);
-        if let Some(batch_id) = batch_id {
-            self.control.finish_damage_batch(batch_id);
-        }
-        damage
+        Some(atp)
     }
 
     /// 从防御值换算阶段开始结算攻击。
@@ -800,25 +772,12 @@ impl CombatRuntime {
         }
         #[cfg(not(feature = "no_debug"))]
         let debug_attack = self.probe_default_attack_matches(actor);
-        let defense = {
-            let target_runtime = &self
-                .entities
-                .get(target)
-                .unwrap_or_else(|| panic!("unknown runtime attack target: {}", target.0))
-                .runtime;
-            target_runtime.damage_defense(use_magic)
-        };
-        let mut amount = ceil_damage_to_i32(atp / defense as f64);
+        let mut amount = self.damage_from_atp(target, use_magic, atp);
         // 来源：KODU16。小恶魔只削弱带命中回调的攻击，空回调技能保持原伤害。
         if self.is_rosmontic_boss(target, "koakuma") && (on_damage != PlainAttackOnDamage::None || kind != DamageKind::Default) {
             amount = (i64::from(amount) * 13 / 20) as i32;
         }
-        let mut defend_value = RuntimeDefendValue::Damage {
-            value: amount,
-            caster: actor,
-            target,
-            kind,
-        };
+
         #[cfg(not(feature = "no_debug"))]
         if debug_attack {
             eprintln!(
@@ -826,11 +785,7 @@ impl CombatRuntime {
                 actor.0, target.0, amount, self.rng.i, self.rng.j,
             );
         }
-        self.drain_post_defend_hooks_into(target, updates, &mut defend_value);
-        let Some(amount) = defend_value.damage() else {
-            panic!("runtime POST_DEFEND hooks must leave a damage value");
-        };
-        self.apply_wheel_post_defend_spsum(target, amount);
+        let amount = self.post_defend_damage_into(actor, target, amount, kind, updates);
         #[cfg(not(feature = "no_debug"))]
         if debug_attack {
             eprintln!(
@@ -843,7 +798,7 @@ impl CombatRuntime {
     }
 
     /// 普攻伤害落地：应用伤害（含新冠来源与附带效果），若造成击杀则继续结算致死伤害链。
-    fn settle_plain_attack_damage_into(
+    pub fn settle_plain_attack_damage_into(
         &mut self,
         actor: EntityIdx,
         target: EntityIdx,
@@ -888,8 +843,8 @@ impl CombatRuntime {
         )
     }
 
-    /// 应用普攻伤害，同时指定新冠来源与附带效果；负伤害转为吸收回复。
-    pub fn apply_plain_attack_damage_with_covid_and_on_damage_into(
+    /// 正伤害的命中回调在传导之后、受伤技能之前执行。
+    pub fn apply_plain_attack_callbacks_into(
         &mut self,
         caster: EntityIdx,
         target: EntityIdx,
@@ -897,63 +852,7 @@ impl CombatRuntime {
         covid_source: Option<(EntityIdx, i32)>,
         on_damage: PlainAttackOnDamage,
         updates: &mut RunUpdates,
-    ) -> bool {
-        let amount = self.return_void_damage(caster, target, self.quilt_damage(target, amount));
-        // 0.5.5 `aF`：负数伤害表示 Boss 防御吸收，只回血并输出恢复消息，
-        // 不触发 covid/lazy 扩散、命中回调或 POST_DAMAGE 链。
-        if amount < 0 {
-            self.apply_plain_absorb_heal_into(caster, target, amount.saturating_neg(), updates);
-            return false;
-        }
-        let target_entity = self
-            .entities
-            .get_mut(target)
-            .unwrap_or_else(|| panic!("unknown runtime default attack target: {}", target.0));
-        let trap_amount = if matches!(on_damage, PlainAttackOnDamage::Trap | PlainAttackOnDamage::ReflectedTrap { .. }) {
-            0
-        } else {
-            Self::trap_hit_amount(caster, target, target_entity, amount)
-        };
-        let actual_damage = amount.max(0).min(target_entity.runtime.hp.max(0));
-        target_entity.runtime.hp = (target_entity.runtime.hp - amount).max(0);
-        let was_alive = target_entity.runtime.alive;
-        let survived_hit = target_entity.runtime.hp > 0;
-        let trap_owner = match on_damage {
-            PlainAttackOnDamage::Trap | PlainAttackOnDamage::GuardedTrap => Some(caster),
-            PlainAttackOnDamage::ReflectedTrap { owner } | PlainAttackOnDamage::ReflectedGuardedTrap { owner } => Some(owner),
-            _ => None,
-        };
-        if let Some(owner) = trap_owner
-            && amount > 0
-        {
-            // 按减伤后结算的伤害扣耐久，先于后续受伤回调。
-            let runtime = &mut self.entities.get_mut(owner).unwrap().runtime;
-            runtime.trap_durability = runtime.trap_durability.saturating_sub(amount).max(0);
-        }
-        if self.has_boss_entities {
-            self.record_squall_damage(caster, target, actual_damage);
-            if actual_damage > 0 {
-                // 曙光的「局」层数：被本体命中一次加一层。
-                self.record_smdd_hit(target);
-                // TigerStar 的「我是M」：受伤时随机属性提升等量数值。
-                self.record_tiger_damage(target, actual_damage);
-            }
-        }
-        updates.add_with(|| {
-            let mut update = RuntimeFrame::legacy_damage_update(caster.0 as usize, target.0 as usize, amount);
-            if matches!(on_damage, PlainAttackOnDamage::Trap | PlainAttackOnDamage::GuardedTrap) {
-                update.message = "[0]的陷阱生效，[1]受到[2]点伤害".into();
-                update.caster = caster.0 as usize;
-                update.target = target.0 as usize;
-                update.param = Some(amount as u32);
-            }
-            update
-        });
-        self.return_void_after_damage(caster, target, actual_damage, updates);
-        self.relay_quilt_damage(caster, target, amount, updates);
-        if amount == 0 {
-            return false;
-        }
+    ) {
         if let Some((boss, mutation)) = covid_source {
             self.try_covid_spread_on_damage_into(boss, target, mutation, amount, updates);
         }
@@ -969,10 +868,8 @@ impl CombatRuntime {
             PlainAttackOnDamage::Absorb => self.apply_absorb_on_damage(caster, amount, updates),
             PlainAttackOnDamage::Berserk => self.apply_berserk_on_damage(caster, target, amount, updates),
             PlainAttackOnDamage::Curse => self.apply_curse_on_damage(caster, target, amount, updates),
-            PlainAttackOnDamage::Fire(fire_state_key) if amount > 0 => self.apply_fire_on_damage(target, fire_state_key),
-            PlainAttackOnDamage::Fire(_) => {}
-            PlainAttackOnDamage::Ice if amount > 0 => self.apply_ice_on_damage(caster, target, updates),
-            PlainAttackOnDamage::Ice => {}
+            PlainAttackOnDamage::Fire(fire_state_key) => self.apply_fire_on_damage(target, fire_state_key),
+            PlainAttackOnDamage::Ice => self.apply_ice_on_damage(caster, target, updates),
             PlainAttackOnDamage::Poison => self.apply_poison_on_damage(caster, target, amount, updates),
             PlainAttackOnDamage::CovidDefaultSpread { mutation } => {
                 self.try_covid_spread_on_damage_with_threshold_into(caster, target, mutation, amount, updates, true);
@@ -986,18 +883,6 @@ impl CombatRuntime {
                 }
             }
         }
-        self.drain_plain_post_damage_skill_chain_into(target, amount, caster, updates);
-        // 反雷放在实际扣血之后，零伤害、护盾吸收与致死一击都不触发。
-        if actual_damage > 0 && survived_hit {
-            self.rc_thunder_on_attack(target, caster, updates);
-        }
-        let lethal = was_alive
-            && self
-                .entities
-                .get(target)
-                .is_some_and(|entity| entity.runtime.hp == 0 && entity.runtime.alive);
-        self.settle_trap_after_hit_into(caster, target, trap_amount, lethal, updates);
-        lethal
     }
 
     /// 吸血效果：按伤害量回复施法者体力并播报恢复消息。
