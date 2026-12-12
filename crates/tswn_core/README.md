@@ -81,7 +81,7 @@ echo '<your raw input>' | ./target/release/tswn-cli fight
 
 针对普通 1v1、2v2 的固定八线程胜率计算，可在仓库根目录用 `python scripts/pgo_build.py --kind win-rate` 构建 CLI。脚本用 16 组独立阵容训练，再编译实际使用的可执行文件。[构建与运行命令](../../docs/perf/guides/performance.md#pgo-构建)
 
-`no_debug` 构建会在同一次遍历中推进多个空 tick，选敌时同步收集需要跳过的位置。分身和幻术遇到空效果队列时直接入场。行动和死亡阶段按需构造钩子计划，待结算效果仍在对应钩子处提交。固定 8 线程的测速与逐 seed 对照见[核心更新日志](CHANGELOG.md#胜率批处理与热路径优化)。
+默认构建和 `no_debug` 共用[连续 tick 推进循环](../../docs/core-guide/battle-flow.md#普通角色的行动条)，`no_debug` 选敌时同步收集需要跳过的位置。分身和幻术遇到空效果队列时直接入场。行动和死亡阶段按需构造钩子计划，待结算效果仍在对应钩子处提交。固定 8 线程的测速与逐 seed 对照见[核心更新日志](CHANGELOG.md#胜率批处理与热路径优化)。
 
 ### 用 DIY/OL 装备陷阱与衰亡
 
@@ -111,6 +111,12 @@ cargo run -p tswn_core --bin tswn-cli -- bench win-rate -s -n 1000 -r 'Stupefy #
 ```
 
 该命令按原版胜率模式使用 `rq=6`，名字一方胜率为 4.6%。加 `--keep-rq` 使用 `rq=4`，结果为 4.5%。Openbox 的「不低估短号」对应 `--keep-rq`，与 10% 档的 1,000 场样本量独立。更多实测见 [Rinick 胜率模式](../../docs/reviews/2026-11-vite-boss-parity.md#rinick-胜率模式)。
+
+### namer-pf 联合评分
+
+`tswn-cli namer-pf -r "mario"` 默认按 `pp`、`pd`、`qp`、`qd`、`sum` 的顺序输出。满场时前四项各跑 10,000 局，`sum` 是四项之和，不另跑一批。只要普通评分和对应的复制组评分，可传 `--metric pp --metric pd`。CLI 只计算有屏幕或文件输出的指标及其依赖；输出 `sum` 或启用技能榜需要全部四项。
+
+同一修饰符下的两种队形可自动复用数字陪测的构建原料，无需额外开关。各项仍独立对战；单项准备失败时，CLI 在 stderr 报错，该项按 0 计。诊断日志可能在两项间交错。排查单项时可用 `--metric pp -t 1`。详见[联合评分接口与回退条件](../../docs/reference/public-api.md#联合评分)和[满场性能报告](../../docs/perf/reports/namer-pf-2026-12-12.md)。
 
 ### 战报与批量入口
 

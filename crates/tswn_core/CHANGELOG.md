@@ -1,5 +1,16 @@
 # 更新日志
 
+## 未发布
+
+### 联合评分与战斗循环
+
+- `tswn-cli namer-pf` 和 `cli_api::namer_pf` 可将 `pp/pd`、`qp/qd` 分别配对，按数字陪测编号复用组队升级前的名字基数和技能排列。各项仍独立构建阵容、推进战斗随机流和计分，不减少场数。单项和不适用的输入仍独立运行；调试日志可能交错，省去的计算不再打印。
+- Rust 新增 [`runtime::runtime_score_suite`](../../docs/reference/public-api.md#联合评分)，按请求顺序逐项返回统计或准备错误。原单项、绝对轮号分片和计时入口保留。
+- 普通动态陪测在分身衰减前冻结召唤物蓝图的输入，父子按需共享模板，写入时分离。新增 `SharedPlayerTemplateSlot::deferred`、`EntitySlotStorage::is_player_template` 和 `preview_player_template`，可检查类型或预览模板而不填充共享缓存。
+- [回合推进](../../docs/core-guide/battle-flow.md#普通角色的行动条)统一按有效 tick 调度，保留解冻停帧和无帧批次的防御标记。按登记顺序预绑定受伤被动、逐击读取等级，批末按固定槽处理反击；普通攻击与技能复用防御派发和伤害结算阶段，保留守护、反射及致死链的时序。
+- 扩展可用 `RunUpdates::new_with_capture` 选择是否保留帧。`emit` 与 `add_with` 改用 `impl FnOnce`，原先显式传入类型参数的调用需去掉 `::<F>`。
+- [满场评分实测与逐局核验](../../docs/perf/reports/namer-pf-2026-12-12.md)：同一公会 329 个单名的累计吞吐提高 15.37%；另测核心战斗段耗时下降 13.93%，初始化耗时增加 0.87%。
+
 ## [0.9.0] - 2026-12-08
 
 ### 普通对局兼容性

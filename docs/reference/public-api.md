@@ -202,6 +202,21 @@ core 定义六个稳定错误码：`INVALID_INPUT`、`INVALID_ARGUMENT`、`UNSUP
 
 验证入口：[verify_battle_docs.py](../../scripts/verify_battle_docs.py) 提取本页 Rust/Python/WASM 示例执行，依赖已构建的本地 Python 扩展与 Node WASM 产物；[verify_battle_cross_binding.py](../../scripts/verify_battle_cross_binding.py) 使用真实 Rust CLI、Python 扩展、C 动态库和 Node WASM，逐字段精确比较四组输入在完整/限轮两种设置下的 initial、frames、result。
 
+### 联合评分
+
+Rust 的 [`runtime::runtime_score_suite(base_group, modes, n, eval_rq, thread)`](../../crates/tswn_core/src/runtime/batch/score_suite.rs) 接收一组名字 `&[String]` 和一串 `&[(&str, bool)]`。每项指定陪测修饰符和是否将**整组**再拼接一遍。返回 `Vec<Result<RuntimeBatchSummary, RuntimeBatchError>>`，顺序和长度与请求相同，重复项也保留。
+
+| 陪测修饰符 | 原组（`false`） | 复制组（`true`） |
+| --- | --- | --- |
+| `"\u{0002}"` | `pp` | `pd` |
+| `"!"` | `qp` | `qd` |
+
+- **计数**：每项分别执行 `0..n`，`n = 0` 仍校验准备参数，成功则返回空统计。准备失败返回该项的 `Err`；逐局构建失败记入 `errors`，保护上限耗尽记入 `guard_exhausted`，仍计入 `total`。评分为 `wins × 10000 / max(1, total)`。`thread = 0` 自动选择并行度，`1` 强制串行。需按绝对轮号分片时仍用 `runtime_score_range`（左闭右开），合并计数后再算分；需逐场计时用 `runtime_score_timed` 或 `runtime_score_range_timed`。
+- **配对**：只尝试相邻、同修饰符、先原组后复制组的两项。目标须为非空普通组，无 seed 行、武器或覆盖配置，数字陪测须能按普通角色处理。单项、反序、非标准修饰符、特殊目标或任一队形准备失败时按单项处理，不重排请求。
+- **复用边界**：按相同陪测编号传递组队升级前的名字基数与技能排列，不复用升级结果、最终模板、战斗随机流或胜负。即使已配对，若同队固定目标与陪测同公会、需要共同升级等，也会回到完整阵容构建；没有可传递原料时另一队形自行生成。[编号示例及验证方法](../perf/reports/namer-pf-2026-12-12.md)
+
+高层 `cli_api::namer_pf` 仍将模式去重并按 `pp/pd/qp/qd` 排列，未指定或传空列表时取全部，场数至少为 1。`total_score` 只加总所选项，区别于 [CLI 的 `sum`](../../crates/tswn_core/README.md#namer-pf-联合评分)。同组请求会先算完各项，再按归一化顺序返回首个错误。联合执行时诊断日志可交错，省去的名字洗牌与蓝图构建没有对应日志；比较结果应以指标和原始轮号为准。
+
 ### 多方混战名次概率
 
 Rust 和 Python 调用 `rank_distribution(raw, n, eval_rq, thread)`，WASM 调用 `rank_distribution(raw, n, eval_rq?)`，C 调用 `tswn_rank_distribution_json`。命令行可直接运行 `tswn-cli bench rank-distribution -r "甲\n\n乙\n\n丙" -n 1000`。所有参赛队伍共用这 1000 场，组队规则和采样种子与固定阵容胜率一致。
