@@ -290,6 +290,80 @@ fn plain_clone_rebuild_drops_runtime_merge_hide_pre_action_when_level_clamps_to_
 }
 
 #[test]
+fn idle_ticks_count_dead_roster_members_but_skip_dead_and_empty_slots() {
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::new(vec![
+        PlayerTemplate::new(1, "left", 0, 100, 3).with_speed(1),
+        PlayerTemplate::new(2, "dead", 1, 100, 3).with_speed(1),
+        PlayerTemplate::new(3, "right", 1, 100, 3).with_speed(1),
+    ]));
+    runtime.entities.get_mut(EntityIdx(1)).unwrap().runtime.alive = false;
+    runtime.world.append_round_actor(EntityIdx(99));
+    let mut expected = runtime.rng.clone();
+    let mut points = [0, 0];
+    for tick in 0..12 {
+        points[tick % 2] += i32::from(expected.next_u8() & 3);
+    }
+    let outcome = runtime.run_minimal_round_once().unwrap();
+    assert!(outcome.action.is_none() && outcome.frame.is_none());
+    assert_eq!(runtime.round, 1);
+    assert_eq!(runtime.world.round_position(), 2);
+    assert_eq!(
+        runtime.entities.get(EntityIdx(0)).unwrap().runtime.move_state.speed_points,
+        points[0]
+    );
+    assert_eq!(
+        runtime.entities.get(EntityIdx(2)).unwrap().runtime.move_state.speed_points,
+        points[1]
+    );
+    assert_rng_state_eq(&runtime.rng, &expected);
+}
+
+#[test]
+fn thaw_batches_keep_round_rng_and_action_trace_with_or_without_frames() {
+    for saved in [MOVE_POINT_THRESHOLD, MOVE_POINT_THRESHOLD + 1] {
+        let mut captured = CombatRuntime::from_template(PreparedCombatTemplate::new(vec![
+            PlayerTemplate::new(1, "frozen", 0, 100, 3).with_speed(50).with_speed_points(saved),
+            PlayerTemplate::new(2, "other", 1, 100, 3).with_speed(1),
+        ]));
+        captured
+            .entities
+            .get_mut(EntityIdx(0))
+            .unwrap()
+            .states
+            .add_entry(StateEntry::ice(PLAIN_ICE_STATE_KEY, 0));
+        while captured.rng.peek_next_u8() & 3 == 0 {
+            captured.rng.next_u8();
+        }
+        #[cfg(not(feature = "no_debug"))]
+        captured.enable_trace();
+        let mut batch = captured.clone();
+        let mut after_tick = captured.rng.clone();
+        after_tick.next_u8();
+        let outcome = captured.run_minimal_round_once().unwrap();
+        assert_eq!(batch.run_active_round_no_capture(), outcome.winner_team);
+        assert_eq!(captured.round, 1);
+        assert_eq!(batch.round, captured.round);
+        assert_eq!(batch.entities, captured.entities);
+        assert_eq!(batch.world, captured.world);
+        assert_rng_state_eq(&batch.rng, &captured.rng);
+        assert_eq!(outcome.action.is_some(), saved > MOVE_POINT_THRESHOLD);
+        let events = outcome.frame.unwrap().updates.updates;
+        assert_eq!(events[0].update_type, crate::runtime::update::UpdateType::NextLine);
+        assert_eq!(events[1].message, "[1]从[冰冻]中解除");
+        if saved == MOVE_POINT_THRESHOLD {
+            assert_eq!(events.len(), 2);
+            assert_rng_state_eq(&captured.rng, &after_tick);
+        }
+        #[cfg(not(feature = "no_debug"))]
+        {
+            assert_eq!(batch.trace().unwrap().actions, captured.trace().unwrap().actions);
+            assert!(batch.trace().unwrap().frames.is_empty());
+            assert_eq!(captured.trace().unwrap().frames.len(), 1);
+        }
+    }
+}
+
+#[test]
 fn plain_frozen_actor_threshold_action_skips_mp_gate_and_visible_action() {
     let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::new(vec![
         PlayerTemplate::new(1, "frozen", 0, 100, 3).with_speed(600).with_magic_point(80),

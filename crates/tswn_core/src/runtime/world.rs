@@ -226,39 +226,32 @@ impl WorldArena {
     /// 沿行动序列访问第一个可以推进的实体，跳过空槽和已死亡的实体。
     #[inline]
     pub fn next_round_actor_with<T>(&mut self, mut visit: impl FnMut(EntityIdx) -> Option<T>) -> Option<T> {
-        let len = self.round_order.len() as i32;
-        for _ in 0..len {
-            let next = self.round_pos + 1;
-            self.round_pos = if (0..len).contains(&next) {
-                next
-            } else if next == len {
-                0
-            } else {
-                next.rem_euclid(len)
-            };
-            let actor = self.round_order[self.round_pos as usize];
-            if let Some(result) = visit(actor) {
-                #[cfg(not(feature = "no_debug"))]
-                if crate::debug::debug_tick_order().is_some() {
-                    eprintln!(
-                        "[runtime_tick_order] round_pos={} actor={} order={:?}",
-                        self.round_pos,
-                        actor.0,
-                        self.round_order.iter().map(|idx| idx.0).collect::<Vec<_>>()
-                    );
-                }
-                return Some(result);
-            }
+        self.advance_round_ticks(1, |world, actor| {
+            let result = visit(actor)?;
+            world.trace_tick_order(actor);
+            Some(std::ops::ControlFlow::Break(result))
+        })
+    }
+
+    /// 只记录实际推进的实体；速度调度必须在消耗该 tick 的随机字节前输出顺序。
+    #[inline]
+    pub fn trace_tick_order(&self, actor: EntityIdx) {
+        if crate::debug::debug_tick_order().is_some() {
+            eprintln!(
+                "[runtime_tick_order] round_pos={} actor={} order={:?}",
+                self.round_pos,
+                actor.0,
+                self.round_order.iter().map(|idx| idx.0).collect::<Vec<_>>()
+            );
         }
-        None
     }
 
     /// 在一份不变的行动序列内推进多个 tick。空槽和已死亡实体不占预算。
-    #[cfg(feature = "no_debug")]
-    pub(super) fn advance_round_ticks<T>(
+    #[inline]
+    pub fn advance_round_ticks<T>(
         &mut self,
         mut ticks: usize,
-        mut visit: impl FnMut(EntityIdx) -> Option<std::ops::ControlFlow<T>>,
+        mut visit: impl FnMut(&Self, EntityIdx) -> Option<std::ops::ControlFlow<T>>,
     ) -> Option<T> {
         use std::ops::ControlFlow;
 
@@ -277,7 +270,7 @@ impl WorldArena {
         let mut skipped = 0;
         loop {
             self.round_pos = pos;
-            match visit(self.round_order[pos as usize]) {
+            match visit(self, self.round_order[pos as usize]) {
                 Some(ControlFlow::Break(result)) => return Some(result),
                 Some(ControlFlow::Continue(())) => {
                     ticks -= 1;
@@ -704,7 +697,6 @@ mod tests {
         assert_eq!(world.sync_winner_from_alive_views(), None);
     }
 
-    #[cfg(feature = "no_debug")]
     #[test]
     fn round_ticks_skip_empty_slots_and_keep_cyclic_position() {
         use std::ops::ControlFlow;
@@ -717,7 +709,7 @@ mod tests {
         world.append_round_actor(EntityIdx(9));
         world.round_pos = -3;
         let mut visited = Vec::new();
-        let selected = world.advance_round_ticks(2, |actor| {
+        let selected = world.advance_round_ticks(2, |_, actor| {
             visited.push(actor);
             match actor {
                 EntityIdx(0) => Some(ControlFlow::Break(actor)),
@@ -730,7 +722,7 @@ mod tests {
         assert_eq!(world.round_position(), 0);
 
         visited.clear();
-        let selected: Option<()> = world.advance_round_ticks(2, |actor| {
+        let selected: Option<()> = world.advance_round_ticks(2, |_, actor| {
             visited.push(actor);
             None
         });

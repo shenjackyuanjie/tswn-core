@@ -165,121 +165,62 @@ impl PhaseScheduler {
             return self.select_minimal_action(world, entities);
         }
 
-        // legacy 按世界 roster（包含已死亡实体）限制单帧 tick 数；EntityArena 中为 spawn
-        // 保留的 ID 空洞不属于 roster，若把它们计入会让新生成的使魔或亡灵提前一帧行动。
-        let max_ticks = world.roster_entity_count().max(1) * 4;
-        #[cfg(feature = "no_debug")]
-        return self.select_legacy_action(world, entities, randomer, max_ticks);
-
+        // RC4 仍由 next_u8 逐字节追踪；顺序和步进探针另需观察每次有效 tick。
         #[cfg(not(feature = "no_debug"))]
-        for _ in 0..max_ticks {
-            let actor = world.next_actor(entities)?;
-            let step_byte = randomer.next_u8();
-            let step_roll = (step_byte & 3) as i32;
-            #[cfg(not(feature = "no_debug"))]
-            let probe_step = crate::debug::probe_step().is_some_and(|needle| {
-                entities.get(actor).is_some_and(|entity| {
-                    needle == "*"
-                        || needle.strip_prefix("idx:").is_some_and(|idx| idx == actor.0.to_string())
-                        || needle.strip_prefix("id:").is_some_and(|id| id == entity.template.id.to_string())
-                        || entity.template.name.contains(needle)
-                        || entity.template.display_name.contains(needle)
-                })
-            });
-            let (should_act, ice_released) = {
-                let actor = entities
-                    .get_mut(actor)
-                    .unwrap_or_else(|| panic!("runtime scheduler selected unknown actor: {}", actor.0));
-                let effective_speed = actor.effective_speed();
-                let move_points_before = actor.runtime.move_state.speed_points;
-                let (step, ice_released) = actor.states.apply_ice_pre_step(effective_speed * step_roll, move_points_before);
-                if ice_released {
-                    actor.apply_runtime_stats_from_template(true);
-                }
-                actor.runtime.move_state.speed_points += step;
-                if actor.runtime.move_state.speed_points > MOVE_POINT_THRESHOLD {
-                    actor.runtime.move_state.speed_points -= MOVE_POINT_THRESHOLD;
-                    #[cfg(not(feature = "no_debug"))]
-                    if probe_step {
-                        eprintln!(
-                            "[step_probe:runtime] actor={} name={} byte={} roll={} speed={} effective_speed={} \
-                             step={} move_before={} move_after={} acted=true",
-                            actor.template.id,
-                            actor.template.name,
-                            step_byte,
-                            step_roll,
-                            actor.runtime.speed,
-                            effective_speed,
-                            step,
-                            move_points_before,
-                            actor.runtime.move_state.speed_points,
-                        );
-                    }
-                    (true, ice_released)
-                } else {
-                    #[cfg(not(feature = "no_debug"))]
-                    if probe_step {
-                        eprintln!(
-                            "[step_probe:runtime] actor={} name={} byte={} roll={} speed={} effective_speed={} \
-                             step={} move_before={} move_after={} acted=false",
-                            actor.template.id,
-                            actor.template.name,
-                            step_byte,
-                            step_roll,
-                            actor.runtime.speed,
-                            effective_speed,
-                            step,
-                            move_points_before,
-                            actor.runtime.move_state.speed_points,
-                        );
-                    }
-                    (false, ice_released)
-                }
-            };
-            if ice_released {
-                self.ice_release_events.push(actor);
-                if !should_act {
-                    return None;
-                }
-            }
-            if !should_act {
-                continue;
-            }
-
-            let target = world.first_alive_enemy(actor, entities)?;
-            let amount = entities.get(actor).map_or(0, |entity| entity.template.attack);
-            return Some(ActionPlan { actor, target, amount });
+        if crate::debug::probe_step().is_some() || crate::debug::debug_tick_order().is_some() {
+            return self.select_legacy_action::<true>(world, entities, randomer);
         }
-        #[cfg(not(feature = "no_debug"))]
-        None
+        self.select_legacy_action::<false>(world, entities, randomer)
     }
 
-    #[cfg(feature = "no_debug")]
-    fn select_legacy_action(
+    /// 只在入口选择是否观察。预算、抽样、跨阈值和解冻停帧共用同一个推进循环。
+    fn select_legacy_action<const OBSERVE: bool>(
         &mut self,
         world: &mut WorldArena,
         entities: &mut EntityArena,
         randomer: &mut RC4,
-        max_ticks: usize,
     ) -> Option<ActionPlan> {
         use std::ops::ControlFlow;
 
-        let (actor, should_act, ice_released, team, amount) = world.advance_round_ticks(max_ticks, |actor| {
+        // roster 包含已死亡实体，但不含 spawn 预留的 ID 空洞，不能按 arena 容量计数。
+        let max_ticks = world.roster_entity_count().max(1) * 4;
+        let (actor, should_act, ice_released, team, amount) = world.advance_round_ticks(max_ticks, |world, actor| {
             let entity = entities.get_mut(actor).filter(|entity| entity.runtime.alive)?;
-            let roll = i32::from(randomer.next_u8() & 3);
-            let (step, ice_released) = if entity.states.has_scheduler_states()
+            if OBSERVE {
+                world.trace_tick_order(actor);
+            }
+            let byte = randomer.next_u8();
+            let roll = i32::from(byte & 3);
+            let before = entity.runtime.move_state.speed_points;
+            let (speed, step, ice_released) = if OBSERVE
+                || entity.states.has_scheduler_states()
                 || entity.runtime.boss.as_deref().is_some_and(|b| b.rosmontic.is_some())
                 || entity.runtime.upgrade_active
             {
                 Self::step_with_scheduler_state(entity, roll)
             } else {
-                (entity.template.speed * roll, false)
+                (entity.template.speed, entity.template.speed * roll, false)
             };
             let points = &mut entity.runtime.move_state.speed_points;
             *points += step;
             let should_act = *points > MOVE_POINT_THRESHOLD;
             if should_act {
                 *points -= MOVE_POINT_THRESHOLD;
+            }
+            if OBSERVE
+                && crate::debug::probe_step().is_some_and(|needle| {
+                    needle == "*"
+                        || needle.strip_prefix("idx:").is_some_and(|idx| idx == actor.0.to_string())
+                        || needle.strip_prefix("id:").is_some_and(|id| id == entity.template.id.to_string())
+                        || entity.template.name.contains(needle)
+                        || entity.template.display_name.contains(needle)
+                })
+            {
+                eprintln!(
+                    "[step_probe:runtime] actor={} name={} byte={byte} roll={roll} speed={} effective_speed={speed} \
+                     step={step} move_before={before} move_after={points} acted={should_act}",
+                    entity.template.id, entity.template.name, entity.runtime.speed,
+                );
             }
             if should_act || ice_released {
                 Some(ControlFlow::Break((
@@ -303,17 +244,16 @@ impl PhaseScheduler {
         Some(ActionPlan { actor, target, amount })
     }
 
-    /// 保留速度修正和解冻时的重算时序，普通 tick 直接使用模板速度。
-    #[cfg(feature = "no_debug")]
+    /// 有效速度和步长取解冻前的值，行动点与探针读取重算后的运行态。
     #[cold]
     #[inline(never)]
-    fn step_with_scheduler_state(entity: &mut crate::runtime::EntityRecord, roll: i32) -> (i32, bool) {
+    fn step_with_scheduler_state(entity: &mut crate::runtime::EntityRecord, roll: i32) -> (i32, i32, bool) {
         let speed = entity.effective_speed();
         let (step, released) = entity.states.apply_ice_pre_step(speed * roll, entity.runtime.move_state.speed_points);
         if released {
             entity.apply_runtime_stats_from_template(true);
         }
-        (step, released)
+        (speed, step, released)
     }
 
     /// 最小模式选行动：下一行动者攻击其首个存活敌人。
@@ -652,6 +592,46 @@ mod tests {
         );
         assert!(entities.get(EntityIdx(0)).unwrap().runtime.move_state.speed_points <= 3);
         assert!(entities.get(EntityIdx(1)).unwrap().runtime.move_state.speed_points <= 4);
+    }
+
+    #[test]
+    fn continuous_ticks_match_observed_steps_through_thaw_and_empty_rounds() {
+        let mut fast = EntityArena::from_templates(vec![
+            PlayerTemplate::new(1, "frozen", 0, 100, 4)
+                .with_speed(17)
+                .with_speed_points(MOVE_POINT_THRESHOLD),
+            PlayerTemplate::new(2, "dead", 1, 100, 5).with_speed(1000),
+            PlayerTemplate::new(3, "slow", 1, 100, 6).with_speed(11),
+            PlayerTemplate::new(4, "ordinary", 0, 100, 7).with_speed(23),
+        ]);
+        fast.get_mut(EntityIdx(0)).unwrap().states.add_entry(StateEntry::ice(1, 0));
+        fast.get_mut(EntityIdx(1)).unwrap().runtime.alive = false;
+        let slow = fast.get_mut(EntityIdx(2)).unwrap();
+        slow.states.add_entry(StateEntry::slow(2, StateId(0), 3, SkillPriority(1)));
+        slow.runtime.upgrade_active = true;
+        let mut world = WorldArena::from_entities(&fast);
+        world.append_round_actor(EntityIdx(99));
+        let mut rng = RC4::new(b"continuous-ticks", 1);
+        let (mut observed, mut other_world, mut other_rng) = (fast.clone(), world.clone(), rng.clone());
+        let mut scheduler = PhaseScheduler::from_entities(&fast);
+        let mut other = scheduler.clone();
+        let (mut thawed, mut idle, mut acted) = (false, false, false);
+        for _ in 0..64 {
+            let action = scheduler.select_legacy_action::<false>(&mut world, &mut fast, &mut rng);
+            let expected = other.select_legacy_action::<true>(&mut other_world, &mut observed, &mut other_rng);
+            let releases = scheduler.take_ice_release_events();
+            assert_eq!(releases, other.take_ice_release_events());
+            assert_eq!(action, expected);
+            assert_eq!(world, other_world);
+            assert_eq!(fast, observed);
+            assert_eq!((rng.i, rng.j, rng.main_val), (other_rng.i, other_rng.j, other_rng.main_val));
+            #[cfg(not(feature = "no_debug"))]
+            assert_eq!(rng.byte_count, other_rng.byte_count);
+            thawed |= releases.as_slice() == [EntityIdx(0)];
+            idle |= action.is_none() && releases.is_empty();
+            acted |= action.is_some();
+        }
+        assert!(thawed && idle && acted);
     }
 
     #[test]

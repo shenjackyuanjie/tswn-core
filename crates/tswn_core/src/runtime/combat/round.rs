@@ -86,8 +86,15 @@ impl PlannedTargeting {
     }
 }
 
+/// 无消息的冻结拦截需要重试；已有事件或等待手控输入时，仍须收尾当前批次。
+enum SelectedAction {
+    Retry,
+    Skipped,
+    Committed(ActionPlan),
+}
+
 impl CombatRuntime {
-    /// 推进一个最小回合并返回 outcome；没有可见内容时继续推进直到产生。
+    /// 推进一个最小回合并返回 outcome；仅在冻结拦截且无消息时重试，耗尽 tick 预算的空轮照常计数。
     pub fn run_minimal_round(&mut self) -> RoundOutcome { self.run_minimal_round_with_capture::<true, false, _>(round_outcome) }
 
     #[cfg(test)]
@@ -107,7 +114,7 @@ impl CombatRuntime {
         }
     }
 
-    /// 循环推进最小回合直到产出 outcome；未捕获模式下每轮同步胜者并提前返回。
+    /// 循环推进最小回合直到产出 outcome；重试前检查已缓存的批量路径胜者。
     fn run_minimal_round_with_capture<const CAPTURE_UPDATES: bool, const BUILTIN_DUEL: bool, O>(
         &mut self,
         build: impl Fn(Option<ActionPlan>, Option<RuntimeFrame>, Option<usize>) -> O,
@@ -122,7 +129,7 @@ impl CombatRuntime {
         }
     }
 
-    /// 尝试推进一个最小回合；未选出行动时返回 None。
+    /// 尝试推进一个最小回合；仅当需要重新调度时返回 None。
     pub fn run_minimal_round_once(&mut self) -> Option<RoundOutcome> {
         self.run_minimal_round_once_with_capture::<true, false, _>(round_outcome)
     }
@@ -143,26 +150,31 @@ impl CombatRuntime {
             self.round += 1;
             return Some(build(None, None, None));
         }
-        let mut updates = if CAPTURE_UPDATES {
-            RunUpdates::new()
-        } else {
-            RunUpdates::new_no_capture()
-        };
+        let mut updates = RunUpdates::new_with_capture(CAPTURE_UPDATES);
         for target in ice_release_events {
             updates.add_newline();
-            updates.add(RuntimeFrame::replay_update(
-                target.0 as usize,
-                target.0 as usize,
-                "[1]从[冰冻]中解除",
-                0,
-            ));
+            updates.add_with(|| RuntimeFrame::replay_update(target.0 as usize, target.0 as usize, "[1]从[冰冻]中解除", 0));
             if !BUILTIN_DUEL {
                 self.quilt_thaw(target, &mut updates);
             }
         }
-        let Some(mut action) = selected_action else {
-            return Some(self.finish_round_with_capture::<CAPTURE_UPDATES, _>(None, updates, build));
+        let action = match selected_action {
+            Some(action) => match self.run_selected_action::<BUILTIN_DUEL>(action, &mut updates) {
+                SelectedAction::Retry => return None,
+                SelectedAction::Skipped => None,
+                SelectedAction::Committed(action) => Some(action),
+            },
+            None => None,
         };
+        Some(self.finish_round_with_capture::<CAPTURE_UPDATES, _>(action, updates, build))
+    }
+
+    /// 捕获和评分共用行动机制。这里只向当前批次登记事件，不分配批号、不推进回合。
+    fn run_selected_action<const BUILTIN_DUEL: bool>(
+        &mut self,
+        mut action: ActionPlan,
+        updates: &mut RunUpdates,
+    ) -> SelectedAction {
         let legacy_plain_action = BUILTIN_DUEL || self.scheduler.uses_legacy_step_scheduler();
         self.scratch.selected_actor_round = self.round;
         #[cfg(not(feature = "no_debug"))]
@@ -186,7 +198,8 @@ impl CombatRuntime {
             );
         }
         #[cfg(not(feature = "no_debug"))]
-        let action_rng_before = RngCheckpoint::from_rc4(&self.rng);
+        let action_rng_before = self.trace.as_ref().map(|_| RngCheckpoint::from_rc4(&self.rng));
+        let observe_action = updates.capture_updates || cfg!(not(feature = "no_debug"));
         // 药水持续到服用者的下一次行动，不因其他单位行动而失效。
         if !BUILTIN_DUEL {
             self.revert_active_potion(action.actor);
@@ -195,7 +208,7 @@ impl CombatRuntime {
         if legacy_plain_action {
             // 属性修改器身份的 `RinickModifierPreAction` 在行动前静默清除负向状态，
             // 被清掉的狂暴等状态无法再强制本次行动。
-            self.run_plain_rinick_modifier_pre_action(action.actor, &mut updates);
+            self.run_plain_rinick_modifier_pre_action(action.actor, updates);
         }
         // 潜行 pending 的 pre-action 槽位可能在技能表重建（升级/合并/状态刷新）时被丢掉，
         // tswn 自己在施放时会 ensure 一次，这里在每次行动前补回来，
@@ -224,7 +237,7 @@ impl CombatRuntime {
             } else {
                 self.selected_pre_action_target(&skill_plan, action.actor, smart).unwrap_or(action.target)
             };
-            self.drain_skill_hook_plan_with_selected_target_into(&skill_plan, &mut updates, Some(selected_target));
+            self.drain_skill_hook_plan_with_selected_target_into(&skill_plan, updates, Some(selected_target));
         }
         // 技能可能在行动前注册状态，执行完技能后再判断是否需要状态计划。
         let actor = self.entities.get(action.actor).expect("runtime pre-action state owner missing");
@@ -234,10 +247,9 @@ impl CombatRuntime {
                 .forced_skill
                 .as_ref()
                 .map(|_| actor.states.assassinate_pre_action_cursor());
-            self.drain_state_hook_plan_with_pre_action_order_into(&state_plan, &mut updates, Some(smart), forced_order)
+            self.drain_state_hook_plan_with_pre_action_order_into(&state_plan, updates, Some(smart), forced_order)
         };
-        let mut prepared_plain_action = None;
-        if legacy_plain_action && !state_intercepted_action {
+        let prepared_plain_action = if legacy_plain_action && !state_intercepted_action {
             if self
                 .entities
                 .get(action.actor)
@@ -245,16 +257,17 @@ impl CombatRuntime {
                 .states
                 .is_frozen()
             {
-                if updates.had_updates() {
-                    return Some(self.finish_round_with_capture::<CAPTURE_UPDATES, _>(None, updates, build));
-                }
-                return None;
+                return if updates.had_updates() {
+                    SelectedAction::Skipped
+                } else {
+                    SelectedAction::Retry
+                };
             }
             // 专属计时只在真正获得行动时推进，冰冻期间保留剪枝预告。
             if !BUILTIN_DUEL && self.has_boss_entities {
-                self.begin_squall_action(action.actor, &mut updates);
-                self.begin_return_void_action(action.actor, &mut updates);
-                self.begin_rosmontic_action(action.actor, &mut updates);
+                self.begin_squall_action(action.actor, updates);
+                self.begin_return_void_action(action.actor, updates);
+                self.begin_rosmontic_action(action.actor, updates);
             }
             let forced_pre_action_skill = plain_skill_pre_action.forced_skill.is_some();
             let prepared = self.prepare_plain_action_with_control::<BUILTIN_DUEL>(action.actor, smart, plain_skill_pre_action);
@@ -264,52 +277,15 @@ impl CombatRuntime {
                 updates.add(RuntimeFrame::replay_update(actor as usize, actor as usize, reason, 0));
             }
             let Some(prepared) = prepared else {
-                return Some(self.finish_round_with_capture::<CAPTURE_UPDATES, _>(None, updates, build));
+                return SelectedAction::Skipped;
             };
-            if CAPTURE_UPDATES || cfg!(not(feature = "no_debug")) {
-                match &prepared {
-                    PreparedPlainAction::BasicAttack { target, amount, .. } => {
-                        action.target = *target;
-                        action.amount = *amount;
-                    }
-                    PreparedPlainAction::ForcedAttack { target, amount } => {
-                        action.target = *target;
-                        action.amount = *amount;
-                    }
-                    PreparedPlainAction::Saitama { target } => {
-                        action.target = target.unwrap_or(action.actor);
-                        action.amount = 0;
-                    }
-                    PreparedPlainAction::Conan { targets } => {
-                        action.target = targets.first().copied().unwrap_or(action.actor);
-                        action.amount = 0;
-                    }
-                    PreparedPlainAction::ThanosSnap { targets } => {
-                        action.target = targets.first().copied().unwrap_or(action.actor);
-                        action.amount = 0;
-                    }
-                    PreparedPlainAction::WheelExchange { target } => {
-                        action.target = *target;
-                        action.amount = self.plain_wheel_action_amount(action.actor, *target);
-                    }
-                    PreparedPlainAction::BuiltinSkill(prepared) => {
-                        if forced_pre_action_skill {
-                            action.target = action.actor;
-                        } else {
-                            action.target = prepared.targets.first().copied().unwrap_or(action.actor);
-                        }
-                        action.amount = 0;
-                    }
-                    PreparedPlainAction::BossSkill(prepared) => {
-                        action.target = prepared.targets.first().copied().unwrap_or(action.actor);
-                        action.amount = 0;
-                    }
-                }
+            if observe_action {
+                action = self.observed_action_plan(action.actor, &prepared, forced_pre_action_skill);
             }
-            prepared_plain_action = Some(prepared);
-        }
-        #[cfg(not(feature = "no_debug"))]
-        let action_rng_after = RngCheckpoint::from_rc4(&self.rng);
+            Some(prepared)
+        } else {
+            None
+        };
         #[cfg(not(feature = "no_debug"))]
         if let Some(trace) = &mut self.trace {
             trace.record_action(TraceAction {
@@ -317,111 +293,99 @@ impl CombatRuntime {
                 actor: action.actor,
                 target: action.target,
                 amount: action.amount,
-                rng_before: Some(action_rng_before),
-                rng_after: Some(action_rng_after),
+                rng_before: action_rng_before,
+                rng_after: Some(RngCheckpoint::from_rc4(&self.rng)),
             });
         }
         let forced_plain_action = matches!(prepared_plain_action.as_ref(), Some(PreparedPlainAction::ForcedAttack { .. }));
-        let builtin_plain_action = matches!(
-            prepared_plain_action.as_ref(),
-            Some(PreparedPlainAction::BuiltinSkill(_) | PreparedPlainAction::BossSkill(_))
-        );
-        let terminal_plain_action = if state_intercepted_action {
-            // PRE_ACTION 状态钩子接管本次行动后，legacy 仍会继续执行恢复和完整的行动后链。
-            legacy_plain_action && self.plain_battle_has_ended()
-        } else if builtin_plain_action {
-            match prepared_plain_action.take() {
-                Some(PreparedPlainAction::BuiltinSkill(prepared)) => {
-                    self.drain_plain_builtin_skill_into(action.actor, prepared, &mut updates);
-                }
-                Some(PreparedPlainAction::BossSkill(prepared)) => {
-                    self.drain_plain_boss_skill_into(action.actor, prepared, &mut updates);
-                }
-                _ => unreachable!("builtin action marker must retain the prepared action"),
+        // 状态接管和内置技能自行处理伤害；其余行动在结算前后各走一次伤害钩子。
+        let damage_hooks = !state_intercepted_action
+            && !matches!(
+                prepared_plain_action.as_ref(),
+                Some(PreparedPlainAction::BuiltinSkill(_) | PreparedPlainAction::BossSkill(_))
+            );
+        if damage_hooks {
+            self.drain_action_damage_phase_into(action.actor, ProcMask::PRE_DAMAGE, updates);
+        }
+        match prepared_plain_action {
+            Some(PreparedPlainAction::BuiltinSkill(prepared)) => {
+                self.drain_plain_builtin_skill_into(action.actor, prepared, updates);
             }
-            legacy_plain_action && self.plain_battle_has_ended()
-        } else {
-            self.drain_action_damage_phase_into(action.actor, ProcMask::PRE_DAMAGE, &mut updates);
-            match prepared_plain_action.take() {
-                Some(PreparedPlainAction::BasicAttack { target, use_magic, .. }) => {
-                    if BUILTIN_DUEL || !self.has_boss_entities {
-                        self.drain_plain_default_attack_into(action.actor, target, use_magic, &mut updates);
-                    } else if self
-                        .entities
-                        .get(action.actor)
-                        .and_then(|entity| entity.runtime.boss.as_deref())
-                        .is_some_and(|boss| boss.baixie.is_some())
-                    {
-                        self.drain_baixie_action_into(action.actor, &mut updates);
-                    } else if self.quilt_minion_kind(action.actor).is_some() {
-                        self.drain_quilt_minion_action_into(action.actor, target, &mut updates);
-                    } else if self.entities.get(action.actor).is_some_and(testsubject::is_testsubject) {
-                        // 实验体一阶段普攻按已行动次数爬升倍率。
-                        self.drain_testsubject_default_attack_into(action.actor, target, use_magic, &mut updates);
-                    } else {
-                        self.drain_plain_default_attack_into(action.actor, target, use_magic, &mut updates);
-                    }
-                }
-                Some(PreparedPlainAction::ForcedAttack { target, .. }) => {
-                    self.drain_plain_berserk_forced_attack_into(action.actor, target, &mut updates);
-                }
-                Some(PreparedPlainAction::Saitama { target }) => {
-                    self.drain_plain_saitama_action_into(action.actor, target, &mut updates);
-                }
-                Some(PreparedPlainAction::Conan { targets }) => {
-                    self.drain_plain_conan_action_into(action.actor, targets, &mut updates);
-                }
-                Some(PreparedPlainAction::ThanosSnap { targets }) => {
-                    self.drain_plain_thanos_snap_into(action.actor, targets, &mut updates);
-                }
-                Some(PreparedPlainAction::WheelExchange { target }) => {
-                    // 追踪保留选敌时的决策；公开回合的基础威力对应 PRE_DAMAGE 之后实际执行的招式。
-                    if CAPTURE_UPDATES || cfg!(not(feature = "no_debug")) {
-                        action.amount = self.plain_wheel_action_amount(action.actor, target);
-                    }
-                    self.drain_plain_wheel_exchange_into(action.actor, target, &mut updates);
-                }
-                Some(PreparedPlainAction::BuiltinSkill(_)) => {
-                    unreachable!("builtin skill actions are handled before the default action branch")
-                }
-                Some(PreparedPlainAction::BossSkill(_)) => {
-                    unreachable!("boss skill actions are handled before the default action branch")
-                }
-                None => {
-                    self.effects.push(QueuedEffect::Damage {
-                        caster: action.actor,
-                        target: action.target,
-                        amount: action.amount,
-                    });
-                    self.drain_effects_into(&mut updates);
+            Some(PreparedPlainAction::BossSkill(prepared)) => {
+                self.drain_plain_boss_skill_into(action.actor, prepared, updates);
+            }
+            Some(PreparedPlainAction::BasicAttack { target, use_magic, .. }) => {
+                if BUILTIN_DUEL || !self.has_boss_entities {
+                    self.drain_plain_default_attack_into(action.actor, target, use_magic, updates);
+                } else if self
+                    .entities
+                    .get(action.actor)
+                    .and_then(|entity| entity.runtime.boss.as_deref())
+                    .is_some_and(|boss| boss.baixie.is_some())
+                {
+                    self.drain_baixie_action_into(action.actor, updates);
+                } else if self.quilt_minion_kind(action.actor).is_some() {
+                    self.drain_quilt_minion_action_into(action.actor, target, updates);
+                } else if self.entities.get(action.actor).is_some_and(testsubject::is_testsubject) {
+                    // 实验体一阶段普攻按已行动次数爬升倍率。
+                    self.drain_testsubject_default_attack_into(action.actor, target, use_magic, updates);
+                } else {
+                    self.drain_plain_default_attack_into(action.actor, target, use_magic, updates);
                 }
             }
-            let terminal_plain_action = legacy_plain_action && self.plain_battle_has_ended();
-            if !terminal_plain_action {
-                self.drain_action_damage_phase_into(action.actor, ProcMask::POST_DAMAGE, &mut updates);
+            Some(PreparedPlainAction::ForcedAttack { target, .. }) => {
+                self.drain_plain_berserk_forced_attack_into(action.actor, target, updates);
             }
-            terminal_plain_action
-        };
-        if !terminal_plain_action {
+            Some(PreparedPlainAction::Saitama { target }) => {
+                self.drain_plain_saitama_action_into(action.actor, target, updates);
+            }
+            Some(PreparedPlainAction::Conan { targets }) => {
+                self.drain_plain_conan_action_into(action.actor, targets, updates);
+            }
+            Some(PreparedPlainAction::ThanosSnap { targets }) => {
+                self.drain_plain_thanos_snap_into(action.actor, targets, updates);
+            }
+            Some(PreparedPlainAction::WheelExchange { target }) => {
+                // 追踪保留选敌时的决策；公开回合的基础威力对应 PRE_DAMAGE 之后实际执行的招式。
+                if observe_action {
+                    action.amount = self.plain_wheel_action_amount(action.actor, target);
+                }
+                self.drain_plain_wheel_exchange_into(action.actor, target, updates);
+            }
+            None if state_intercepted_action => {}
+            None => {
+                self.effects.push(QueuedEffect::Damage {
+                    caster: action.actor,
+                    target: action.target,
+                    amount: action.amount,
+                });
+                self.drain_effects_into(updates);
+            }
+        }
+        // 终局判断的时点是主体行动之后、POST_DAMAGE 之前；后续恢复与批末链沿用这一结果。
+        if !legacy_plain_action || !self.plain_battle_has_ended() {
+            if damage_hooks {
+                self.drain_action_damage_phase_into(action.actor, ProcMask::POST_DAMAGE, updates);
+            }
             if forced_plain_action {
-                self.drain_plain_berserk_forced_action_state_into(action.actor, &mut updates);
+                self.drain_plain_berserk_forced_action_state_into(action.actor, updates);
             }
             if legacy_plain_action {
-                self.recover_plain_actor_into(action.actor, &mut updates);
+                self.recover_plain_actor_into(action.actor, updates);
             }
             if state_intercepted_action {
                 updates.add_newline();
             }
-            self.drain_post_action_chain_into(action.actor, &mut updates);
+            self.drain_post_action_chain_into(action.actor, updates);
             #[cfg(feature = "new_skills")]
-            self.tick_wither_after_action_into(action.actor, &mut updates);
+            self.tick_wither_after_action_into(action.actor, updates);
             if !BUILTIN_DUEL && self.has_boss_entities {
                 self.end_return_void_action(action.actor);
-                self.end_rosmontic_action(action.actor, &mut updates);
-                self.quilt_post_action(action.actor, &mut updates);
+                self.end_rosmontic_action(action.actor, updates);
+                self.quilt_post_action(action.actor, updates);
             }
             if !updates.on_update_end.is_empty() && (!legacy_plain_action || !self.plain_battle_has_ended()) {
-                self.drain_plain_update_end_into(&mut updates);
+                self.drain_plain_update_end_into(updates);
             }
         }
         #[cfg(not(feature = "no_debug"))]
@@ -450,7 +414,25 @@ impl CombatRuntime {
                     .collect::<Vec<_>>(),
             );
         }
-        Some(self.finish_round_with_capture::<CAPTURE_UPDATES, _>(Some(action), updates, build))
+        SelectedAction::Committed(action)
+    }
+
+    /// 行动计划只投影给回合结果和追踪；执行一律使用已准备的目标，而非展示目标。
+    fn observed_action_plan(&self, actor: EntityIdx, prepared: &PreparedPlainAction, forced: bool) -> ActionPlan {
+        let (target, amount) = match prepared {
+            PreparedPlainAction::BasicAttack { target, amount, .. } | PreparedPlainAction::ForcedAttack { target, amount } => {
+                (*target, *amount)
+            }
+            PreparedPlainAction::Saitama { target } => (target.unwrap_or(actor), 0),
+            PreparedPlainAction::Conan { targets } | PreparedPlainAction::ThanosSnap { targets } => {
+                (targets.first().copied().unwrap_or(actor), 0)
+            }
+            PreparedPlainAction::WheelExchange { target } => (*target, self.plain_wheel_action_amount(actor, *target)),
+            PreparedPlainAction::BuiltinSkill(_) if forced => (actor, 0),
+            PreparedPlainAction::BuiltinSkill(skill) => (skill.targets.first().copied().unwrap_or(actor), 0),
+            PreparedPlainAction::BossSkill(skill) => (skill.targets.first().copied().unwrap_or(actor), 0),
+        };
+        ActionPlan { actor, target, amount }
     }
 
     /// 空钩子不需要构造拥有型快照；缓存失效时仍走完整的注册表扫描。

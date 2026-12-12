@@ -355,8 +355,7 @@ pub struct RunUpdates {
     /// 本批次是否出现过事件（无论是否缓存详细帧）。
     has_activity: bool,
     /// 无帧模式只保留铁壁判定所需的最后防御事件身份，避免携带完整 replay 帧。
-    uncaptured_plain_defense: (PlrId, PlrId),
-    uncaptured_last_was_plain_defense: bool,
+    uncaptured_plain_defense: Option<(PlrId, PlrId)>,
     /// 最后一个换行分隔帧之后是否出现过事件。
     segment_has_activity: bool,
     /// 最后一个换行分隔帧之后是否出现过玩家主体行动。
@@ -374,7 +373,8 @@ pub struct PendingTrap {
 
 impl RunUpdates {
     /// 以给定 capture 开关构造空批次并领取新批次 ID，其余字段取初始值。
-    fn new_with_capture(capture_updates: bool) -> RunUpdates {
+    #[inline]
+    pub fn new_with_capture(capture_updates: bool) -> RunUpdates {
         RunUpdates {
             id: next_run_updates_id(),
             updates: smallvec::SmallVec::new(),
@@ -384,8 +384,7 @@ impl RunUpdates {
             action_boundaries: smallvec::SmallVec::new(),
             capture_updates,
             has_activity: false,
-            uncaptured_plain_defense: (0, 0),
-            uncaptured_last_was_plain_defense: false,
+            uncaptured_plain_defense: None,
             segment_has_activity: false,
             segment_has_primary_action: false,
         }
@@ -410,7 +409,7 @@ impl RunUpdates {
         #[cfg(not(feature = "no_debug"))]
         self.action_boundaries.clear();
         self.has_activity = false;
-        self.uncaptured_last_was_plain_defense = false;
+        self.uncaptured_plain_defense = None;
         self.segment_has_activity = false;
         self.segment_has_primary_action = false;
     }
@@ -435,7 +434,7 @@ impl RunUpdates {
             self.last_non_newline_update()
                 .is_some_and(|update| update.message == "[0][防御]" && update.caster == caster && update.target == target)
         } else {
-            self.uncaptured_last_was_plain_defense && self.uncaptured_plain_defense == (caster, target)
+            self.uncaptured_plain_defense == Some((caster, target))
         }
     }
 
@@ -466,93 +465,70 @@ impl RunUpdates {
     pub fn action_boundaries(&self) -> &[LegacyActionBoundary] { &self.action_boundaries }
 
     /// 追加一个换行分隔帧。
-    pub fn add_newline(&mut self) {
+    #[inline]
+    pub fn add_newline(&mut self) { self.record_newline(RunUpdate::new_newline); }
+
+    /// 换行只重置当前段落，不能覆盖最后一条非换行的防御身份。
+    #[inline]
+    fn record_newline(&mut self, build: impl FnOnce() -> RunUpdate) {
         self.has_activity = true;
         self.segment_has_activity = false;
         self.segment_has_primary_action = false;
         if self.capture_updates {
-            self.updates.push(RunUpdate::new_newline());
+            self.updates.push(build());
         }
     }
 
-    /// 追加一条事件帧。
+    /// 追加已构建的事件帧，保留调用方传入的换行帧内容。
     pub fn add(&mut self, update: RunUpdate) {
-        self.has_activity = true;
         if update.update_type == UpdateType::NextLine {
-            self.segment_has_activity = false;
-            self.segment_has_primary_action = false;
+            self.record_newline(|| update);
         } else {
-            self.segment_has_activity = true;
-        }
-        if self.capture_updates {
-            self.updates.push(update);
-        } else if !matches!(update.update_type, UpdateType::NextLine) {
-            self.uncaptured_last_was_plain_defense = update.message == "[0][防御]";
-            if self.uncaptured_last_was_plain_defense {
-                self.uncaptured_plain_defense = (update.caster, update.target);
+            if !self.capture_updates {
+                self.uncaptured_plain_defense = (update.message == "[0][防御]").then_some((update.caster, update.target));
             }
+            self.emit(|| update);
         }
     }
 
-    /// 延迟构建事件帧：仅在 `capture_updates=true` 时执行构建闭包。
-    pub fn emit<F>(&mut self, build: F)
-    where
-        F: FnOnce() -> RunUpdate,
-    {
-        self.has_activity = true;
-        self.segment_has_activity = true;
-        if self.capture_updates {
-            self.updates.push(build());
-        }
-    }
-
-    /// 与 [`Self::add`] 相同，但消息只在 `capture_updates=true` 时才构建。
-    ///
-    /// 批量胜率/评分走 no-capture 路径，`add(RunUpdate::new(...))` 会在构造完消息后
-    /// 立刻丢弃。用这个入口把构造推迟到真的需要缓存帧的时候，丢帧路径只做
-    /// `has_activity` / segment / 铁壁判定所需的身份记录，不触碰消息字符串。
+    /// 记录段落活动并按需捕获帧；该入口本身不改动无帧模式的防御身份。
     #[inline]
-    pub fn add_with<F>(&mut self, build: F)
-    where
-        F: FnOnce() -> RunUpdate,
-    {
+    pub fn emit(&mut self, build: impl FnOnce() -> RunUpdate) {
         self.has_activity = true;
         self.segment_has_activity = true;
         if self.capture_updates {
             self.updates.push(build());
-        } else {
-            // no-capture 仍需要保留"最后一条非换行是否为普通防御"的语义。
-            // 这个入口只用于非防御事件，因此直接把防御标记清掉；防御事件走
-            // add_plain_defense_with，不构造消息也能记录身份。
-            self.uncaptured_last_was_plain_defense = false;
         }
     }
 
-    /// no-capture 路径上不构造消息地记录"最后一条是普通防御"。
+    /// 延迟构建普通非换行事件。无帧模式仍需清除上一条普通防御标记。
+    #[inline]
+    pub fn add_with(&mut self, build: impl FnOnce() -> RunUpdate) {
+        if !self.capture_updates {
+            self.uncaptured_plain_defense = None;
+        }
+        self.emit(build);
+    }
+
+    /// 无帧模式只保存普通防御身份，不构造消息。
     #[inline]
     pub fn add_plain_defense_with(&mut self, caster: PlrId, target: PlrId) {
-        self.has_activity = true;
-        self.segment_has_activity = true;
-        if self.capture_updates {
-            self.updates.push(RunUpdate::new("[0][防御]", caster, target, 40));
-        } else {
-            self.uncaptured_last_was_plain_defense = true;
-            self.uncaptured_plain_defense = (caster, target);
+        if !self.capture_updates {
+            self.uncaptured_plain_defense = Some((caster, target));
         }
+        self.emit(|| RunUpdate::new("[0][防御]", caster, target, 40));
     }
-
-    // /// 批量追加事件帧（从切片复制）。
-    // pub fn add_all(&mut self, updates: &mut [RunUpdate]) { self.updates.extend_from_slice(updates); }
 }
 
 impl Default for RunUpdates {
     fn default() -> Self { Self::new() }
 }
 
-#[cfg(all(test, not(feature = "no_debug")))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[cfg(not(feature = "no_debug"))]
     #[test]
     fn action_boundaries_follow_capture_and_reset_semantics() {
         let mut updates = RunUpdates::new();
@@ -572,6 +548,35 @@ mod tests {
         let mut no_capture = RunUpdates::new_no_capture();
         no_capture.record_action_boundary(1, 2, 37);
         assert!(no_capture.action_boundaries().is_empty());
+    }
+
+    #[test]
+    fn deferred_events_keep_batch_and_segment_semantics_without_building_hidden_frames() {
+        for capture in [false, true] {
+            let mut updates = RunUpdates::new_with_capture(capture);
+            let first = updates.id;
+            updates.mark_primary_action();
+            updates.add_plain_defense_with(2, 3);
+            assert!(updates.segment_had_primary_action());
+            updates.add(RunUpdate::new_newline());
+            assert!(updates.had_updates());
+            assert!(!updates.segment_had_primary_action());
+            assert!(!updates.segment_had_updates());
+            assert!(updates.last_update_was_plain_defense(2, 3));
+            updates.add_with(|| {
+                assert!(capture);
+                RunUpdate::new("next", 3, 2, 0)
+            });
+            assert!(updates.segment_had_updates());
+            assert!(!updates.last_update_was_plain_defense(2, 3));
+            assert_eq!(updates.updates.len(), if capture { 3 } else { 0 });
+            assert_eq!(updates.id, first);
+            RunUpdates::skip_empty_batch();
+            updates.reset();
+            assert!(updates.id >= first + 2);
+            assert!(!updates.had_updates());
+            assert!(!updates.segment_had_updates());
+        }
     }
 
     #[test]
