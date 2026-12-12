@@ -125,9 +125,12 @@ impl PreparedBattleRoster {
                 );
             }
         }
-        scratch.name_keys.clear();
-        scratch.name_keys.resize(scratch.dynamic_inputs.len(), [0u8; crate::rc4::VAL_LEN]);
-        scratch.name_lengths.clear();
+        let reuse = !scratch.block.profiles.is_empty();
+        if !reuse {
+            scratch.name_keys.clear();
+            scratch.name_keys.resize(scratch.dynamic_inputs.len(), [0u8; crate::rc4::VAL_LEN]);
+            scratch.name_lengths.clear();
+        }
         for (index, &(team_index, player_index, _)) in scratch.dynamic_inputs.iter().enumerate() {
             let raw = &raw_groups[team_index][player_index];
             let Some((name, _)) = raw.split_once('@').filter(|(name, team)| {
@@ -144,26 +147,30 @@ impl PreparedBattleRoster {
                     profile_player_ids,
                 );
             };
-            let key_len = crate::rc4::write_prefixed_key(&mut scratch.name_keys[index], name.as_bytes()).len();
-            scratch.name_lengths.push(key_len);
-        }
-        let key_refs = scratch
-            .name_keys
-            .iter()
-            .zip(&scratch.name_lengths)
-            .map(|(key, &key_len)| &key[..key_len])
-            .collect::<smallvec::SmallVec<[_; 4]>>();
-        scratch.profile_rngs.resize_with(scratch.dynamic_inputs.len(), RC4::default);
-        for rng in &mut scratch.profile_rngs {
-            rng.clone_from(profile_team_rng);
-        }
-        // 仅为超过四个 profile 的组启用分块，保留常见小组的原调用路径。
-        if scratch.profile_rngs.len() > 4 {
-            for (states, keys) in scratch.profile_rngs.chunks_mut(4).zip(key_refs.chunks(4)) {
-                RC4::update_interleaved(states, keys, 2);
+            if !reuse {
+                let key_len = crate::rc4::write_prefixed_key(&mut scratch.name_keys[index], name.as_bytes()).len();
+                scratch.name_lengths.push(key_len);
             }
-        } else {
-            RC4::update_interleaved(&mut scratch.profile_rngs, &key_refs, 2);
+        }
+        if !reuse {
+            let key_refs = scratch
+                .name_keys
+                .iter()
+                .zip(&scratch.name_lengths)
+                .map(|(key, &key_len)| &key[..key_len])
+                .collect::<smallvec::SmallVec<[_; 4]>>();
+            scratch.profile_rngs.resize_with(scratch.dynamic_inputs.len(), RC4::default);
+            for rng in &mut scratch.profile_rngs {
+                rng.clone_from(profile_team_rng);
+            }
+            // 仅为超过四个 profile 的组启用分块，保留常见小组的原调用路径。
+            if scratch.profile_rngs.len() > 4 {
+                for (states, keys) in scratch.profile_rngs.chunks_mut(4).zip(key_refs.chunks(4)) {
+                    RC4::update_interleaved(states, keys, 2);
+                }
+            } else {
+                RC4::update_interleaved(&mut scratch.profile_rngs, &key_refs, 2);
+            }
         }
         scratch.dynamic_profiles.clear();
         for (index, &(team_index, player_index, id)) in scratch.dynamic_inputs.iter().enumerate() {
@@ -179,12 +186,18 @@ impl PreparedBattleRoster {
             name_buffer.push_str(name);
             team_buffer.clear();
             team_buffer.push_str(team);
-            scratch.dynamic_profiles.push(ScoreProfileBuild::from_rng(
-                id,
-                name_buffer,
-                team_buffer,
-                std::mem::take(&mut scratch.profile_rngs[index]),
-            ));
+            let raw = if reuse {
+                scratch.block.profiles[index]
+            } else {
+                let raw = ScoreProfileRaw::from_rng(std::mem::take(&mut scratch.profile_rngs[index]));
+                if scratch.block.capture {
+                    scratch.block.profiles.push(raw);
+                }
+                raw
+            };
+            scratch
+                .dynamic_profiles
+                .push(ScoreProfileBuild::from_raw(id, name_buffer, team_buffer, raw));
         }
         for group in &mut scratch.dynamic_groups {
             group.sort_by(|left, right| {

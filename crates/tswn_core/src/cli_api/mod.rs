@@ -487,16 +487,13 @@ pub fn namer_pf(raw: &str, n: usize, modes: Option<Vec<String>>, keep_rq: bool, 
         eval_name::WIN_RATE_EVAL_RQ
     };
     let labels = modes.iter().map(|mode| mode.label().to_string()).collect::<Vec<_>>();
-
+    let params = modes.iter().map(|mode| mode.score_params()).collect::<Vec<_>>();
     Ok(groups
         .into_iter()
         .map(|group| {
-            let scores = modes
-                .iter()
-                .map(|mode| {
-                    let (modifier, duplicate) = mode.score_params();
-                    bench::namer_pf_score(&group, modifier, duplicate, n.max(1), thread, eval_rq)
-                })
+            let scores = crate::runtime::runtime_score_suite(&group, &params, n.max(1), eval_rq, thread)
+                .into_iter()
+                .map(|result| result.map(RuntimeBatchSummary::score_10000).map_err(runtime_batch_error))
                 .collect::<CliApiResult<Vec<_>>>()?;
             let total_score = scores.iter().sum();
             Ok(NamerPfResult {

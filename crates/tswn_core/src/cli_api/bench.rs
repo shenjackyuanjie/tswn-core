@@ -4,25 +4,6 @@ use crate::win_rate::WinRateTiming;
 
 use super::{BatchSummary, CliApiResult, PairRateEntry, PairRateResult};
 
-/// 对基础组（duplicate 时复制为双人同名组）运行评分并折算为百分制分数。
-pub fn namer_pf_score(
-    base_group: &[String],
-    modifier: &str,
-    duplicate: bool,
-    n: usize,
-    thread: u32,
-    eval_rq: f64,
-) -> CliApiResult<f64> {
-    let mut target_group = base_group.to_vec();
-    if duplicate {
-        target_group.extend(base_group.iter().cloned());
-    }
-
-    crate::runtime::runtime_score(&target_group, modifier, n, eval_rq, thread)
-        .map(|summary| summary.score_10000())
-        .map_err(super::runtime_batch_error)
-}
-
 /// 对单个选手遍历全部靶子组累计批量胜率汇总；带权时按因子加权，跳过无效对阵。
 pub fn batch_rate_for_group(
     player: &str,

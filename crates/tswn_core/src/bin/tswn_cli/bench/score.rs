@@ -14,7 +14,8 @@ use std::time::Instant;
 use tswn_core::bench_sched::{low_accuracy_outer_workers, run_outer_parallel_ordered};
 use tswn_core::namerena::eval_name::WIN_RATE_EVAL_RQ;
 use tswn_core::runtime::{
-    RuntimeBatchSummary, RuntimeRunner, runtime_score, runtime_score_range, runtime_score_range_timed, runtime_score_timed,
+    RuntimeBatchSummary, RuntimeRunner, runtime_score, runtime_score_range, runtime_score_range_timed, runtime_score_suite,
+    runtime_score_timed,
 };
 use tswn_core::win_rate::WinRateTiming;
 
@@ -49,18 +50,7 @@ pub fn run_bench_score(
     let normal = if let Some(step) = buckets_step.filter(|step| *step > 0) {
         run_bench_score_with_bucket_output(&target_group, "\u{0002}", n, step, perf)
     } else {
-        run_bench_score_inner(
-            &target_group,
-            "\u{0002}",
-            n,
-            mode,
-            threads,
-            WIN_RATE_EVAL_RQ,
-            ScoreBenchOptions {
-                show_progress: true,
-                timed: perf,
-            },
-        )
+        run_bench_score_inner(&target_group, "\u{0002}", n, mode, threads, WIN_RATE_EVAL_RQ, perf)
     };
     let ns = normal.wins as f64 * 10_000.0 / normal.total.max(1) as f64;
     println!("普通评分: {:.0} / 10000  ({}/{})", ns, normal.wins, normal.total);
@@ -72,18 +62,7 @@ pub fn run_bench_score(
     let bang = if let Some(step) = buckets_step.filter(|step| *step > 0) {
         run_bench_score_with_bucket_output(&target_group, "!", n, step, perf)
     } else {
-        run_bench_score_inner(
-            &target_group,
-            "!",
-            n,
-            mode,
-            threads,
-            WIN_RATE_EVAL_RQ,
-            ScoreBenchOptions {
-                show_progress: true,
-                timed: perf,
-            },
-        )
+        run_bench_score_inner(&target_group, "!", n, mode, threads, WIN_RATE_EVAL_RQ, perf)
     };
     let bs = bang.wins as f64 * 10_000.0 / bang.total.max(1) as f64;
     println!("!评分:     {:.0} / 10000  ({}/{})", bs, bang.wins, bang.total);
@@ -133,15 +112,6 @@ fn run_bench_score_with_bucket_output(
     }
 }
 
-/// score benchmark 执行器的输出与计时开关。
-#[derive(Debug, Clone, Copy)]
-struct ScoreBenchOptions {
-    /// 是否在跑完后打印进度行。
-    show_progress: bool,
-    /// 是否逐场统计 init / fight 耗时（只有 `--perf` 需要）。
-    timed: bool,
-}
-
 /// score benchmark 的统一执行器。
 fn run_bench_score_inner(
     target_group: &[String],
@@ -150,9 +120,8 @@ fn run_bench_score_inner(
     mode: BenchThreadMode,
     threads: Option<usize>,
     eval_rq: f64,
-    options: ScoreBenchOptions,
+    timed: bool,
 ) -> BenchSummary {
-    let ScoreBenchOptions { show_progress, timed } = options;
     let started_at = Instant::now();
     let thread = match mode {
         BenchThreadMode::SingleThread => 1,
@@ -175,7 +144,7 @@ fn run_bench_score_inner(
             };
         }
     };
-    if show_progress && n >= 100 {
+    if n >= 100 {
         println!("  进度: {}/{}", summary.total, n);
     }
     BenchSummary {
@@ -382,14 +351,30 @@ fn compute_namer_pf_result(group: &[String], settings: NamerPfScoreSettings) -> 
     } = settings;
     // 四个基础项的 modifier / duplicate 映射沿用 args 层 NamerPfMode 的单一出处，
     // 取值与 GUI 硬编码的 ("\u{0002}", false) 等完全一致。
-    let run_base = |base: NamerPfMode| {
-        let (modifier, duplicate) = base.score_params();
-        namer_pf_score(group, modifier, duplicate, n, mode, threads, eval_rq)
+    let thread = match mode {
+        BenchThreadMode::SingleThread => 1,
+        BenchThreadMode::Parallel => thread_spec(threads),
     };
-    let pp = if needs_pp { run_base(NamerPfMode::Pp) } else { 0.0 };
-    let pd = if needs_pd { run_base(NamerPfMode::Pd) } else { 0.0 };
-    let qp = if needs_qp { run_base(NamerPfMode::Qp) } else { 0.0 };
-    let qd = if needs_qd { run_base(NamerPfMode::Qd) } else { 0.0 };
+    let needed = [needs_pp, needs_pd, needs_qp, needs_qd];
+    let modes = [NamerPfMode::Pp, NamerPfMode::Pd, NamerPfMode::Qp, NamerPfMode::Qd]
+        .into_iter()
+        .zip(needed)
+        .filter(|(_, enabled)| *enabled)
+        .map(|(mode, _)| mode.score_params())
+        .collect::<Vec<_>>();
+    let mut results = runtime_score_suite(group, &modes, n, eval_rq, thread).into_iter();
+    let [pp, pd, qp, qd] = needed.map(|enabled| {
+        if !enabled {
+            return 0.0;
+        }
+        match results.next().expect("每项请求均对应一个评分结果") {
+            Ok(summary) => summary.score_10000(),
+            Err(error) => {
+                eprintln!("执行 Runtime 评分失败: {error}");
+                0.0
+            }
+        }
+    });
     NamerPfJobResult {
         group: group.to_vec(),
         label: group.join("+"),
@@ -581,36 +566,6 @@ fn consume_balanced_ascii(raw: &str, start: usize, open: u8, close: u8) -> Optio
     None
 }
 
-/// 计算 `namer-pf` 四项中的一个分数。
-fn namer_pf_score(
-    base_group: &[String],
-    modifier: &str,
-    duplicate: bool,
-    n: usize,
-    mode: BenchThreadMode,
-    threads: Option<usize>,
-    eval_rq: f64,
-) -> f64 {
-    let mut target_group = base_group.to_vec();
-    if duplicate {
-        target_group.extend(base_group.iter().cloned());
-    }
-
-    let summary = run_bench_score_inner(
-        &target_group,
-        modifier,
-        n,
-        mode,
-        threads,
-        eval_rq,
-        ScoreBenchOptions {
-            show_progress: false,
-            timed: false,
-        },
-    );
-    summary.wins as f64 * 10_000.0 / summary.total.max(1) as f64
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -677,6 +632,32 @@ mod tests {
             parse_plus_separated_groups(&raw),
             vec![vec![diy.to_string(), "bbbbb".to_string(),]]
         );
+    }
+
+    #[test]
+    fn namer_pf_scores_only_requested_modes_in_original_slots() {
+        let group = ["mario".to_owned()];
+        let settings = NamerPfScoreSettings {
+            n: 7,
+            threads: Some(3),
+            eval_rq: WIN_RATE_EVAL_RQ,
+            mode: BenchThreadMode::SingleThread,
+            needs_pp: false,
+            needs_pd: true,
+            needs_qp: true,
+            needs_qd: true,
+        };
+        let scores = compute_namer_pf_result(&group, settings).scores;
+        let single = |mode: NamerPfMode| {
+            let (modifier, duplicate) = mode.score_params();
+            let targets = vec![group[0].clone(); if duplicate { 2 } else { 1 }];
+            runtime_score(&targets, modifier, settings.n, settings.eval_rq, 1).unwrap().score_10000()
+        };
+        assert_eq!(scores.pp, 0.0);
+        assert_eq!(scores.pd, single(NamerPfMode::Pd));
+        assert_eq!(scores.qp, single(NamerPfMode::Qp));
+        assert_eq!(scores.qd, single(NamerPfMode::Qd));
+        assert_eq!(scores.sum, scores.pd + scores.qp + scores.qd);
     }
 
     #[test]

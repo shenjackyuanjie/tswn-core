@@ -80,6 +80,44 @@ struct PreparedPlayerInit {
     lazy_blueprint_rq_bits: Option<u64>,
 }
 
+/// 同一修饰符、同一数字名字的原料，不含玩家编号、组内升级或任何战斗状态。
+#[derive(Clone, Copy)]
+struct ScoreProfileRaw {
+    name_base: [u8; 128],
+    skill_order: [u32; 40],
+}
+
+impl ScoreProfileRaw {
+    fn from_rng(mut rand: RC4) -> Self {
+        let name_base = score_name_base(&rand.main_val);
+        let mut skill_order = std::array::from_fn(|index| index as u32);
+        rand.sort_list(&mut skill_order);
+        Self { name_base, skill_order }
+    }
+}
+
+/// 仅联合评分在两个独立 runner 间传递一轮的原料。普通入口的块为空。
+#[derive(Default)]
+pub struct ScoreProfileBlock {
+    capture: bool,
+    profiles: Vec<ScoreProfileRaw>,
+}
+
+impl ScoreProfileBlock {
+    /// 必须在复位前清空；完整 roster 回退不会写入原料，此时另一队形也自行生成。
+    pub fn begin(source: &mut ScoreRoundScratch, capture: bool) {
+        source.block.capture = capture;
+        source.block.profiles.clear();
+    }
+
+    pub fn copy_round(source: &ScoreRoundScratch, target: &mut ScoreRoundScratch, range: std::ops::Range<usize>) {
+        target.block.profiles.clear();
+        if let Some(raw) = source.block.profiles.get(range) {
+            target.block.profiles.extend_from_slice(raw);
+        }
+    }
+}
+
 /// score 数字 profile 的紧凑构造态；只保留生成 Runtime 模板真正需要的数据。
 struct ScoreProfileBuild {
     id: PlrId,
@@ -109,6 +147,7 @@ pub struct ScoreRoundScratch {
     name_keys: Vec<[u8; crate::rc4::VAL_LEN]>,
     name_lengths: Vec<usize>,
     profile_rngs: Vec<RC4>,
+    block: ScoreProfileBlock,
     dynamic_profiles: Vec<ScoreProfileBuild>,
     team_by_player: Vec<usize>,
 }
@@ -125,9 +164,12 @@ pub struct ScoreRosterBuffers {
 }
 
 impl ScoreProfileBuild {
-    /// 由随机流构造 score profile：按 clan 类型（`!` 与其否则）改写名字基数，并随机打乱技能顺序。
-    fn from_rng(id: PlrId, name: String, clan_name: String, mut rand: RC4) -> Self {
-        let mut name_base = score_name_base(&rand.main_val);
+    /// 每种队形独立应用 clan 修饰，再进行组内升级。
+    fn from_raw(id: PlrId, name: String, clan_name: String, raw: ScoreProfileRaw) -> Self {
+        let ScoreProfileRaw {
+            mut name_base,
+            skill_order,
+        } = raw;
         let normal_raw_name_base = name_base;
         let mut raw_name_base = name_base;
         let test_ex = clan_name == "!";
@@ -152,8 +194,6 @@ impl ScoreProfileBuild {
             }
         }
 
-        let mut skill_order = std::array::from_fn(|index| index as u32);
-        rand.sort_list(&mut skill_order);
         Self {
             id,
             name,

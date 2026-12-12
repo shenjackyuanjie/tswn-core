@@ -18,7 +18,6 @@
 //! 固定阵容胜率的初始化错误直接返回 `Err`。普通入口不逐局计时，`timing` 保持零值。
 
 use std::fmt::Write as _;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::rc4::RC4;
@@ -33,8 +32,11 @@ use super::{
 
 mod rank;
 mod score_session;
+mod score_suite;
 pub use rank::{RankCounts, prepared_rank_counts};
 pub use score_session::{SCORE_TEST_TOTAL, ScoreSkillFrequency, ScoreTestError, ScoreTestProgress, ScoreTestSession};
+use score_suite::run_score_range;
+pub use score_suite::runtime_score_suite;
 
 /// 胜率并行阈值：轮次总数低于该值时即使有 worker 预算也串行执行，避免线程创建与争用开销。
 const BATCH_PARALLEL_THRESHOLD: usize = 100;
@@ -312,7 +314,7 @@ pub fn runtime_score(
     eval_rq: f64,
     thread: u32,
 ) -> Result<RuntimeBatchSummary, RuntimeBatchError> {
-    runtime_score_with_timing::<false>(target_group, modifier, n, eval_rq, thread)
+    run_score_range::<false>(target_group, modifier, 0..n, eval_rq, thread)
 }
 
 /// 与 [`runtime_score`] 相同，但额外统计每场的 init / fight 耗时。
@@ -323,7 +325,7 @@ pub fn runtime_score_timed(
     eval_rq: f64,
     thread: u32,
 ) -> Result<RuntimeBatchSummary, RuntimeBatchError> {
-    runtime_score_with_timing::<true>(target_group, modifier, n, eval_rq, thread)
+    run_score_range::<true>(target_group, modifier, 0..n, eval_rq, thread)
 }
 
 /// 封闭的批量评分只借首轮阵容判断双队资格；动态陪测仍逐轮重建身份和随机流。
@@ -332,77 +334,29 @@ fn prepare_score_batch(
     modifier: &str,
     eval_rq: f64,
 ) -> Result<PreparedRuntimeRunner, RuntimeBatchError> {
-    use crate::namerena::{BOOST_NAMES, BOSS_NAMES, PlayerClass, PlayerSpec, is_seed_line};
-
     let first_groups = ScoreMatchGroups::new(target_group, modifier).groups;
     let config = default_custom_runtime_import_config()?;
     let mut prepared = PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(&first_groups, eval_rq, config)?;
+    if ordinary_score_inputs(target_group, modifier) {
+        prepared.use_builtin_duel_views(BuiltinWinRateBatch(()));
+    }
+    Ok(prepared)
+}
+
+fn ordinary_score_inputs(target_group: &[String], modifier: &str) -> bool {
+    use crate::namerena::{BOOST_NAMES, BOSS_NAMES, PlayerClass, PlayerSpec, is_seed_line};
     // set_round 只生成十进制编号。若特殊名表出现纯数字，不能仅凭首轮断定后续 @! 都是普通陪测。
     let ordinary_profiles = match modifier {
         "\u{0002}" => true,
         "!" => !BOSS_NAMES.iter().chain(&BOOST_NAMES).any(|name| name.bytes().all(|b| b.is_ascii_digit())),
         _ => false,
     };
-    if ordinary_profiles
+    ordinary_profiles
         && target_group.iter().all(|raw| {
             !is_seed_line(raw)
                 && PlayerSpec::parse(raw)
                     .is_ok_and(|spec| spec.class == PlayerClass::Normal && spec.weapon.is_none() && spec.overlay.is_none())
         })
-    {
-        prepared.use_builtin_duel_views(BuiltinWinRateBatch(()));
-    }
-    Ok(prepared)
-}
-
-/// 评分核心：先按第一轮分队构建准备 runner，再按 worker 预算串行或并行逐轮执行；并行 worker 只合并计数。
-fn runtime_score_with_timing<const TIMED: bool>(
-    target_group: &[String],
-    modifier: &str,
-    n: usize,
-    eval_rq: f64,
-    thread: u32,
-) -> Result<RuntimeBatchSummary, RuntimeBatchError> {
-    let prepared = Arc::new(prepare_score_batch(target_group, modifier, eval_rq)?);
-    let workers = resolve_win_rate_workers(thread, n);
-    if workers <= 1 || n < BATCH_PARALLEL_THRESHOLD {
-        return Ok(run_score_range::<TIMED>(
-            target_group,
-            modifier,
-            0,
-            n,
-            eval_rq,
-            prepared.as_ref(),
-        ));
-    }
-
-    let next = Arc::new(AtomicUsize::new(0));
-    // 小区间动态领取，减少逐场原子争用，同时为每个 worker 留出多次领取机会。
-    let chunk_size = n.div_ceil(workers.saturating_mul(8)).clamp(1, 32);
-    let mut handles = Vec::with_capacity(workers);
-    for _ in 0..workers {
-        let target_group = target_group.to_vec();
-        let modifier = modifier.to_owned();
-        let next = Arc::clone(&next);
-        let prepared = Arc::clone(&prepared);
-        handles.push(std::thread::spawn(move || {
-            run_score_worker::<TIMED>(
-                &target_group,
-                &modifier,
-                next.as_ref(),
-                n,
-                eval_rq,
-                prepared.as_ref(),
-                chunk_size,
-            )
-        }));
-    }
-
-    let mut merged = RuntimeBatchSummary::default();
-    for handle in handles {
-        merged.merge(handle.join().expect("runtime score worker thread panicked"));
-    }
-    Ok(merged)
 }
 
 /// 串行执行原始评分轮次区间 `[start, end)`，数字 profile 不因分片而重新编号。
@@ -416,7 +370,7 @@ pub fn runtime_score_range(
     end: usize,
     eval_rq: f64,
 ) -> Result<RuntimeBatchSummary, RuntimeBatchError> {
-    runtime_score_range_with_timing::<false>(target_group, modifier, start, end, eval_rq)
+    run_score_range::<false>(target_group, modifier, start..end, eval_rq, 1)
 }
 
 /// 与 [`runtime_score_range`] 相同，但额外统计每场的 init / fight 耗时。
@@ -427,19 +381,7 @@ pub fn runtime_score_range_timed(
     end: usize,
     eval_rq: f64,
 ) -> Result<RuntimeBatchSummary, RuntimeBatchError> {
-    runtime_score_range_with_timing::<true>(target_group, modifier, start, end, eval_rq)
-}
-
-/// [`runtime_score_range`] 与 [`runtime_score_range_timed`] 的实现：构建准备 runner 后串行执行原始区间。
-fn runtime_score_range_with_timing<const TIMED: bool>(
-    target_group: &[String],
-    modifier: &str,
-    start: usize,
-    end: usize,
-    eval_rq: f64,
-) -> Result<RuntimeBatchSummary, RuntimeBatchError> {
-    let prepared = prepare_score_batch(target_group, modifier, eval_rq)?;
-    Ok(run_score_range::<TIMED>(target_group, modifier, start, end, eval_rq, &prepared))
+    run_score_range::<true>(target_group, modifier, start..end, eval_rq, 1)
 }
 
 /// 串行执行准备模板的原始区间 `[start, end)`：准备 seed scratch 与可复用 runner 后按 chunk 推进。
@@ -554,51 +496,6 @@ fn profile_seed_for_round(seed: &mut String, round: usize) -> &[String] {
         let _ = write!(seed, "seed:{id}@!");
         std::slice::from_ref(seed)
     }
-}
-
-/// 串行执行评分区间：每轮先更新分队中的数字 profile，再逐场执行并累计统计。
-fn run_score_range<const TIMED: bool>(
-    target_group: &[String],
-    modifier: &str,
-    start: usize,
-    end: usize,
-    eval_rq: f64,
-    prepared: &PreparedRuntimeRunner,
-) -> RuntimeBatchSummary {
-    let mut summary = RuntimeBatchSummary::default();
-    let mut match_groups = ScoreMatchGroups::new(target_group, modifier);
-    let mut runner = prepared.new_reusable_runner();
-    #[cfg(feature = "effective-skill-stats")]
-    super::effective_skill_stats::set_first_group(prepared.input_groups().first().map_or(&[], Vec::as_slice));
-    for round in start..end {
-        run_score_round::<TIMED>(round, eval_rq, prepared, &mut runner, &mut match_groups, &mut summary);
-    }
-    summary
-}
-
-/// 评分并行 worker：动态领取轮次区间，使用本线程的分队缓冲与 runner 执行。
-fn run_score_worker<const TIMED: bool>(
-    target_group: &[String],
-    modifier: &str,
-    next: &AtomicUsize,
-    end: usize,
-    eval_rq: f64,
-    prepared: &PreparedRuntimeRunner,
-    chunk_size: usize,
-) -> RuntimeBatchSummary {
-    let mut summary = RuntimeBatchSummary::default();
-    let mut match_groups = ScoreMatchGroups::new(target_group, modifier);
-    let mut runner = prepared.new_reusable_runner();
-    loop {
-        let start = next.fetch_add(chunk_size, Ordering::Relaxed);
-        if start >= end {
-            break;
-        }
-        for round in start..start.saturating_add(chunk_size).min(end) {
-            run_score_round::<TIMED>(round, eval_rq, prepared, &mut runner, &mut match_groups, &mut summary);
-        }
-    }
-    summary
 }
 
 /// 单场评分对局：按轮次分队复位 runner；复位失败计入 `errors`，否则累计 `total`/`guard_exhausted`/`wins` 与可选计时。
