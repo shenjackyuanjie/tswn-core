@@ -58,45 +58,13 @@ impl CombatRuntime {
             self.pcb_after_damage(target, updates);
         }
 
-        struct PlannedSkill {
-            skill: BuiltinPostDamageSkill,
-            level: u32,
-            #[cfg(not(feature = "no_debug"))]
-            registration_order: usize,
-        }
-
         let target_entity = self
             .entities
-            .get(target)
+            .get_mut(target)
             .unwrap_or_else(|| panic!("unknown runtime post-damage target: {}", target.0));
-        let skills = &target_entity.template.skills;
+        let skills = &mut target_entity.template.skills;
         if !skills.post_damage_order().is_empty() {
-            let mut plan = smallvec::SmallVec::<[PlannedSkill; 4]>::new();
-            let mut last_priority = 0;
-            let mut needs_sort = false;
-            for (registration_order, &lane) in skills.post_damage_order().iter().enumerate() {
-                let Some(level) = skills.level_at(lane).filter(|level| *level != 0) else {
-                    continue;
-                };
-                let Some(skill) = skills.skills().get(lane).and_then(|&id| self.registry.builtin_post_damage_skill(id)) else {
-                    continue;
-                };
-                let priority = skill.priority();
-                needs_sort |= priority < last_priority;
-                last_priority = priority;
-                #[cfg(feature = "no_debug")]
-                let _ = registration_order;
-                plan.push(PlannedSkill {
-                    skill,
-                    level,
-                    #[cfg(not(feature = "no_debug"))]
-                    registration_order,
-                });
-            }
-            // 吞噬可在运行期登记原本为零级的技能。同优先级沿用当时的登记顺序。
-            if needs_sort {
-                plan.sort_by_key(|entry| entry.skill.priority());
-            }
+            let plan = skills.post_damage_snapshot(&self.registry);
             #[cfg(not(feature = "no_debug"))]
             let debug_counter = crate::debug::probe_counter().is_some();
             #[cfg(not(feature = "no_debug"))]
@@ -115,7 +83,7 @@ impl CombatRuntime {
                 );
             }
 
-            for PlannedSkill { skill, level, .. } in plan {
+            for crate::runtime::entity::PostDamageReaction { skill, level, .. } in plan {
                 #[cfg(not(feature = "no_debug"))]
                 let rng_before = (self.rng.i, self.rng.j);
                 match skill {
@@ -361,41 +329,28 @@ impl CombatRuntime {
 
     /// 执行一个实体的待发反击：先普通反击，再结算玄月反击。
     pub fn run_plain_counter_update_end_into(&mut self, owner: EntityIdx, updates: &mut RunUpdates) {
-        for _level in self.plain_update_end_counter_levels(owner, DEFAULT_CORE_COUNTER_SKILL_EXPORT) {
-            self.run_plain_update_end_counter_attack_into(owner, PlainUpdateEndCounter::Counter, updates);
-        }
-        // 普通反击可能间接登记玄月，因此在它结算后重新读取；没有本批次待发反击时无需扫技能表。
-        let xuan_yue_pending = self.entities.get(owner).is_some_and(|entity| {
-            let counter = &entity.runtime.counter_xuan_yue;
-            counter.pending && counter.last_updates_id == Some(updates.id)
-        });
-        if xuan_yue_pending {
-            for _level in self.plain_update_end_counter_levels(owner, DEFAULT_CORE_WEAPON_XUAN_YUE_COUNTER_SKILL_EXPORT) {
-                self.run_plain_update_end_counter_attack_into(owner, PlainUpdateEndCounter::XuanYue, updates);
+        // 普通反击可能间接登记玄月或改变技能表。每类在轮到自己时才快照槽数，
+        // 同类重复槽仍逐次检查寄存器，允许前一次攻击中嵌套登记的新反击立即结算。
+        for kind in [PlainUpdateEndCounter::Counter, PlainUpdateEndCounter::XuanYue] {
+            let Some(entity) = self.entities.get_mut(owner) else {
+                return;
+            };
+            let counter = match kind {
+                PlainUpdateEndCounter::Counter => &entity.runtime.counter,
+                PlainUpdateEndCounter::XuanYue => &entity.runtime.counter_xuan_yue,
+            };
+            if !counter.pending || counter.last_updates_id != Some(updates.id) {
+                continue;
+            }
+            let slots = entity.template.skills.update_end_counter_slots(&self.registry);
+            let count = match kind {
+                PlainUpdateEndCounter::Counter => slots.ordinary,
+                PlainUpdateEndCounter::XuanYue => slots.xuan_yue,
+            };
+            for _ in 0..count {
+                self.run_plain_update_end_counter_attack_into(owner, kind, updates);
             }
         }
-    }
-
-    /// 收集实体模板中指定导出名反击技能在各固定槽位的等级；每一级对应一次待发反击结算。
-    fn plain_update_end_counter_levels(&self, owner: EntityIdx, export_name: &str) -> Vec<u32> {
-        self.entities
-            .get(owner)
-            .map(|entity| {
-                entity
-                    .template
-                    .skills
-                    .skills()
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .filter_map(|(fixed_lane, skill_id)| {
-                        (self.registry.skill(skill_id)?.export_name == export_name)
-                            .then(|| entity.template.skills.level_at(fixed_lane))
-                            .flatten()
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default()
     }
 
     /// 结算一次 update-end 待发反击：校验 pending 与批次、目标存活、施法者状态与 MP，扣除成本后发起反击攻击。

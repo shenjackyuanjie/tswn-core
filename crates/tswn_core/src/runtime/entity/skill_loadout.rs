@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::namerena::EffectiveSkillWeight;
+use crate::runtime::{BuiltinPostDamageSkill, SkillHookPlanEntry};
 use std::sync::Arc;
 
 /// hook 缓存按阶段分区的段数（对应 ProcMask 低 8 位）。
@@ -27,6 +28,20 @@ pub struct CachedSkillHookEntry {
     pub registration_order: RegistrationOrder,
 }
 
+impl CachedSkillHookEntry {
+    pub fn plan_entry(&self, owner: EntityIdx) -> SkillHookPlanEntry {
+        SkillHookPlanEntry {
+            owner,
+            skill_id: self.skill_id,
+            target_policy: self.target_policy,
+            priority: self.priority,
+            active_order: self.active_order,
+            fixed_lane: self.fixed_lane,
+            registration_order: self.registration_order,
+        }
+    }
+}
+
 /// 默认 score 技能表在 registry 构造期固化的 hook 元数据。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScoreSkillHookPlanEntry {
@@ -43,6 +58,30 @@ pub struct ScoreSkillHookPlanEntry {
 pub struct CachedBuiltinActionEntry {
     pub fixed_lane: u16,
     pub skill: BuiltinActiveSkill,
+}
+
+/// POST_DAMAGE 按独立登记序执行，不能复用按主动顺序排序的通用 hook 表。
+/// 仅保存操作和原登记序号；等级在每次受伤时一次性快照，嵌套吞噬只影响下次受伤。
+#[derive(Debug, Clone, Default)]
+struct PostDamageBindings {
+    registry: Option<Arc<[Option<BuiltinPostDamageSkill>]>>,
+    operations: SmallVec<[(usize, BuiltinPostDamageSkill); 4]>,
+    ready: bool,
+    counter_slots: Option<UpdateEndCounterSlots>,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct UpdateEndCounterSlots {
+    pub ordinary: usize,
+    pub xuan_yue: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PostDamageReaction {
+    pub skill: BuiltinPostDamageSkill,
+    pub level: u32,
+    #[cfg(not(feature = "no_debug"))]
+    pub registration_order: usize,
 }
 
 /// dirty 位：当前等级被修改。
@@ -85,7 +124,8 @@ pub struct SkillLoadout {
     levels: SmallVec<[u32; 8]>,
     active_order: SmallVec<[usize; 8]>,
     pre_action_order: SmallVec<[usize; 8]>,
-    post_damage_order: SmallVec<[usize; 8]>,
+    post_damage_order: SmallVec<[usize; 4]>,
+    post_damage: PostDamageBindings,
     post_action_after_states: SmallVec<[(u64, usize); 4]>,
     effective_skill_weights: Option<Arc<EffectiveActionWeights>>,
     // 只缓存构建时非零的内置主动技能。完整行动序仍含零级槽，供升阶和动态登记时还原顺序。
@@ -114,6 +154,7 @@ impl Default for SkillLoadout {
             active_order: SmallVec::new(),
             pre_action_order: SmallVec::new(),
             post_damage_order: SmallVec::new(),
+            post_damage: PostDamageBindings::default(),
             post_action_after_states: SmallVec::new(),
             effective_skill_weights: None,
             action_cache: SmallVec::new(),
@@ -169,6 +210,7 @@ impl SkillLoadout {
             active_order,
             pre_action_order: SmallVec::new(),
             post_damage_order,
+            post_damage: PostDamageBindings::default(),
             post_action_after_states: SmallVec::new(),
             effective_skill_weights: None,
             action_cache: SmallVec::new(),
@@ -206,6 +248,7 @@ impl SkillLoadout {
             active_order,
             pre_action_order: SmallVec::new(),
             post_damage_order,
+            post_damage: PostDamageBindings::default(),
             post_action_after_states: SmallVec::new(),
             effective_skill_weights: None,
             action_cache: SmallVec::new(),
@@ -256,6 +299,7 @@ impl SkillLoadout {
             active_order,
             pre_action_order: SmallVec::new(),
             post_damage_order,
+            post_damage: PostDamageBindings::default(),
             post_action_after_states: SmallVec::new(),
             effective_skill_weights: None,
             action_cache: SmallVec::new(),
@@ -294,6 +338,9 @@ impl SkillLoadout {
         self.active_order.clear();
         self.pre_action_order.clear();
         self.post_damage_order.clear();
+        // 重填时保留冻结映射的引用，避免同一 worker 逐局释放、重取共享 Arc。
+        self.post_damage.ready = false;
+        self.post_damage.counter_slots = None;
         self.post_action_after_states.clear();
 
         let mut lane_by_key = [usize::MAX; 35];
@@ -419,6 +466,7 @@ impl SkillLoadout {
         }
         if dirty & SKILL_DIRTY_POST_DAMAGE != 0 {
             self.post_damage_order.clone_from(&prepared.post_damage_order);
+            self.post_damage.clone_from(&prepared.post_damage);
         }
         if dirty & SKILL_DIRTY_DEFERRED != 0 {
             self.post_action_after_states.clone_from(&prepared.post_action_after_states);
@@ -436,6 +484,9 @@ impl SkillLoadout {
 
     /// 预计算八类技能钩子的稳定顺序，避免每次行动重复扫描并排序完整技能表。
     pub fn prepare_hook_cache(&mut self, registry: &ExtensionRegistry) {
+        if !self.post_damage_order.is_empty() {
+            self.bind_post_damage(registry);
+        }
         if self.hook_cache_ready {
             return;
         }
@@ -688,6 +739,59 @@ impl SkillLoadout {
     /// POST_DAMAGE 阶段的 lane 顺序。
     pub fn post_damage_order(&self) -> &[usize] { &self.post_damage_order }
 
+    /// 注册表可整体替换。比较冻结映射的身份，不把同一数值 ID 误认成原来的操作。
+    fn bind_post_damage(&mut self, registry: &ExtensionRegistry) {
+        let bindings = &mut self.post_damage;
+        let mapping = registry.post_damage_bindings();
+        if bindings.registry.as_ref().is_none_or(|old| !Arc::ptr_eq(old, mapping)) {
+            bindings.registry = Some(Arc::clone(mapping));
+            bindings.counter_slots = None;
+        } else if bindings.ready {
+            return;
+        }
+        bindings.operations.clear();
+        for (order, &lane) in self.post_damage_order.iter().enumerate() {
+            if let Some(skill) = registry.builtin_post_damage_skill(self.layout.skills[lane]) {
+                bindings.operations.push((order, skill));
+            }
+        }
+        bindings.operations.sort_by_key(|&(_, skill)| skill.priority());
+        bindings.ready = true;
+    }
+
+    pub fn post_damage_snapshot(&mut self, registry: &ExtensionRegistry) -> SmallVec<[PostDamageReaction; 4]> {
+        self.bind_post_damage(registry);
+        let mut plan = SmallVec::new();
+        for &(registration_order, skill) in &self.post_damage.operations {
+            let level = self.levels[self.post_damage_order[registration_order]];
+            if level != 0 {
+                plan.push(PostDamageReaction {
+                    skill,
+                    level,
+                    #[cfg(not(feature = "no_debug"))]
+                    registration_order,
+                });
+            }
+        }
+        plan
+    }
+
+    /// 批末反击按固定槽次数结算，连零级和未登记的槽也要计入。只在首次待发时统计。
+    pub fn update_end_counter_slots(&mut self, registry: &ExtensionRegistry) -> UpdateEndCounterSlots {
+        self.bind_post_damage(registry);
+        *self.post_damage.counter_slots.get_or_insert_with(|| {
+            let mut slots = UpdateEndCounterSlots::default();
+            for &id in &self.layout.skills {
+                match registry.builtin_post_damage_skill(id) {
+                    Some(BuiltinPostDamageSkill::Counter) => slots.ordinary += 1,
+                    Some(BuiltinPostDamageSkill::WeaponXuanYue) => slots.xuan_yue += 1,
+                    _ => {}
+                }
+            }
+            slots
+        })
+    }
+
     /// 延后到状态之后执行的 POST_ACTION 条目：(状态游标, lane)。
     pub fn post_action_after_states(&self) -> &[(u64, usize)] { &self.post_action_after_states }
 
@@ -810,6 +914,7 @@ impl SkillLoadout {
     /// 设置 POST_DAMAGE 顺序；引用不存在的 lane 会 panic。
     pub fn with_post_damage_order(mut self, post_damage_order: impl IntoIterator<Item = usize>) -> Self {
         self.post_damage_order = post_damage_order.into_iter().collect();
+        self.post_damage.ready = false;
         assert!(
             self.post_damage_order.iter().all(|idx| *idx < self.layout.skills.len()),
             "runtime skill post-damage order must reference existing fixed lanes"
@@ -963,6 +1068,7 @@ impl SkillLoadout {
             // post_damage 新钩子应排在原有活跃钩子之后，与固定槽位编号无关。
             self.post_damage_order.retain(|lane| *lane != owner_idx);
             self.post_damage_order.push(owner_idx);
+            self.post_damage.ready = false;
             self.invalidate_hook_cache();
             self.battle_dirty |= SKILL_DIRTY_ACTIVE_HOOKS | SKILL_DIRTY_POST_DAMAGE;
         }

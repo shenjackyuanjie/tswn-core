@@ -779,6 +779,192 @@ fn damage_phases_dispatch_custom_skills_after_unprepared_loadout_replacement() {
     assert_eq!(marks, vec![pre.0, post.0]);
 }
 
+#[test]
+fn post_damage_snapshots_duplicate_reactions_before_nested_merge() {
+    let mut builder = ExtensionRegistryBuilder::default();
+    let mut register = |name: &str, export, hook| {
+        builder
+            .register_skill_with_hooks("test", name, export, hook, TargetPolicy::None, SkillPriority(0))
+            .unwrap()
+    };
+    let share = register("share", DEFAULT_CORE_SUMMON_SHARE_DAMAGE_SKILL_EXPORT, ProcMask::NONE);
+    let hide = register("hide", DEFAULT_CORE_HIDE_SKILL_EXPORT, ProcMask::NONE);
+    let counter = register("counter", DEFAULT_CORE_COUNTER_SKILL_EXPORT, ProcMask::NONE);
+    let die = register("revive", "test.revive", ProcMask::DIE);
+    let assassinate = register("assassinate", BuiltinActiveSkill::Assassinate.export_name(), ProcMask::NONE);
+    // 只有第二次隐匿能成功，去重或提前读取吞噬后的等级都会改变结果或随机游标。
+    let (rng, level) = (0_u8..=u8::MAX)
+        .find_map(|seed| {
+            let rng = RC4::new(&[seed], 1);
+            let mut rolls = rng.clone();
+            let first = rolls.r63();
+            let second = rolls.r63();
+            (first > second).then_some((rng, first))
+        })
+        .unwrap();
+    let skills = SkillLoadout::from_skill_levels([(share, 1), (hide, level), (counter, 0), (assassinate, 1)])
+        .with_post_damage_order([3, 0, 1, 1])
+        .with_post_action_after_states([(1, 1), (2, 1)]);
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+        vec![
+            PlayerTemplate::new(1, "owner", 0, 5, 1).with_skills([die]),
+            PlayerTemplate::new(2, "summon", 0, 100, 1).with_skill_loadout(skills),
+            PlayerTemplate::new(3, "caster", 1, 100, 1),
+            PlayerTemplate::new(4, "source", 1, 100, 1).with_skill_loadout(SkillLoadout::from_skill_levels([
+                (share, 0),
+                (hide, 256),
+                (counter, 256),
+            ])),
+        ],
+        builder.build(),
+    ));
+    runtime.rng = rng.clone();
+    let summon = EntityIdx(1);
+    let entity = runtime.entities.get_mut(summon).unwrap();
+    let baseline = entity.template.skills.clone();
+    entity.runtime.owner = EntityIdx(0);
+    entity.runtime.assassinate = Some(AssassinateRuntime {
+        fixed_lane: 3,
+        target: EntityIdx(2),
+        break_on_damage: true,
+    });
+    // 分摊触发主人的 DIE，复起并让使魔吞噬。外层受伤链应继续使用两次旧等级的隐匿，不追加反击。
+    runtime.set_skill_handler(die, |context, entry| {
+        context.reraise_owner(entry, 5).unwrap();
+        context.push_nested(QueuedEffect::Merge {
+            caster: EntityIdx(1),
+            target: EntityIdx(3),
+        });
+    });
+    let mut updates = RunUpdates::new();
+    let mut expected_rng = runtime.rng.clone();
+    expected_rng.r63();
+    expected_rng.r63();
+    runtime.drain_plain_post_damage_skill_chain_into(summon, 10, EntityIdx(2), &mut updates);
+    let entity = runtime.entities.get(summon).unwrap();
+    assert_eq!(entity.template.skills.levels(), &[1, 256, 256, 1]);
+    // 潜行最先登记，按受伤优先级却应在隐匿之后才被识破。
+    assert_eq!(updates.updates.last().unwrap().message, "[0]的[潜行]被识破");
+    assert_eq!(entity.runtime.hide.unwrap().level, level);
+    assert!(updates.on_update_end.is_empty());
+    assert_rng_state_eq(&runtime.rng, &expected_rng);
+
+    // 下一击读取吞噬后等级。第二次隐匿因已有状态跳过，不消费随机数，反击只登记一次。
+    runtime.clear_plain_hide_before_action(summon);
+    expected_rng.r63();
+    expected_rng.r255();
+    runtime.drain_plain_post_damage_skill_chain_into(summon, 2, EntityIdx(2), &mut updates);
+    assert_eq!(runtime.entities.get(summon).unwrap().runtime.hide.unwrap().level, 256);
+    assert_eq!(updates.on_update_end.as_slice(), &[1]);
+    assert_rng_state_eq(&runtime.rng, &expected_rng);
+
+    // 复位后再用旧随机流承受非致死的分摊，下一批不应沿用吞噬后的反击或隐匿等级。
+    runtime.clear_plain_hide_before_action(summon);
+    runtime
+        .entities
+        .get_mut(summon)
+        .unwrap()
+        .template
+        .skills
+        .reset_battle_fields_from(&baseline);
+    runtime.rng = rng;
+    let mut next = RunUpdates::new();
+    runtime.drain_plain_post_damage_skill_chain_into(summon, 2, EntityIdx(2), &mut next);
+    assert_eq!(runtime.entities.get(summon).unwrap().runtime.hide.unwrap().level, level);
+    assert!(next.on_update_end.is_empty());
+}
+
+#[test]
+fn post_damage_rebinds_same_skill_id_after_registry_replacement() {
+    let registry = |export: &str| {
+        let mut builder = ExtensionRegistryBuilder::default();
+        builder
+            .register_skill_with_hooks("test", "reaction", export, ProcMask::NONE, TargetPolicy::None, SkillPriority(0))
+            .unwrap();
+        builder.build()
+    };
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+        vec![
+            PlayerTemplate::new(1, "owner", 0, 1000, 1).with_skill_loadout(SkillLoadout::from_skill_levels([(SkillId(0), 256)])),
+            PlayerTemplate::new(2, "enemy", 1, 1000, 1),
+        ],
+        registry(DEFAULT_CORE_COUNTER_SKILL_EXPORT),
+    ));
+    let mut updates = RunUpdates::new();
+    let owner = EntityIdx(0);
+    runtime.drain_plain_post_damage_skill_chain_into(owner, 1, EntityIdx(1), &mut updates);
+    assert!(runtime.entities.get(owner).unwrap().runtime.counter.pending);
+    runtime.registry = registry(DEFAULT_CORE_WEAPON_XUAN_YUE_COUNTER_SKILL_EXPORT);
+    let before = runtime.rng.clone();
+    runtime.drain_plain_update_end_into(&mut updates);
+    // 新表已无普通反击槽，旧寄存器保持待发。再次受伤应走不掷骰的玄月分支。
+    runtime.drain_plain_post_damage_skill_chain_into(owner, 1, EntityIdx(1), &mut updates);
+    let actor = &runtime.entities.get(owner).unwrap().runtime;
+    assert!(actor.counter.pending && actor.counter_xuan_yue.pending);
+    assert_eq!(updates.on_update_end.as_slice(), &[0]);
+    assert_rng_state_eq(&runtime.rng, &before);
+}
+
+#[test]
+fn counter_reentry_obeys_fixed_slot_count_and_update_batch_limit() {
+    let mut builder = ExtensionRegistryBuilder::default();
+    let counter = builder
+        .register_skill_with_hooks(
+            "test",
+            "counter",
+            DEFAULT_CORE_COUNTER_SKILL_EXPORT,
+            ProcMask::NONE,
+            TargetPolicy::None,
+            SkillPriority(0),
+        )
+        .unwrap();
+    let retaliate = builder
+        .register_skill_with_hooks(
+            "test",
+            "retaliate",
+            "test.retaliate",
+            ProcMask::PRE_DEFEND,
+            TargetPolicy::None,
+            SkillPriority(0),
+        )
+        .unwrap();
+    let skills = SkillLoadout::from_skill_levels([(counter, 256), (counter, 0)])
+        .with_active_order([])
+        .with_post_damage_order([0]);
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(
+        vec![
+            PlayerTemplate::new(1, "owner", 0, 1000, 1)
+                .with_skill_loadout(skills)
+                .with_magic_point(10000),
+            PlayerTemplate::new(2, "target", 1, 1000, 1).with_skills([retaliate]),
+        ],
+        builder.build(),
+    ));
+    runtime.set_skill_handler(retaliate, |context, entry| {
+        context.set_defend_atp(0.0);
+        context.push_nested(QueuedEffect::Damage {
+            caster: entry.owner,
+            target: EntityIdx(0),
+            amount: 1,
+        });
+    });
+    let mut updates = RunUpdates::new();
+    let owner = EntityIdx(0);
+    runtime.drain_plain_post_damage_skill_chain_into(owner, 1, EntityIdx(1), &mut updates);
+    updates.on_update_end.clear();
+    // 每次反击被防御钩子打回一点伤害，重新挂起同批反击。第二个槽即使零级、未登记也要结算。
+    runtime.run_plain_counter_update_end_into(owner, &mut updates);
+    assert_eq!(runtime.entities.get(owner).unwrap().runtime.hp, 998);
+    assert_eq!(updates.on_update_end.as_slice(), &[0, 0]);
+    // 外部重装为单槽，队列每轮产生一条新登记，第 64 轮后仍保留下一批。
+    runtime.entities.get_mut(owner).unwrap().template.skills = SkillLoadout::from_skill_levels([(counter, 256)]);
+    updates.on_update_end.truncate(1);
+    runtime.drain_plain_update_end_into(&mut updates);
+    assert_eq!(runtime.entities.get(owner).unwrap().runtime.hp, 934);
+    assert_eq!(updates.on_update_end.as_slice(), &[0]);
+    assert!(runtime.entities.get(owner).unwrap().runtime.counter.pending);
+}
+
 /// 技能 hook：向 owner 入队一条同相位 AddState（PRE/POST_DAMAGE）。
 fn damage_skill_adds_same_phase_state(context: &mut SkillContext<'_>, entry: &SkillHookPlanEntry) {
     context.push_nested(QueuedEffect::AddState {

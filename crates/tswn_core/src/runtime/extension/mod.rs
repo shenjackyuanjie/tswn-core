@@ -58,6 +58,7 @@
 
 use std::collections::HashMap;
 use std::fmt::{Display, Formatter};
+use std::sync::Arc;
 
 mod builtin_hooks;
 
@@ -902,7 +903,7 @@ pub struct ExtensionRegistry {
     show_renderers: Vec<ShowRendererSpec>,
     /// 构造期解析好的内置主动技能，战斗热路径按 `SkillId` 直接索引。
     builtin_active_skills: Vec<Option<BuiltinActiveSkill>>,
-    builtin_post_damage_skills: Vec<Option<BuiltinPostDamageSkill>>,
+    builtin_post_damage_skills: Arc<[Option<BuiltinPostDamageSkill>]>,
     skill_hook_indices: Vec<Option<usize>>,
     state_hook_indices: Vec<Option<usize>>,
     /// 每局会同步队伍编号的内置蓝图槽；注册表构造后 ID 固定。
@@ -937,6 +938,9 @@ impl ExtensionRegistry {
     pub fn builtin_active_skill(&self, id: SkillId) -> Option<BuiltinActiveSkill> {
         self.builtin_active_skills.get(id.0 as usize).copied().flatten()
     }
+
+    /// 克隆注册表时共享同一份受伤操作映射，供技能表识别绑定来源。
+    pub fn post_damage_bindings(&self) -> &Arc<[Option<BuiltinPostDamageSkill>]> { &self.builtin_post_damage_skills }
 
     /// 按 ID 取得内置受伤技能，免去战斗中比较导出名。
     pub fn builtin_post_damage_skill(&self, id: SkillId) -> Option<BuiltinPostDamageSkill> {
