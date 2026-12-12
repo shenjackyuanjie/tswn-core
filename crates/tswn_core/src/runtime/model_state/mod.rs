@@ -141,18 +141,17 @@ impl RuntimeRunner {
                     DEFAULT_CORE_ZOMBIE_BLUEPRINT_ENTITY_EXPORT => Some(crate::namerena::MinionKind::Zombie),
                     _ => None,
                 };
-                if kind.is_some()
-                    && entity
-                        .slots
-                        .get(slot_id)
-                        .is_some_and(|value| !matches!(value, SlotValue::PlayerTemplate(_)))
-                {
-                    return Err(ModelStateError(format!("实体 {} 的蓝图槽 {} 类型无效", id.0, slot_id.0)));
-                }
-                // 缓存未生成时计算同一蓝图，但绝不写回 Runtime。蓝图自身的名字随机化与战斗 RNG 无关。
-                let preview = kind
-                    .filter(|_| entity.template.clone_build.is_some())
-                    .and_then(|kind| rt.preview_plain_minion_blueprint(id, kind));
+                // 直接 get 会填充冻结槽。即使本体已无构造参数，也应从继承的蓝图只读投影。
+                let preview = if let Some(kind) = kind {
+                    match entity.slots.is_player_template(slot_id) {
+                        Some(false) => return Err(ModelStateError(format!("实体 {} 的蓝图槽 {} 类型无效", id.0, slot_id.0))),
+                        Some(true) => entity.slots.preview_player_template(slot_id),
+                        None if entity.template.clone_build.is_some() => rt.preview_plain_minion_blueprint(id, kind),
+                        None => None,
+                    }
+                } else {
+                    None
+                };
                 if let Some(template) = preview {
                     slots.push(ModelSlot::project(
                         slot_id.0,

@@ -538,6 +538,16 @@ impl PreparedBattleInit {
         }
     }
 
+    /// 冻结时解析玩家类型，之后生成模板不再依赖注册表的生命周期。
+    pub fn plain_minion_kind_id(registry: &ExtensionRegistry, kind: crate::namerena::MinionKind) -> Option<PlayerKindId> {
+        use crate::namerena::MinionKind;
+        registry.player_kind_id_by_export_name(match kind {
+            MinionKind::Shadow => DEFAULT_CORE_SHADOW_KIND_EXPORT,
+            MinionKind::Summon => DEFAULT_CORE_SUMMON_KIND_EXPORT,
+            MinionKind::Zombie => DEFAULT_CORE_ZOMBIE_KIND_EXPORT,
+        })
+    }
+
     /// 直接构造普通 score profile 的召唤物模板。
     pub fn build_plain_score_minion_blueprint(
         base_name: &str,
@@ -545,7 +555,7 @@ impl PreparedBattleInit {
         owner_attrs: [u32; 8],
         at_boost: f64,
         team: usize,
-        registry: &ExtensionRegistry,
+        player_kind: PlayerKindId,
         skill_import: &BuiltinSkillImportMap,
         child_clone_name_factor: f64,
         kind: crate::namerena::MinionKind,
@@ -561,16 +571,13 @@ impl PreparedBattleInit {
         let (name_base, mut rand) = Self::plain_minion_name_base(clan_name, &name);
         let mut attrs = Self::plain_minion_attrs(&name_base);
 
-        let (display_name, player_kind, skills, speed_points) = match kind {
+        let (display_name, skills, speed_points) = match kind {
             MinionKind::Shadow => {
                 attrs[7] /= 2;
                 let raw = name_base[64..68].iter().copied().min().unwrap_or(0);
                 let possess_level = ((i32::from(raw) - 10) / 2 + 36).max(0) as u32;
                 let skills = skill_import.import_score_shadow_minion(possess_level);
-                let player_kind = registry
-                    .player_kind_id_by_export_name(DEFAULT_CORE_SHADOW_KIND_EXPORT)
-                    .expect("runtime 数字幻影需要注册 core 幻影类型");
-                ("幻影", player_kind, skills, if at_boost >= 3.0 { 2048 } else { -2048 })
+                ("幻影", skills, if at_boost >= 3.0 { 2048 } else { -2048 })
             }
             MinionKind::Summon => {
                 attrs[7] = (attrs[7] / 3).max(1);
@@ -585,19 +592,13 @@ impl PreparedBattleInit {
                 let mut action_order = [0usize, 1, 2];
                 rand.sort_list(&mut action_order);
                 let skills = skill_import.import_score_summon_minion(levels, action_order);
-                let player_kind = registry
-                    .player_kind_id_by_export_name(DEFAULT_CORE_SUMMON_KIND_EXPORT)
-                    .expect("runtime 数字使魔需要注册 core 使魔类型");
-                ("使魔", player_kind, skills, 0)
+                ("使魔", skills, 0)
             }
             MinionKind::Zombie => {
                 attrs[0] = 0;
                 attrs[6] = 0;
                 attrs[7] = (attrs[7] >> 1).max(1);
-                let player_kind = registry
-                    .player_kind_id_by_export_name(DEFAULT_CORE_ZOMBIE_KIND_EXPORT)
-                    .expect("runtime 数字丧尸需要注册 core 丧尸类型");
-                ("丧尸", player_kind, SkillLoadout::default(), 0)
+                ("丧尸", SkillLoadout::default(), 0)
             }
         };
 
@@ -890,7 +891,7 @@ mod score_profile_tests {
                             owner_attrs,
                             f64::from_bits(template.at_boost_bits),
                             template.team,
-                            &config.registry,
+                            PreparedBattleInit::plain_minion_kind_id(&config.registry, kind).unwrap(),
                             &skill_import,
                             child_factor,
                             kind,

@@ -230,6 +230,40 @@ fn lazy_blueprint_projection_does_not_fill_cache_and_matches_materialized_state(
 }
 
 #[test]
+fn frozen_blueprint_projection_is_read_only_and_rejects_replaced_values() {
+    use crate::runtime::slot::SharedPlayerTemplateSlot;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut runner = runner();
+    let actor = EntityIdx(0);
+    let slot = runner.runtime.registry.seed_blueprint_slots()[1].unwrap();
+    let entity = runner.runtime.entities.get_mut(actor).unwrap();
+    let template = entity.slots.preview_player_template(slot).unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let builds = Arc::clone(&calls);
+    let frozen = SharedPlayerTemplateSlot::deferred(move || {
+        builds.fetch_add(1, Ordering::Relaxed);
+        template.clone()
+    });
+    entity.slots.set_shared_player_template(slot, frozen).unwrap();
+    let rng = runner.runtime.rng.clone();
+    let before = runner.model_state().unwrap();
+    assert_eq!(before, runner.model_state().unwrap());
+    assert_eq!(calls.load(Ordering::Relaxed), 2, "两次投影均只临时计算");
+    assert_eq!(runner.runtime.rng.main_val, rng.main_val);
+    assert_eq!(
+        NormalizedRngCheckpoint::from_runtime(&runner.runtime),
+        NormalizedRngCheckpoint::from_rc4(&rng)
+    );
+    assert!(runner.runtime.entities.get(actor).unwrap().slots.get(slot).is_some());
+    assert_eq!(before, runner.model_state().unwrap());
+    assert_eq!(calls.load(Ordering::Relaxed), 3, "实际读槽后投影应复用缓存");
+    *runner.runtime.entities.get_mut(actor).unwrap().slots.get_mut(slot).unwrap() = SlotValue::Bool(true);
+    assert!(runner.model_state().unwrap_err().to_string().contains("蓝图槽"));
+}
+
+#[test]
 fn unsupported_registry_and_invalid_blueprint_are_errors() {
     let mut runner = runner();
     let blueprint = runner

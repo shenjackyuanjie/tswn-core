@@ -244,6 +244,103 @@ fn plain_clone_inherits_summon_blueprint_and_can_summon() {
 }
 
 #[test]
+fn clone_inherits_partial_blueprints_across_generations_before_decay() {
+    use crate::namerena::MinionKind::{Shadow, Summon, Zombie};
+
+    let mut runtime = super::skills_summon_tests::summon_runtime();
+    let owner = EntityIdx(1);
+    let child = EntityIdx(2);
+    let grandchild = EntityIdx(3);
+    let [shadow, summon, zombie] = runtime.registry.seed_blueprint_slots().map(Option::unwrap);
+    let lazy = runtime
+        .registry
+        .entity_slot_id_by_export_name(DEFAULT_CORE_LAZY_BLUEPRINT_RQ_ENTITY_EXPORT)
+        .unwrap();
+    let entity = runtime.entities.get_mut(owner).unwrap();
+    let skills = &entity.template.skills;
+    let lane = (0..skills.len())
+        .find(|&i| skills.fixed_lane_key_at(i) == Some(BuiltinActiveSkill::Clone.legacy_key()))
+        .unwrap();
+    entity.slots.remove(summon);
+    entity.slots.remove(zombie);
+    entity.slots.set(lazy, SlotValue::U64(4.0f64.to_bits())).unwrap();
+    entity.template.name = "展示名".to_owned();
+    entity.template.id_key_name = format!("内部身份?shadow@{}", entity.template.clan_name);
+    let existing = PlayerTemplate::new(42, "已定制的幻影", 0, 123, 10);
+    entity.slots.set(shadow, SlotValue::PlayerTemplate(Box::new(existing.clone()))).unwrap();
+    let [original_summon, original_zombie] =
+        [Summon, Zombie].map(|kind| runtime.preview_plain_minion_blueprint(owner, kind).unwrap());
+    assert_eq!(original_summon.name, "内部身份?shadow?summon");
+    let mut eager = runtime.clone();
+    for kind in [Shadow, Summon, Zombie] {
+        assert!(eager.ensure_plain_minion_blueprint(owner, kind));
+    }
+    for actor in [owner, child] {
+        let mut actual = RunUpdates::new();
+        let mut expected = RunUpdates::new();
+        runtime.drain_plain_clone_skill_into(actor, lane, &mut actual);
+        eager.drain_plain_clone_skill_into(actor, lane, &mut expected);
+        assert_eq!(
+            NormalizedUpdateFrame::from_updates(&actual),
+            NormalizedUpdateFrame::from_updates(&expected)
+        );
+        assert_rng_state_eq(&runtime.rng, &eager.rng);
+    }
+    let before_preview = runtime.rng.clone();
+    assert_eq!(
+        runtime.preview_plain_minion_blueprint(grandchild, Summon),
+        Some(original_summon.clone())
+    );
+    assert_rng_state_eq(&runtime.rng, &before_preview);
+    for (id, expected) in [(shadow, existing), (summon, original_summon), (zombie, original_zombie)] {
+        let shared = runtime.entities.get(grandchild).unwrap().slots.get(id).unwrap();
+        assert_eq!(shared, &SlotValue::PlayerTemplate(Box::new(expected)));
+        for actor in [owner, child] {
+            assert!(std::ptr::eq(
+                shared,
+                runtime.entities.get(actor).unwrap().slots.get(id).unwrap()
+            ));
+        }
+    }
+    let Some(SlotValue::PlayerTemplate(template)) = runtime.entities.get_mut(child).unwrap().slots.get_mut(summon) else {
+        unreachable!()
+    };
+    template.max_hp = 999;
+    assert_eq!(runtime.preview_plain_minion_blueprint(child, Summon).unwrap().max_hp, 999);
+    assert_ne!(runtime.preview_plain_minion_blueprint(owner, Summon).unwrap().max_hp, 999);
+    let mut actual = RunUpdates::new();
+    let mut expected = RunUpdates::new();
+    runtime.drain_plain_summon_skill_into(grandchild, &mut actual);
+    eager.drain_plain_summon_skill_into(grandchild, &mut expected);
+    assert_eq!(
+        NormalizedUpdateFrame::from_updates(&actual),
+        NormalizedUpdateFrame::from_updates(&expected)
+    );
+    assert_eq!(
+        runtime.entities.get(EntityIdx(5)).unwrap(),
+        eager.entities.get(EntityIdx(5)).unwrap()
+    );
+    assert_rng_state_eq(&runtime.rng, &eager.rng);
+}
+
+#[test]
+#[should_panic(expected = "runtime core minion blueprint slot has invalid value")]
+fn clone_rejects_non_template_instead_of_overwriting_it() {
+    let mut runner = effective_skill_runner(r#""skills":{"sklclone":64}"#);
+    let runtime = runner.runtime_mut();
+    let shadow = runtime.registry.seed_blueprint_slots()[0].unwrap();
+    let lazy = runtime
+        .registry
+        .entity_slot_id_by_export_name(DEFAULT_CORE_LAZY_BLUEPRINT_RQ_ENTITY_EXPORT)
+        .unwrap();
+    let actor = EntityIdx(0);
+    let entity = runtime.entities.get_mut(actor).unwrap();
+    entity.slots.set(lazy, SlotValue::U64(0)).unwrap();
+    entity.slots.set(shadow, SlotValue::Bool(true)).unwrap();
+    runtime.drain_plain_clone_skill_into(actor, 0, &mut RunUpdates::new());
+}
+
+#[test]
 fn namer_pf_score_clone_rebuilds_reraise_level_like_legacy() {
     let raw = "! #NHe2ywg@Unbound\n33555277@!\n\n33555278@!\n33555279@!";
     let config = default_custom_runtime_import_config().expect("runtime config should build");

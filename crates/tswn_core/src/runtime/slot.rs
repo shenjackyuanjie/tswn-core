@@ -14,8 +14,8 @@
 use crate::runtime::entity::PlayerTemplate;
 use crate::runtime::{BattleSlotId, EntitySlotId, ExtensionRegistry, TemplateSlotId};
 use smallvec::SmallVec;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 /// 全局自增计数器，为每个 slot storage 分配唯一 baseline_id，用于复位时识别是否同源。
 static NEXT_SLOT_BASELINE_ID: AtomicU64 = AtomicU64::new(1);
@@ -168,9 +168,66 @@ const ENTITY_SLOT_DIRTY_VALUE: u64 = 2;
 /// 每个脏位字覆盖的实体槽数量；每槽占 2 bit（team/value 各 1 bit）。
 const ENTITY_SLOTS_PER_DIRTY_WORD: usize = 32;
 
+/// 构造器只捕获不可变输入，和结果缓存共用一次分配。槽存储不依赖具体的召唤规则。
+struct DeferredTemplate<F: ?Sized> {
+    cached: OnceLock<SlotValue>,
+    build: F,
+}
+
+#[derive(Clone)]
+enum TemplateSource {
+    Ready(Arc<SlotValue>),
+    Deferred(Arc<DeferredTemplate<dyn Fn() -> PlayerTemplate + Send + Sync + std::panic::RefUnwindSafe>>),
+}
+
 /// 供分身继承的蓝图快照。写入任一实体槽时按需分离副本。
-#[derive(Debug, Clone)]
-pub struct SharedPlayerTemplateSlot(Arc<SlotValue>);
+#[derive(Clone)]
+pub struct SharedPlayerTemplateSlot(TemplateSource);
+
+impl SharedPlayerTemplateSlot {
+    fn ready(value: SlotValue) -> Self { Self(TemplateSource::Ready(Arc::new(value))) }
+
+    /// 构造器只应捕获冻结的不可变输入；只读预览可能重复调用，不能依赖战斗 RNG 或产生副作用。
+    pub fn deferred(build: impl Fn() -> PlayerTemplate + Send + Sync + std::panic::RefUnwindSafe + 'static) -> Self {
+        Self(TemplateSource::Deferred(Arc::new(DeferredTemplate {
+            cached: OnceLock::new(),
+            build,
+        })))
+    }
+
+    fn value(&self) -> &SlotValue {
+        match &self.0 {
+            TemplateSource::Ready(value) => value,
+            TemplateSource::Deferred(source) => {
+                source.cached.get_or_init(|| SlotValue::PlayerTemplate(Box::new((source.build)())))
+            }
+        }
+    }
+
+    fn value_mut(&mut self) -> &mut SlotValue {
+        if let TemplateSource::Deferred(_) = self.0 {
+            *self = Self::ready(self.value().clone());
+        }
+        let TemplateSource::Ready(value) = &mut self.0 else {
+            unreachable!()
+        };
+        Arc::make_mut(value)
+    }
+
+    fn into_value(self) -> SlotValue {
+        match self.0 {
+            TemplateSource::Ready(value) => Arc::unwrap_or_clone(value),
+            TemplateSource::Deferred(_) => self.value().clone(),
+        }
+    }
+}
+
+impl std::fmt::Debug for SharedPlayerTemplateSlot {
+    // 调试时仍显示蓝图的值，而不是构造参数或缓存状态。
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("SharedPlayerTemplateSlot").field(self.value()).finish()
+    }
+}
 
 #[derive(Debug)]
 enum EntitySlotValue {
@@ -181,37 +238,48 @@ enum EntitySlotValue {
 impl EntitySlotValue {
     fn from_value(value: SlotValue) -> Self {
         if matches!(value, SlotValue::PlayerTemplate(_)) {
-            Self::Shared(SharedPlayerTemplateSlot(Arc::new(value)))
+            Self::Shared(SharedPlayerTemplateSlot::ready(value))
         } else {
             Self::Inline(value)
         }
     }
 
+    /// 仅冻结构造器保证产出模板；get_mut 可以改写现成值的变体，不能仅按存储形式判断。
+    fn is_player_template(&self) -> bool {
+        matches!(self, Self::Shared(SharedPlayerTemplateSlot(TemplateSource::Deferred(_))))
+            || matches!(self.value(), SlotValue::PlayerTemplate(_))
+    }
+
     fn value(&self) -> &SlotValue {
         match self {
             Self::Inline(value) => value,
-            Self::Shared(value) => &value.0,
+            Self::Shared(value) => value.value(),
         }
     }
 
     fn value_mut(&mut self) -> &mut SlotValue {
         match self {
             Self::Inline(value) => value,
-            Self::Shared(value) => Arc::make_mut(&mut value.0),
+            Self::Shared(value) => value.value_mut(),
         }
     }
 
     fn into_value(self) -> SlotValue {
         match self {
             Self::Inline(value) => value,
-            Self::Shared(value) => Arc::unwrap_or_clone(value.0),
+            Self::Shared(value) => value.into_value(),
         }
     }
 }
 
 impl Clone for EntitySlotValue {
     // 原型与各 worker 的首发蓝图独立持有。跨局复位后通常可原地调整队伍。
-    fn clone(&self) -> Self { Self::from_value(self.value().clone()) }
+    fn clone(&self) -> Self {
+        match self {
+            Self::Shared(shared @ SharedPlayerTemplateSlot(TemplateSource::Deferred(_))) => Self::Shared(shared.clone()),
+            _ => Self::from_value(self.value().clone()),
+        }
+    }
 }
 
 impl PartialEq for EntitySlotValue {
@@ -264,21 +332,44 @@ impl EntitySlotStorage {
         Ok(())
     }
 
-    /// 读取指定槽位；未设置或越界返回 `None`。
+    /// 读取指定槽位；未设置或越界返回 None。首次读取冻结槽时填充共享缓存，不改变脏位。
     pub fn get(&self, id: EntitySlotId) -> Option<&SlotValue> {
         self.values.get(id.0 as usize)?.as_ref().map(EntitySlotValue::value)
     }
 
-    /// 取得蓝图快照，供同一局中新建的分身继承。
-    pub fn share_player_template(&self, id: EntitySlotId) -> Option<SharedPlayerTemplateSlot> {
+    /// 仅检查类型，不求值：未设置或越界返回 None，已有蓝图（包括冻结源）返回 Some(true)。
+    pub fn is_player_template(&self, id: EntitySlotId) -> Option<bool> {
+        self.values.get(id.0 as usize)?.as_ref().map(EntitySlotValue::is_player_template)
+    }
+
+    fn player_template_slot(&self, id: EntitySlotId) -> Option<&EntitySlotValue> {
         let stored = self.values.get(id.0 as usize)?.as_ref()?;
         assert!(
-            matches!(stored.value(), SlotValue::PlayerTemplate(_)),
+            stored.is_player_template(),
             "runtime core minion blueprint slot has invalid value"
         );
-        Some(match stored {
+        Some(stored)
+    }
+
+    /// 只读投影：可复用已构造的值，但不填充共享缓存。
+    pub fn preview_player_template(&self, id: EntitySlotId) -> Option<PlayerTemplate> {
+        let stored = self.player_template_slot(id)?;
+        if let EntitySlotValue::Shared(SharedPlayerTemplateSlot(TemplateSource::Deferred(source))) = stored
+            && source.cached.get().is_none()
+        {
+            return Some((source.build)());
+        }
+        let SlotValue::PlayerTemplate(template) = stored.value() else {
+            unreachable!()
+        };
+        Some((**template).clone())
+    }
+
+    /// 取得蓝图快照，供同一局中新建的分身继承。
+    pub fn share_player_template(&self, id: EntitySlotId) -> Option<SharedPlayerTemplateSlot> {
+        Some(match self.player_template_slot(id)? {
             EntitySlotValue::Shared(shared) => shared.clone(),
-            EntitySlotValue::Inline(value) => SharedPlayerTemplateSlot(Arc::new(value.clone())),
+            EntitySlotValue::Inline(value) => SharedPlayerTemplateSlot::ready(value.clone()),
         })
     }
 
@@ -394,6 +485,81 @@ impl EntitySlotStorage {
 mod tests {
     use super::*;
     use crate::runtime::ExtensionRegistryBuilder;
+
+    #[test]
+    fn deferred_blueprint_is_shared_until_write_and_released_on_reset() {
+        let id = EntitySlotId(0);
+        let mut baseline = EntitySlotStorage::with_len(1);
+        baseline.mark_battle_baseline();
+        let mut owner = baseline.clone();
+        let builds = Arc::new(AtomicU64::new(0));
+        let source = Arc::downgrade(&builds);
+        let slot = SharedPlayerTemplateSlot::deferred(move || {
+            builds.fetch_add(1, Ordering::Relaxed);
+            PlayerTemplate::new(1, "frozen", 2, 10, 3)
+        });
+        owner.set_shared_player_template(id, slot).unwrap();
+        let mut child = baseline.clone();
+        child.set_shared_player_template(id, owner.share_player_template(id).unwrap()).unwrap();
+        let mut grandchild = baseline.clone();
+        grandchild
+            .set_shared_player_template(id, child.share_player_template(id).unwrap())
+            .unwrap();
+        let count = || source.upgrade().unwrap().load(Ordering::Relaxed);
+        assert_eq!(count(), 0);
+        assert_eq!(child.preview_player_template(id).unwrap().max_hp, 10);
+        assert_eq!(count(), 1);
+        let value = grandchild.get(id).unwrap();
+        assert!(std::ptr::eq(value, owner.get(id).unwrap()));
+        assert_eq!(child.preview_player_template(id).unwrap().max_hp, 10);
+        assert_eq!(count(), 2, "预览不填缓存，实际读取仅构造一次");
+        let ready = SharedPlayerTemplateSlot::ready(value.clone());
+        assert_eq!(format!("{:?}", owner.share_player_template(id).unwrap()), format!("{ready:?}"));
+
+        child.update_player_template_team(id, 4);
+        assert!(matches!(child.remove(id), Some(SlotValue::PlayerTemplate(t)) if t.team == 4));
+        assert!(matches!(owner.get(id), Some(SlotValue::PlayerTemplate(t)) if t.team == 2));
+        owner.reset_battle_state_from(&baseline);
+        assert_eq!(owner, baseline);
+        assert_eq!(count(), 2);
+        grandchild.clear();
+        assert!(source.upgrade().is_none());
+    }
+
+    #[test]
+    fn reset_drops_unread_blueprint_without_building_it() {
+        let mut baseline = EntitySlotStorage::with_len(1);
+        baseline.mark_battle_baseline();
+        let mut current = baseline.clone();
+        let token = Arc::new(());
+        let source = Arc::downgrade(&token);
+        let slot = SharedPlayerTemplateSlot::deferred(move || {
+            let _keep_alive = &token;
+            panic!("复位不应触发构造")
+        });
+        current.set_shared_player_template(EntitySlotId(0), slot).unwrap();
+        current.reset_battle_state_from(&baseline);
+        assert!(source.upgrade().is_none());
+        assert_eq!(current, baseline);
+    }
+
+    #[test]
+    fn sharing_rechecks_blueprint_type_after_mutable_access() {
+        // 扩展可跨 catch_unwind 边界借用整个实体，也可单独借用槽表。
+        fn check_ref_unwind_safe<T: std::panic::RefUnwindSafe>() {}
+        check_ref_unwind_safe::<crate::runtime::EntityRecord>();
+        let id = EntitySlotId(0);
+        let mut slots = EntitySlotStorage::with_len(1);
+        slots
+            .set(
+                id,
+                SlotValue::PlayerTemplate(Box::new(PlayerTemplate::new(1, "test", 2, 10, 3))),
+            )
+            .unwrap();
+        *slots.get_mut(id).unwrap() = SlotValue::U64(0);
+        assert!(std::panic::catch_unwind(|| slots.share_player_template(id)).is_err());
+        assert_eq!(slots.get(id), Some(&SlotValue::U64(0)));
+    }
 
     #[test]
     fn inherited_blueprint_stays_independent_after_mutation_and_reset() {

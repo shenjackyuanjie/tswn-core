@@ -231,14 +231,8 @@ impl CombatRuntime {
                 .and_then(|rinick| rinick.clone_skills.clone())
         });
         let rinick_clone = rinick_clone_skills.is_some();
-        // eager 路径已经有三类蓝图；score 的延迟路径必须在本体属性衰减前补齐，
-        // 克隆体随后才能继承与旧初始化顺序完全相同的模板。
-        self.ensure_plain_minion_blueprint(actor, crate::namerena::MinionKind::Shadow);
-        self.ensure_plain_minion_blueprint(actor, crate::namerena::MinionKind::Summon);
-        self.ensure_plain_minion_blueprint(actor, crate::namerena::MinionKind::Zombie);
-        let shadow_blueprint_slot = self.registry.entity_slot_id_by_export_name(DEFAULT_CORE_SHADOW_BLUEPRINT_ENTITY_EXPORT);
-        let summon_blueprint_slot = self.registry.entity_slot_id_by_export_name(DEFAULT_CORE_SUMMON_BLUEPRINT_ENTITY_EXPORT);
-        let zombie_blueprint_slot = self.registry.entity_slot_id_by_export_name(DEFAULT_CORE_ZOMBIE_BLUEPRINT_ENTITY_EXPORT);
+        // 分身继承的是衰减前的蓝图；此时只需确定其输入，不必构造全部模板。
+        self.freeze_blueprints_for_clone(actor);
         let clone_kind = self
             .registry
             .player_kind_id_by_export_name(DEFAULT_CORE_CLONE_KIND_EXPORT)
@@ -280,9 +274,7 @@ impl CombatRuntime {
             covid_mask,
             mut clone_skills,
             clone_build,
-            shadow_blueprint,
-            summon_blueprint,
-            zombie_blueprint,
+            blueprints,
         ) = {
             let owner = self
                 .entities
@@ -314,9 +306,10 @@ impl CombatRuntime {
             } else {
                 clone_build_data.child()
             };
-            let shadow_blueprint = shadow_blueprint_slot.and_then(|slot| owner.slots.share_player_template(slot));
-            let summon_blueprint = summon_blueprint_slot.and_then(|slot| owner.slots.share_player_template(slot));
-            let zombie_blueprint = zombie_blueprint_slot.and_then(|slot| owner.slots.share_player_template(slot));
+            let blueprints = self.registry.seed_blueprint_slots().map(|slot| {
+                let id = slot?;
+                Some((id, owner.slots.share_player_template(id)?))
+            });
             (
                 root_owner,
                 rinick_clone.then(|| owner.template.clan_name.clone()),
@@ -327,9 +320,7 @@ impl CombatRuntime {
                 owner.template.covid_mask,
                 clone_skills,
                 clone_build,
-                shadow_blueprint,
-                summon_blueprint,
-                zombie_blueprint,
+                blueprints,
             )
         };
         let clone_move_points = self.rng.r255() as i32 * 4 + 256;
@@ -420,23 +411,11 @@ impl CombatRuntime {
             .get_mut(clone_idx)
             .unwrap_or_else(|| panic!("runtime clone spawn missing entity {}", clone_idx.0));
         clone_entity.runtime.hp = owner_hp.max(1);
-        if let (Some(slot), Some(template)) = (shadow_blueprint_slot, shadow_blueprint) {
+        for (slot, template) in blueprints.into_iter().flatten() {
             clone_entity
                 .slots
                 .set_shared_player_template(slot, template)
-                .expect("runtime core shadow blueprint slot must exist");
-        }
-        if let (Some(slot), Some(template)) = (summon_blueprint_slot, summon_blueprint) {
-            clone_entity
-                .slots
-                .set_shared_player_template(slot, template)
-                .expect("runtime core summon blueprint slot must exist");
-        }
-        if let (Some(slot), Some(template)) = (zombie_blueprint_slot, zombie_blueprint) {
-            clone_entity
-                .slots
-                .set_shared_player_template(slot, template)
-                .expect("runtime core zombie blueprint slot must exist");
+                .expect("runtime core minion blueprint slot must exist");
         }
     }
 

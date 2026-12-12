@@ -91,6 +91,139 @@ fn small_team_seed_views_match_scalar_with_inactive_players() {
 }
 
 #[test]
+fn score_clone_blueprints_match_eager_battle_and_reset_with_profile() {
+    use crate::namerena::MinionKind::{Shadow, Summon, Zombie};
+
+    let rq = crate::namerena::eval_name::WIN_RATE_EVAL_RQ;
+    let mut groups = [
+        vec!["! #NHe2ywg@Unbound".to_owned(), "33555277@!".to_owned()],
+        vec!["33555278@!".to_owned(), "33555279@!".to_owned()],
+    ];
+    let prepared = RuntimeRunner::prepare_groups_with_eval_rq(&groups, rq).unwrap();
+    let mut runner = prepared.new_reusable_runner();
+    let mut skills: [_; 3] = std::array::from_fn(|_| SkillLoadout::default());
+    let mut names: [_; 3] = std::array::from_fn(|_| ScoreIdentityBuffer::default());
+    let mut scratch = ScoreRoundScratch::default();
+    let mut buffers = ScoreRosterBuffers::default();
+    let mut reset = |runner: &mut RuntimeRunner, groups: &[Vec<String>]| {
+        prepared
+            .reset_score_groups_with_seed_and_eval_rq(
+                runner,
+                groups,
+                &[1, 2, 3],
+                "!",
+                &crate::namerena::score_profile_team_rng("!"),
+                &mut skills,
+                &mut names,
+                &mut scratch,
+                &mut buffers,
+                &[],
+                rq,
+            )
+            .unwrap();
+    };
+    reset(&mut runner, &groups);
+    let mut eager = runner.clone();
+    for index in 1..=3 {
+        for kind in [Shadow, Summon, Zombie] {
+            assert!(eager.runtime_mut().ensure_plain_minion_blueprint(EntityIdx(index), kind));
+        }
+    }
+    for _ in 0..14 {
+        assert_eq!(runner.run_round_normalized(), eager.run_round_normalized());
+        assert_eq!(runner.runtime().rng.main_val, eager.runtime().rng.main_val);
+    }
+    let clone = EntityIdx(4);
+    let child = runner.runtime().entities.get(clone).expect("第 14 轮应有评分分身");
+    let owner = child.runtime.root_owner;
+    assert_ne!(owner, EntityIdx(0));
+    let slots = runner.runtime().registry.seed_blueprint_slots().map(Option::unwrap);
+    for slot in slots {
+        let value = child.slots.get(slot).unwrap();
+        assert_eq!(Some(value), eager.runtime().entities.get(clone).unwrap().slots.get(slot));
+        assert!(std::ptr::eq(
+            value,
+            runner.runtime().entities.get(owner).unwrap().slots.get(slot).unwrap()
+        ));
+    }
+    for (i, name) in groups.iter_mut().flatten().skip(1).enumerate() {
+        *name = format!("{}@!", 33555280 + i);
+    }
+    reset(&mut runner, &groups);
+    assert_eq!(runner.runtime().entities.len(), 4);
+    let current = runner.runtime().entities.get(owner).unwrap();
+    assert!(slots.iter().all(|&slot| current.slots.get(slot).is_none()));
+    let next = runner.runtime().preview_plain_minion_blueprint(owner, Summon).unwrap();
+    assert_eq!(next.name, format!("{}?summon", current.template.name));
+    assert!(slots.iter().all(|&slot| current.slots.get(slot).is_none()));
+}
+
+#[test]
+fn clone_only_requires_registrations_for_missing_blueprints() {
+    let mut builder = ExtensionRegistryBuilder::default();
+    let zombie = builder.register_player_kind("custom", "zombie", DEFAULT_CORE_ZOMBIE_KIND_EXPORT).unwrap();
+    let [shadow_slot, summon_slot, zombie_slot, lazy] = [
+        DEFAULT_CORE_SHADOW_BLUEPRINT_ENTITY_EXPORT,
+        DEFAULT_CORE_SUMMON_BLUEPRINT_ENTITY_EXPORT,
+        DEFAULT_CORE_ZOMBIE_BLUEPRINT_ENTITY_EXPORT,
+        DEFAULT_CORE_LAZY_BLUEPRINT_RQ_ENTITY_EXPORT,
+    ]
+    .map(|export| builder.reserve_entity_slot("custom", export, export).unwrap());
+    let mut template = PlayerTemplate::new(1, "owner", 0, 100, 3);
+    template.clone_build = Some(CloneBuildData::from_legacy([40; 8], [0; 8], 0.0, &PlayerStats::default()));
+    let mut runtime = CombatRuntime::from_template(PreparedCombatTemplate::with_registry(vec![template], builder.build()));
+    let actor = EntityIdx(0);
+    let slots = &mut runtime.entities.get_mut(actor).unwrap().slots;
+    slots.set(lazy, SlotValue::U64(0)).unwrap();
+    // 扩展直接提供幻影和使魔；没有注册其类型和技能，也不应尝试重新导入。
+    for id in [shadow_slot, summon_slot] {
+        slots
+            .set(
+                id,
+                SlotValue::PlayerTemplate(Box::new(PlayerTemplate::new(4, "custom", 0, 91, 20))),
+            )
+            .unwrap();
+    }
+    runtime.freeze_blueprints_for_clone(actor);
+    let slots = &runtime.entities.get(actor).unwrap().slots;
+    for id in [shadow_slot, summon_slot] {
+        assert_eq!(slots.preview_player_template(id).unwrap().max_hp, 91);
+    }
+    assert_eq!(slots.preview_player_template(zombie_slot).unwrap().kind, zombie);
+}
+
+#[test]
+fn rinick_clone_uses_root_blueprint_even_with_own_lazy_marker() {
+    let mut runner = RuntimeRunner::new_from_namerena_raw("owner@Rinick\n\nother".to_owned()).unwrap();
+    let runtime = runner.runtime_mut();
+    let root = EntityIdx(0);
+    let actor = EntityIdx(1);
+    let [shadow, _, _] = runtime.registry.seed_blueprint_slots().map(Option::unwrap);
+    let lazy = runtime
+        .registry
+        .entity_slot_id_by_export_name(DEFAULT_CORE_LAZY_BLUEPRINT_RQ_ENTITY_EXPORT)
+        .unwrap();
+    let expected = PlayerTemplate::new(8, "root-shadow", 0, 321, 42);
+    runtime
+        .entities
+        .get_mut(root)
+        .unwrap()
+        .slots
+        .set(shadow, SlotValue::PlayerTemplate(Box::new(expected.clone())))
+        .unwrap();
+    let child = runtime.entities.get_mut(actor).unwrap();
+    child.runtime.root_owner = root;
+    child.template.rinick = Some(Box::default());
+    child.slots.remove(shadow);
+    child.slots.set(lazy, SlotValue::U64(0)).unwrap();
+    runtime.freeze_blueprints_for_clone(actor);
+    assert_eq!(
+        runtime.entities.get(actor).unwrap().slots.preview_player_template(shadow),
+        Some(expected)
+    );
+}
+
+#[test]
 fn plain_minion_name_base_accepts_derived_names_longer_than_name_max_len() {
     let base_name = "b".repeat(252);
     let derived_name = format!("{base_name}?shadow");
