@@ -20,6 +20,14 @@
 | `tswn_pwp` | 0.1.1 | [更新日志](crates/tswn_pwp/CHANGELOG.md) |
 | `tswn_test` | 0.0.0 | [更新日志](crates/tswn_test/CHANGELOG.md) |
 
+## 未发布
+
+### seed 输入校验收紧
+
+- 原始输入中只有完整一行 `seed:<非空字符串>@!` 会被提取为 seed，且每条输入最多允许一条；前缀区分大小写，seed 值不能为空，也不能包含 `@` 或 `+`。缺少 `@!`、战队名不是 `!`（如 `seed:demo@red`）或带武器分隔符的 `seed:` 开头行按普通玩家解析，不再被当作 seed。
+- `NamerenaInput::parse` / `from_raw_groups` 对多条 seed 返回 `PlayerSpecError::MultipleSeeds`；`RuntimeRunner`、`PreparedRuntimeRunner` 及 Python、WASM、C ABI 的 raw 输入入口返回对应的初始化错误。新增 `try_split_namerena_into_groups`（Python 为 `Runner.try_split_namerena_into_groups`）供需要错误通道的调用方使用。
+- 详情见 [从名字到角色](docs/core-guide/name-to-player.md#文本里的三种关系)、[公共 API](docs/reference/public-api.md#入口选择) 与 [核心更新日志](crates/tswn_core/CHANGELOG.md#输入与-seed-校验)。
+
 ## tswn_core 0.9.0 · 2026-12-08
 
 > 本轮统一封板 `v0.9.0`：`tswn_core 0.9.0`、`tswn_capi 0.8.0`、`tswn_py 0.7.0`、`tswn_wasm 0.7.0`、`tswn_openbox 0.5.6`、`tswn_openbox_backend 0.5.6`、`tswn_ds4 0.2.3`、`tswn_pwp 0.1.1`、`tswn_lane_ranker 0.1.2`；`tswn_name_ranker`（被 workspace `exclude`，缺少外部校准文件）维持 `0.1.1`，`tswn_test` 维持 `0.0.0`。

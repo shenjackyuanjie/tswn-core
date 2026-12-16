@@ -4,7 +4,7 @@ use super::yi::*;
 
 fn battle() -> (RuntimeRunner, EntityIdx) {
     let config = default_custom_runtime_import_config().unwrap();
-    let runner = RuntimeRunner::from_custom_mixed_namerena_raw("咦@!\n\nalpha\nbeta\n\nseed:1".into(), config).unwrap();
+    let runner = RuntimeRunner::from_custom_mixed_namerena_raw("咦@!\n\nalpha\nbeta\n\nseed:1@!".into(), config).unwrap();
     let boss = runner.runtime().entities.iter().find(|(_, e)| e.template.name == ID).unwrap().0;
     (runner, boss)
 }

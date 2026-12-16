@@ -77,7 +77,7 @@ impl Random {
 /// 由主种子、对局 ID 与场次序号派生战斗种子字符串。
 pub fn battle_seed(master: &str, matchup_id: &str, battle_id: u64) -> String {
     format!(
-        "seed:{}",
+        "seed:{}@!",
         hex(&digest(&[
             b"battle-v1",
             master.as_bytes(),

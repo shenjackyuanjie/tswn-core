@@ -48,7 +48,7 @@ fn select_rng(rt: &mut CombatRuntime, rule: impl Fn(&mut RC4) -> bool) {
 }
 fn battle(name: &str) -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let c = default_custom_runtime_import_config().unwrap();
-    let r = RuntimeRunner::from_custom_mixed_namerena_raw(format!("{name}@!\n\nalpha\n\nseed:2"), c).unwrap();
+    let r = RuntimeRunner::from_custom_mixed_namerena_raw(format!("{name}@!\n\nalpha\n\nseed:2@!"), c).unwrap();
     let b = r.runtime().entities.iter().find(|(_, e)| e.template.name == name).unwrap().0;
     let t = r.runtime().entities.iter().find(|(_, e)| e.template.name == "alpha").unwrap().0;
     (r, b, t)
@@ -457,7 +457,7 @@ fn yuyuko_long_preparation_preserves_a_live_entity_and_midbattle_clone() {
 #[test]
 fn letty_spells_use_ice_kind_but_table_turn_is_not_ice() {
     let config = default_custom_runtime_import_config().unwrap();
-    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("letty@!\n\ncirno@!\n\nseed:2".into(), config).unwrap();
+    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("letty@!\n\ncirno@!\n\nseed:2-0@!".into(), config).unwrap();
     let rt = runner.runtime_mut();
     let letty = find_entity(rt, "letty");
     let cirno = find_entity(rt, "cirno");
@@ -478,7 +478,8 @@ fn letty_spells_use_ice_kind_but_table_turn_is_not_ice() {
 #[test]
 fn two_allied_alices_can_summon_the_same_kind_independently() {
     let config = default_custom_runtime_import_config().unwrap();
-    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("alice@!\nalice@!\n\nalpha\n\nseed:2".into(), config).unwrap();
+    let mut runner =
+        RuntimeRunner::from_custom_mixed_namerena_raw("alice@!\nalice@!\n\nalpha\n\nseed:2@!".into(), config).unwrap();
     let rt = runner.runtime_mut();
     let alices: Vec<_> = rt
         .entities
@@ -522,7 +523,7 @@ fn two_allied_alices_can_summon_the_same_kind_independently() {
 #[test]
 fn youmu_counter_cannot_consume_other_youmus_guard() {
     let config = default_custom_runtime_import_config().unwrap();
-    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("youmu@!\n\nyoumu@!\n\nseed:2".into(), config).unwrap();
+    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("youmu@!\n\nyoumu@!\n\nseed:2@!".into(), config).unwrap();
     let rt = runner.runtime_mut();
     let actors: Vec<_> = rt.entities.iter().map(|(id, _)| id).collect();
     let [attacker, defender] = actors[..] else {
@@ -596,7 +597,7 @@ fn flandre_split_at_one_hp_keeps_live_owner_and_clones() {
 
 fn assert_prepared_reset(prepared: &PreparedRuntimeRunner, runner: &mut RuntimeRunner, boss: EntityIdx, children: &[EntityIdx]) {
     // 第二次复位复用第一次交换回来的世界缓冲，必须再次没有旧子体索引。
-    for key in ["seed:3", "seed:5"] {
+    for key in ["seed:3@!", "seed:5@!"] {
         let seed = [key.to_owned()];
         let mut fresh = prepared.new_with_seed(&seed).unwrap();
         prepared.reset_with_seed(runner, &seed).unwrap();
@@ -641,7 +642,7 @@ fn shrink_and_reset_prepared_battle(name: &str) {
     let config = default_custom_runtime_import_config().unwrap();
     let groups = vec![vec![format!("{name}@!"), "alice@!".into()], vec!["alpha".into(), "beta".into()]];
     let prepared = PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(&groups, WIN_RATE_EVAL_RQ, config).unwrap();
-    let mut runner = prepared.new_with_seed(&["seed:2".into()]).unwrap();
+    let mut runner = prepared.new_with_seed(&["seed:2@!".into()]).unwrap();
     let boss = find_entity(runner.runtime(), name);
     let alice = find_entity(runner.runtime(), "alice");
     let alpha = find_entity(runner.runtime(), "alpha");
@@ -764,7 +765,7 @@ fn yuyuko_cleanses_charm_and_burn_before_that_turns_expiry() {
 #[test]
 fn divine_stats_refresh_does_not_commit_recharm() {
     let config = default_custom_runtime_import_config().unwrap();
-    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("ran@!\n\nalpha\n\nbeta\n\nseed:2".into(), config).unwrap();
+    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("ran@!\n\nalpha\n\nbeta\n\nseed:2@!".into(), config).unwrap();
     let rt = runner.runtime_mut();
     let ran = find_entity(rt, "ran");
     let alpha = find_entity(rt, "alpha");

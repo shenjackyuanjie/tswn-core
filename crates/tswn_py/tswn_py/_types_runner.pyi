@@ -29,6 +29,10 @@ class Runner:
         """将原始输入拆成 `(groups, seed)`。"""
         ...
     @staticmethod
+    def try_split_namerena_into_groups(raw_str: str) -> tuple[list[list[str]], list[str]]:
+        """校验并拆分原始输入；多条 seed 行抛出 RunnerError。"""
+        ...
+    @staticmethod
     def new_from_groups_with_seed(groups: list[list[str]], seed: list[str]) -> Runner:
         """从分组输入和 seed 构造 Runner。"""
         ...

@@ -18,7 +18,15 @@ seed:demo@!
 | --- | --- | --- |
 | 连续角色行 + 空行 | 对战分组 | alice、bob 在输入队伍 0，carol 在队伍 1 |
 | `name@clan` | 名字的阵营/队名信息 | red、blue 参与名字构建和相关机制 |
-| `seed:` 行 | 本场初始化材料 | `seed:demo@!` 被提取为 seed |
+| `seed:<非空字符串>@!` 行 | 本场初始化材料 | `seed:demo@!` 被提取为 seed |
+
+seed 行使用完整格式 `seed:<非空字符串>@!`，前缀区分大小写，每条输入最多一条。
+seed 值不能为空，也不能包含 `@` 或 `+`。缺少 `@!`、`@` 后不是 `!`（例如
+`seed:demo@red`）或带武器分隔符的 `seed:` 开头行都按普通玩家输入解析，不会进入本场
+seed。例如 `seed:demo@red` 是名字为 `seed:demo`、阵营为 `red` 的普通玩家。
+多条合法 seed 行会被明确拒绝：`NamerenaInput::parse` / `from_raw_groups` 返回
+`PlayerSpecError::MultipleSeeds`，Runtime 构造入口返回
+`RuntimeBattleInitError::MultipleSeeds`（包装为 `CustomRuntimeImportError::BattleInit`）。
 
 有空行时，连续行作为一组；全部角色行连续且没有空行时，每行各自组成一组。队伍分组、名字阵营和本场运行时 team 分别承担不同职责，后续输出会保留它们的映射。
 

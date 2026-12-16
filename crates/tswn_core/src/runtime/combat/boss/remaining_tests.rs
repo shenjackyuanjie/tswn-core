@@ -10,7 +10,7 @@ fn id(r: &RuntimeRunner, name: &str) -> EntityIdx {
 }
 #[test]
 fn squad_aliases_create_four_teammates_without_alias_entity() {
-    let r = battle("fox@!\n\nribbit@!\n\nseed:squad");
+    let r = battle("fox@!\n\nribbit@!\n\nseed:squad@!");
     assert_eq!(r.runtime().entities.len(), 8);
     for prefix in ["fox", "ribbit"] {
         let first = id(&r, &format!("{prefix}1"));
@@ -83,7 +83,7 @@ fn squad_support_creates_owned_machines_and_shields() {
 fn remaining_bosses_finish_seeded_battles() {
     for name in ["yukari", "AL1S", "fox", "ribbit"] {
         for seed in [2, 19, 37] {
-            let mut r = battle(&format!("{name}@!\n\nalpha\nbeta\ngamma\n\nseed:{seed}"));
+            let mut r = battle(&format!("{name}@!\n\nalpha\nbeta\ngamma\n\nseed:{seed}@!"));
             let mut copy = r.clone();
             let full = r.run_until_winner(20000);
             let fast = copy.run_to_completion(20000);

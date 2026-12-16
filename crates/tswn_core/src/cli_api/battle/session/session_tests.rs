@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn rin_dialogue_keeps_action_score_and_has_no_replay_target() {
-    let mut session = BattleSession::new("rin@!\n\nyuri@!\nseed:dialogue", BattleOptions::default()).unwrap();
+    let mut session = BattleSession::new("rin@!\n\nyuri@!\nseed:dialogue@!", BattleOptions::default()).unwrap();
     let mut lines = 0;
     while let Some(frame) = session.next_frame().unwrap() {
         for event in frame.updates.iter().filter(|event| event.message_template.starts_with("[0]: ")) {
@@ -15,8 +15,8 @@ fn rin_dialogue_keeps_action_score_and_has_no_replay_target() {
 
 #[test]
 fn squall_new_actions_start_rows_and_dialogue_survives_projection() {
-    for (seed, text) in [("audit6", "模型即将交付"), ("audit3", "发起攻击")] {
-        let mut session = BattleSession::new(&format!("Squall@!\n\nyuri@!\nseed:{seed}"), BattleOptions::default()).unwrap();
+    for (seed, text) in [("audit6", "模型即将交付"), ("audit3-1", "发起攻击")] {
+        let mut session = BattleSession::new(&format!("Squall@!\n\nyuri@!\nseed:{seed}@!"), BattleOptions::default()).unwrap();
         let mut saw_action = false;
         let mut saw_quote = false;
         while let Some(frame) = session.next_frame().unwrap() {
@@ -37,6 +37,7 @@ fn squall_new_actions_start_rows_and_dialogue_survives_projection() {
         assert!(saw_action && saw_quote, "{seed}: action={saw_action}, dialogue={saw_quote}");
     }
 }
+
 use crate::runtime::EntityIdx;
 
 fn session(max_rounds: usize) -> BattleSession {
@@ -108,7 +109,7 @@ fn state_rates_validate_budget_and_count_unresolved_trials() {
 
 #[test]
 fn multi_state_ranks_follow_replay_and_partition_samples() {
-    let raw = "alpha\n\nbeta\n\ngamma\nseed:rank-replay";
+    let raw = "alpha\n\nbeta\n\ngamma\nseed:rank-replay@!";
     let mut sampled = BattleSession::new(raw, BattleOptions::default()).unwrap();
     let mut reference = BattleSession::new(raw, BattleOptions::default()).unwrap();
     assert!(sampled.current_rank_batch(0, 1).is_err());
@@ -989,7 +990,7 @@ impl crate::runtime::control::ContinuationPolicy for BasicContinuation {
 
 #[test]
 fn continuation_consumes_existing_script_then_matches_interactive_battle() {
-    let raw = "a@x\n\nb@y\nseed:headless";
+    let raw = "a@x\n\nb@y\nseed:headless@!";
     let options = BattleOptions {
         controlled_teams: vec![0, 1],
         controlled_minions: true,
@@ -1057,7 +1058,7 @@ gamma@b
 delta@b
 
 epsilon@c
-seed:target-preview"#;
+seed:target-preview@!"#;
     let mut session = BattleSession::new(raw, BattleOptions::default()).unwrap();
     let actor = EntityIdx(0);
     for turn in 0..20 {

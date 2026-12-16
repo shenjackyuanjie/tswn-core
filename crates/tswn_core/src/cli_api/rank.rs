@@ -5,6 +5,7 @@ use crate::runtime::{
 
 use super::{
     CliApiError, CliApiResult, custom_runtime_import_error, default_custom_runtime_profile_error, ensure_win_rate_group_count,
+    invalid_input,
 };
 
 /// 每行对应一支输入队伍，从左到右依次为第一名到末名。百分比以全部模拟场数为分母。
@@ -27,7 +28,8 @@ pub struct RankDistributionSession {
 impl RankDistributionSession {
     /// 输入按普通对局规则分队，采样使用固定阵容胜率的 seed 序列。
     pub fn new(raw: &str, eval_rq: Option<f64>) -> CliApiResult<Self> {
-        let (mut teams, _) = RuntimeRunner::split_namerena_into_groups(raw.to_owned());
+        let (mut teams, _) =
+            RuntimeRunner::try_split_namerena_into_groups(raw.to_owned()).map_err(|error| invalid_input(error.to_string()))?;
         for team in &mut teams {
             team.retain(|name| !is_seed_line(name));
         }

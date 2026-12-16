@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::{BATCH_MAX_ROUNDS, ScoreMatchGroups, js_score_targets_per_round};
 use crate::namerena::eval_name::WIN_RATE_EVAL_RQ;
-use crate::namerena::trim_js_line_end;
+use crate::namerena::{is_seed_line, trim_js_line_end};
 use crate::runtime::{PreparedRuntimeRunner, RunUpdate, RuntimeRunner, default_custom_runtime_import_config};
 
 /// 评分测试会话的错误：输入非法、runner 初始化失败与运行时推进失败三类。
@@ -78,9 +78,8 @@ impl ScoreTestSession {
         let targets = raw.trim().lines().map(trim_js_line_end).map(str::to_owned).collect::<Vec<_>>();
         if targets.is_empty()
             || targets.iter().any(|name| {
-                name.trim().is_empty()
-                    || matches!(name.trim(), "!" | "!test!")
-                    || name.trim_start().get(..5).is_some_and(|prefix| prefix.eq_ignore_ascii_case("seed:"))
+                let trimmed = name.trim();
+                trimmed.is_empty() || matches!(trimmed, "!" | "!test!") || is_seed_line(name)
             })
         {
             return Err(ScoreTestError::InvalidInput("评分需要一组名字；不能分队或指定 seed。".into()));
@@ -286,7 +285,7 @@ mod tests {
             "",
             "alpha\n \nbeta",
             "alpha\n\nseed:123",
-            "alpha\nSEED:123",
+            "alpha\nseed:123@!",
             "!test!\nalpha",
             "!\nalpha",
         ] {
@@ -294,6 +293,9 @@ mod tests {
                 matches!(ScoreTestSession::new(raw, false), Err(ScoreTestError::InvalidInput(_))),
                 "{raw:?}"
             );
+        }
+        for raw in ["alpha\nSEED:123", "alpha\nseed:123"] {
+            assert!(ScoreTestSession::new(raw, false).is_ok(), "{raw:?}");
         }
     }
 }

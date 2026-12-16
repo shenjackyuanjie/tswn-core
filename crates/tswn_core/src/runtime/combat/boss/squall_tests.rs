@@ -5,7 +5,7 @@ use crate::runtime::update::UpdateType;
 
 fn battle() -> (RuntimeRunner, EntityIdx, Vec<EntityIdx>) {
     let config = default_custom_runtime_import_config().unwrap();
-    let runner = RuntimeRunner::from_custom_mixed_namerena_raw("Squall@!\n\nalpha\nbeta\n\nseed:1".into(), config).unwrap();
+    let runner = RuntimeRunner::from_custom_mixed_namerena_raw("Squall@!\n\nalpha\nbeta\n\nseed:1@!".into(), config).unwrap();
     let boss = runner
         .runtime()
         .entities

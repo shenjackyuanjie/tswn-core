@@ -76,6 +76,11 @@ impl RuntimeRunner {
         PreparedBattleInit::split_namerena_raw(raw_input)
     }
 
+    /// 与 [`Self::split_namerena_into_groups`] 相同，但拒绝多条 seed 行。
+    pub fn try_split_namerena_into_groups(raw_input: String) -> Result<(Vec<Vec<String>>, Vec<String>), RuntimeBattleInitError> {
+        PreparedBattleInit::try_split_namerena_raw(raw_input)
+    }
+
     /// 按默认 eval_rq 从分组与 seed 行构造会话。
     pub fn new_from_groups_with_seed(groups: &[Vec<String>], seed: &[String]) -> Result<Self, RuntimeBuildError> {
         Self::new_from_groups_with_seed_and_eval_rq(groups, seed, crate::namerena::eval_name::DEFAULT_EVAL_RQ)

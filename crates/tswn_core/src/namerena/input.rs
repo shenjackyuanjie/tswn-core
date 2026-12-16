@@ -6,7 +6,7 @@ use super::{BOOST_NAMES, BOSS_NAMES, PlayerOverlay};
 pub const NAME_MAX_LEN: usize = 256;
 /// 单个阵营名的最大字节数（UTF-8）。
 pub const TEAM_MAX_LEN: usize = 256;
-/// seed 行前缀；匹配区分大小写。
+/// seed 行前缀；完整格式为 `seed:<非空字符串>@!`，匹配区分大小写。
 pub const SEED_PREFIX: &str = "seed:";
 /// Rinick 属性修改器的 Boss 别名输入。
 pub const RINICK_MODIFIER_BOSS_ALIAS: &str = "Rinick属性修改器@!";
@@ -38,12 +38,13 @@ pub struct PlayerSpec {
     pub class: PlayerClass,
 }
 
-/// 单个名字输入解析错误：名字或阵营超长、`effective_skills` overlay 非法。
+/// 单个名字输入解析错误：名字或阵营超长、`effective_skills` overlay 非法、seed 行数量超过一条。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlayerSpecError {
     NameTooLong { len: usize, max: usize },
     TeamTooLong { len: usize, max: usize },
     InvalidEffectiveSkillOverlay,
+    MultipleSeeds { count: usize },
 }
 
 impl fmt::Display for PlayerSpecError {
@@ -55,6 +56,7 @@ impl fmt::Display for PlayerSpecError {
                 f,
                 "invalid effective_skills overlay: expected a boolean or skill weight map with a valid adjustment and redistribution"
             ),
+            Self::MultipleSeeds { count } => write!(f, "multiple seed lines are not allowed: found {count}"),
         }
     }
 }
@@ -139,7 +141,11 @@ impl PlayerSpec {
 
         let name = name.to_owned();
         let team = team.map(str::to_owned);
-        let class = classify(&name, team.as_deref());
+        let class = if is_seed_line(raw) {
+            PlayerClass::Seed
+        } else {
+            classify(&name, team.as_deref())
+        };
         Ok(Self {
             raw: raw.to_owned(),
             name,
@@ -158,8 +164,9 @@ impl NamerenaInput {
     /// 规范化换行后解析整个对局，按空行决定输入队伍并提取 seed 行。
     ///
     /// 移除末尾空行后，存在空行则按连续块组队，否则每行独立成队；
-    /// `seed:` 前缀匹配区分大小写，seed 原文按出现顺序保存，且不进入玩家列表。
-    /// 任一玩家长度超限则返回错误；全空或只有 seed 的输入可得到空阵容。
+    /// 只有 `seed:<非空字符串>@!` 形式的行才会被提取为 seed，且最多允许一条；
+    /// 前缀匹配区分大小写，其他 `seed:` 开头的行按普通玩家处理。
+    /// 任一玩家长度超限或出现多条 seed 行则返回错误；全空或只有 seed 的输入可得到空阵容。
     pub fn parse(raw_input: &str) -> Result<Self, PlayerSpecError> {
         let normalized = raw_input.replace("\r\n", "\n").replace('\r', "\n");
         let mut lines = normalized.split('\n').map(trim_js_line_end).map(str::to_owned).collect::<Vec<_>>();
@@ -177,14 +184,18 @@ impl NamerenaInput {
     }
 
     /// 从已按空行分组的 raw 行构建输入，并从中提取 seed 行；
-    /// 只含 seed 的组会被丢弃，任一玩家长度超限返回错误。
+    /// 只含 seed 的组会被丢弃，任一玩家长度超限或出现多条 seed 行返回错误。
     pub fn from_raw_groups(raw_groups: &[Vec<String>]) -> Result<Self, PlayerSpecError> {
         let seed = raw_groups.iter().flatten().filter(|line| is_seed_line(line)).cloned().collect();
         Self::from_raw_groups_with_seed(raw_groups, seed)
     }
 
     /// 从 raw 组与种子行构造 `NamerenaInput`：seed 行不进入玩家组，空组丢弃。
+    /// 显式 seed 列表最多包含一条；多个 seed 会返回错误。
     fn from_raw_groups_with_seed(raw_groups: &[Vec<String>], seed: Vec<String>) -> Result<Self, PlayerSpecError> {
+        if seed.len() > 1 {
+            return Err(PlayerSpecError::MultipleSeeds { count: seed.len() });
+        }
         // 小队别名在分组内展开，四名成员保留同一战斗队伍。
         let expanded = expand_boss_squads(raw_groups);
         let raw_groups = expanded.as_ref();
@@ -252,8 +263,19 @@ pub fn expand_boss_squads(groups: &[Vec<String>]) -> std::borrow::Cow<'_, [Vec<S
     )
 }
 
-/// 判断一行是否为 seed 行（[`SEED_PREFIX`] 开头）。
-pub fn is_seed_line(raw: &str) -> bool { raw.starts_with(SEED_PREFIX) }
+/// 判断一行是否为合法 seed 行：`seed:<非空字符串>@!`，且字符串部分不含 `@` 或 `+`。
+///
+/// 战队名不是 `!`（包括没有 `@!` 后缀）或带武器分隔符的 `seed:` 开头行属于普通玩家，不是 seed。
+pub fn is_seed_line(raw: &str) -> bool {
+    let raw = trim_js_line_end(raw);
+    let Some(rest) = raw.strip_prefix(SEED_PREFIX) else {
+        return false;
+    };
+    let Some(seed) = rest.strip_suffix("@!") else {
+        return false;
+    };
+    !seed.is_empty() && !seed.contains('@') && !seed.contains('+')
+}
 
 /// 把 raw namerena 文本转换为 ID 名：去武器后缀，无阵营或阵营与名字相同/含 `:` 时只用名字。
 pub fn raw_namerena_to_id_name(raw: &str) -> String {
@@ -288,16 +310,16 @@ fn canonical_player_input(raw: &str) -> &str {
     }
 }
 
-/// 按名字与队伍后缀分类玩家：Boss / Boost / Seed / TestEx / Test1 / Test2 / Normal。
+/// 按名字与队伍后缀分类玩家：Boss / Boost / TestEx / Test1 / Test2 / Normal。
+///
+/// seed 的判定由完整 raw 行决定，在 [`PlayerSpec::parse`] 中单独处理。
 fn classify(name: &str, team: Option<&str>) -> PlayerClass {
     match team {
         Some("!") if BOSS_NAMES.contains(&super::boss_combat_name(name)) => PlayerClass::Boss,
         Some("!") if BOOST_NAMES.contains(&name) => PlayerClass::Boost,
-        Some("!") if name.starts_with(SEED_PREFIX) => PlayerClass::Seed,
         Some("!") => PlayerClass::TestEx,
         Some("\u{0002}") => PlayerClass::Test1,
         Some("\u{0003}") => PlayerClass::Test2,
-        Some(_) if name.starts_with(SEED_PREFIX) => PlayerClass::Seed,
         _ => PlayerClass::Normal,
     }
 }
@@ -409,6 +431,50 @@ mod tests {
         assert_eq!(input.groups.len(), 2);
         assert_eq!(input.groups[0][0].name, "a");
         assert_eq!(input.groups[1][0].id_name(), "b@team");
+    }
+
+    #[test]
+    fn seed_lines_require_a_non_empty_value_and_exclamation_team() {
+        assert!(is_seed_line("seed:7@!"));
+        assert!(is_seed_line("seed:2026-03-07 #013595@!"));
+        assert!(is_seed_line("seed:7@!   "));
+        assert!(!is_seed_line("seed:7"));
+        assert!(!is_seed_line("seed:7@red"));
+        assert!(!is_seed_line("seed:7@!+fire"));
+        assert!(!is_seed_line("seed:7+weapon@!"));
+        assert!(!is_seed_line("seed:@!"));
+        assert!(!is_seed_line("seed:7@!@extra"));
+    }
+
+    #[test]
+    fn seed_like_lines_without_exclamation_team_are_regular_players() {
+        let input = NamerenaInput::parse("seed:one@red\n\nseed:two").unwrap();
+        assert!(input.seed.is_empty());
+        assert_eq!(input.groups.len(), 2);
+        assert_eq!(input.groups[0][0].name, "seed:one");
+        assert_eq!(input.groups[0][0].team.as_deref(), Some("red"));
+        assert_eq!(input.groups[0][0].class, PlayerClass::Normal);
+        assert_eq!(input.groups[1][0].name, "seed:two");
+        assert_eq!(input.groups[1][0].class, PlayerClass::Normal);
+
+        let seed = PlayerSpec::parse("seed:one@!").unwrap();
+        assert_eq!(seed.class, PlayerClass::Seed);
+        let seed_with_weapon = PlayerSpec::parse("seed:one@!+fire").unwrap();
+        assert_ne!(seed_with_weapon.class, PlayerClass::Seed);
+    }
+
+    #[test]
+    fn multiple_seed_lines_are_rejected() {
+        let error = NamerenaInput::parse("alice\n\nseed:one@!\nseed:two@!").unwrap_err();
+        assert_eq!(error, PlayerSpecError::MultipleSeeds { count: 2 });
+
+        let error = NamerenaInput::from_raw_groups(&[
+            vec!["alice".to_owned()],
+            vec!["seed:one@!".to_owned()],
+            vec!["seed:two@!".to_owned()],
+        ])
+        .unwrap_err();
+        assert_eq!(error, PlayerSpecError::MultipleSeeds { count: 2 });
     }
 
     #[test]

@@ -253,7 +253,8 @@ pub unsafe extern "C" fn tswn_runner_new_from_raw_with_eval_rq(
             return Err(ffi_error(tswn_status_t::TSWN_ERR_NULL, "out_runner is null"));
         }
         let raw = unsafe { read_utf8(raw_text_utf8, "raw_text_utf8")? };
-        let (groups, seed) = Runner::split_namerena_into_groups(raw);
+        let (groups, seed) = Runner::try_split_namerena_into_groups(raw)
+            .map_err(|err| ffi_error(tswn_status_t::TSWN_ERR_RUNNER, err.to_string()))?;
         let runner = Runner::new_from_groups_with_seed_and_eval_rq(&groups, &seed, eval_rq)
             .map_err(|err| ffi_error(tswn_status_t::TSWN_ERR_RUNNER, err.to_string()))?;
         unsafe {
@@ -292,7 +293,8 @@ pub unsafe extern "C" fn tswn_prepared_runner_new_from_raw_with_eval_rq(
             return Err(ffi_error(tswn_status_t::TSWN_ERR_NULL, "out_prepared is null"));
         }
         let raw = unsafe { read_utf8(raw_text_utf8, "raw_text_utf8")? };
-        let groups = Runner::split_namerena_into_groups(raw).0;
+        let (groups, _) = Runner::try_split_namerena_into_groups(raw)
+            .map_err(|err| ffi_error(tswn_status_t::TSWN_ERR_RUNNER, err.to_string()))?;
         let prepared = Runner::prepare_groups_with_eval_rq(&groups, eval_rq)
             .map_err(|err| ffi_error(tswn_status_t::TSWN_ERR_RUNNER, err.to_string()))?;
         unsafe {
@@ -719,7 +721,8 @@ pub unsafe extern "C" fn tswn_win_rate_with_eval_rq(
             return Err(ffi_error(tswn_status_t::TSWN_ERR_NULL, "out_result is null"));
         }
         let raw = unsafe { read_utf8(raw_text_utf8, "raw_text_utf8")? };
-        let groups = Runner::split_namerena_into_groups(raw).0;
+        let (groups, _) = Runner::try_split_namerena_into_groups(raw)
+            .map_err(|err| ffi_error(tswn_status_t::TSWN_ERR_RUNNER, err.to_string()))?;
         ensure_groups_for_win_rate(&groups)?;
         let prepared = Runner::prepare_groups_with_eval_rq(&groups, eval_rq)
             .map_err(|err| ffi_error(tswn_status_t::TSWN_ERR_RUNNER, err.to_string()))?;
@@ -784,7 +787,8 @@ pub unsafe extern "C" fn tswn_group_win_rate_with_eval_rq(
             let opponent_ptr = unsafe { *against_utf8.add(index) };
             let opponent = unsafe { read_utf8(opponent_ptr, "against_utf8[index]")? };
             let raw = format!("{target}\n\n{opponent}");
-            let groups = Runner::split_namerena_into_groups(raw).0;
+            let (groups, _) = Runner::try_split_namerena_into_groups(raw)
+                .map_err(|err| ffi_error(tswn_status_t::TSWN_ERR_RUNNER, err.to_string()))?;
             ensure_groups_for_win_rate(&groups)?;
             let prepared = Runner::prepare_groups_with_eval_rq(&groups, eval_rq)
                 .map_err(|err| ffi_error(tswn_status_t::TSWN_ERR_RUNNER, err.to_string()))?;

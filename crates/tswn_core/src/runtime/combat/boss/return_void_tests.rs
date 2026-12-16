@@ -5,7 +5,7 @@
 #[test]
 fn rv_battles_replay_and_fast_execution_agree() {
     for seed in [1, 19, 37] {
-        let raw = format!("ReturnVoid@!\n\nalpha\nbeta\ngamma\n\nseed:{seed}");
+        let raw = format!("ReturnVoid@!\n\nalpha\nbeta\ngamma\n\nseed:{seed}@!");
         let config = default_custom_runtime_import_config().unwrap();
         let mut captured = RuntimeRunner::from_custom_mixed_namerena_raw(raw.clone(), config.clone()).unwrap();
         let mut fast = captured.clone();
@@ -23,7 +23,7 @@ fn rv_battles_replay_and_fast_execution_agree() {
 /// 两个涵虚同时反伤时只反射一次；致死仍能消耗护符。
 #[test]
 fn rv_reflection_chain_stops_and_charms_save_lethal_hits() {
-    let raw = "ReturnVoid@!\n\nReturnVoid@!\n\nseed:double-rv".to_owned();
+    let raw = "ReturnVoid@!\n\nReturnVoid@!\n\nseed:double-rv@!".to_owned();
     let mut r = RuntimeRunner::from_custom_mixed_namerena_raw(raw, default_custom_runtime_import_config().unwrap()).unwrap();
     let rt = r.runtime_mut();
     let ids: Vec<_> = rt.entities.iter().map(|(i, _)| i).collect();
@@ -47,7 +47,7 @@ fn rv_reflection_chain_stops_and_charms_save_lethal_hits() {
 use super::super::*;
 fn battle() -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let r = RuntimeRunner::from_custom_mixed_namerena_raw(
-        "ReturnVoid@!\n\nalpha\n\nseed:rv".to_owned(),
+        "ReturnVoid@!\n\nalpha\n\nseed:rv@!".to_owned(),
         default_custom_runtime_import_config().unwrap(),
     )
     .unwrap();

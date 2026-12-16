@@ -248,6 +248,61 @@ fn prepared_battle_init_split_keeps_group_and_seed_rules() {
 }
 
 #[test]
+fn multiple_seed_lines_are_rejected_by_split_and_runtime_init() {
+    let raw = "left@red\n\nright@blue\nseed:one@!\nseed:two@!";
+    let error = PreparedBattleInit::try_split_namerena_raw(raw.to_owned()).unwrap_err();
+    assert_eq!(error, RuntimeBattleInitError::MultipleSeeds { count: 2 });
+
+    let error = RuntimeRunner::new_from_namerena_raw(raw.to_owned()).unwrap_err();
+    assert!(matches!(
+        error,
+        RuntimeBuildError::Import(CustomRuntimeImportError::BattleInit(RuntimeBattleInitError::MultipleSeeds {
+            count: 2
+        }))
+    ));
+}
+
+#[test]
+fn non_exclamation_seed_like_lines_stay_players_in_runtime_split() {
+    let (groups, seed) = PreparedBattleInit::split_namerena_raw("left@red\n\nright@blue\nseed:one@red".to_owned());
+    assert!(seed.is_empty());
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[1], vec!["right@blue".to_owned(), "seed:one@red".to_owned()]);
+}
+
+#[test]
+fn prepared_runner_rejects_multiple_seed_lines() {
+    let raw_groups = vec![vec!["left@red".to_owned()], vec!["right@blue".to_owned()]];
+    let config = default_custom_runtime_import_config().expect("default runtime profile should build");
+    let prepared = PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(
+        &raw_groups,
+        crate::namerena::eval_name::WIN_RATE_EVAL_RQ,
+        config,
+    )
+    .expect("runtime roster should prepare");
+    let error = prepared.new_with_seed(&["seed:one@!".to_owned(), "seed:two@!".to_owned()]).unwrap_err();
+    assert!(matches!(
+        error,
+        CustomRuntimeImportError::BattleInit(RuntimeBattleInitError::MultipleSeeds { count: 2 })
+    ));
+}
+
+#[test]
+fn explicit_seed_lines_are_not_revalidated_by_format() {
+    let raw_groups = vec![vec!["left@red".to_owned()], vec!["right@blue".to_owned()]];
+    let config = default_custom_runtime_import_config().expect("default runtime profile should build");
+    let prepared = PreparedRuntimeRunner::from_custom_mixed_roster_with_eval_rq(
+        &raw_groups,
+        crate::namerena::eval_name::WIN_RATE_EVAL_RQ,
+        config,
+    )
+    .expect("runtime roster should prepare");
+    prepared
+        .new_with_seed(&["seed:one".to_owned()])
+        .expect("explicit seed material stays supported");
+}
+
+#[test]
 fn prepared_battle_init_reports_entity_count_mismatch() {
     let raw_groups = vec![vec!["left@red".to_owned()], vec!["right@blue".to_owned()]];
     let template = PreparedCombatTemplate::new(vec![PlayerTemplate::new(1, "left", 0, 10, 3)]);

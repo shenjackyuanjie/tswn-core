@@ -118,7 +118,7 @@ fn plain_boss_names_keep_normal_turns() {
 #[test]
 fn plain_entities_never_allocate_boss_runtime_in_boss_battles() {
     let config = default_custom_runtime_import_config().unwrap();
-    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("Squall@!\n\nalice\nbob\n\nseed:1".into(), config).unwrap();
+    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("Squall@!\n\nalice\nbob\n\nseed:1@!".into(), config).unwrap();
     let rt = runner.runtime_mut();
     assert!(rt.has_boss_entities);
     assert!(!rt.squall_bosses.is_empty());
@@ -180,7 +180,7 @@ fn plain_boss_and_squad_names_without_bang_stay_ordinary_players() {
         "菜@ReturnVoid",
     ];
     for name in crate::namerena::BOSS_NAMES.iter().copied().chain(squad_inputs) {
-        let runner = RuntimeRunner::new_from_namerena_raw(format!("{name}\n\nopponent\nseed:1")).unwrap();
+        let runner = RuntimeRunner::new_from_namerena_raw(format!("{name}\n\nopponent\nseed:1@!")).unwrap();
         let rt = runner.runtime();
         assert_eq!(rt.entities.len(), 2, "普通名字 {name} 不应触发小队整队展开");
         assert!(!rt.has_boss_entities, "普通名字 {name} 不应开启 has_boss_entities");
@@ -197,7 +197,7 @@ fn plain_boss_and_squad_names_without_bang_stay_ordinary_players() {
 fn plain_leopard_teammate_is_not_treated_as_boss_summon() {
     let config = default_custom_runtime_import_config().unwrap();
     let mut runner =
-        RuntimeRunner::from_custom_mixed_namerena_raw("TigerStar@!\n猎豹\n\nalpha\nbeta\n\nseed:1".into(), config.clone())
+        RuntimeRunner::from_custom_mixed_namerena_raw("TigerStar@!\n猎豹\n\nalpha\nbeta\n\nseed:1@!".into(), config.clone())
             .unwrap();
     let rt = runner.runtime_mut();
     let tiger = rt
@@ -222,7 +222,7 @@ fn plain_leopard_teammate_is_not_treated_as_boss_summon() {
     );
 
     let mut xjy_runner =
-        RuntimeRunner::from_custom_mixed_namerena_raw("新纪元@!\n猎豹\n\nalpha\n\nseed:1".into(), config).unwrap();
+        RuntimeRunner::from_custom_mixed_namerena_raw("新纪元@!\n猎豹\n\nalpha\n\nseed:1@!".into(), config).unwrap();
     let xjy_rt = xjy_runner.runtime_mut();
     let xjy = xjy_rt
         .entities

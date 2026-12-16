@@ -13,6 +13,16 @@
 
 需要自行管理 seed 行格式、模板复用、生命周期或批量并行策略时，可以使用 `Advanced / Compatibility` 入口。根级 `Runner` / `PreparedRunner` 是底层的执行内核，CLI 战斗经由 `BattleSession` 调用它，胜率与评分接口则直接复用它；数据集生成会在 prepared 阵容上通过 `BattleModelSession` 执行两遍对局并采集状态。分层原因见 [会话设计](../design/battle-session.md)，旧版本替代关系见 [Runtime 迁移指南](../guides/runtime-0.5-migration.md)。
 
+原始输入中的 seed 行只接受完整格式 `seed:<非空字符串>@!`（前缀区分大小写，
+seed 值不能为空，也不能包含 `@` 或 `+`），且每条输入最多一条。`seed:` 开头但
+战队名不是 `!`（例如 `seed:demo@red`）、缺少 `@!` 或带武器分隔符的行按普通玩家
+解析，不参与 seed 提取。`NamerenaInput::parse` / `from_raw_groups` 遇到多条 seed
+时返回 `PlayerSpecError::MultipleSeeds`；Runtime 构造与
+`try_split_namerena_into_groups` 拒绝多条 seed 并返回
+`RuntimeBattleInitError::MultipleSeeds`。需要明确校验时使用严格拆分入口；底层
+`split_namerena_into_groups` 仍保留原有返回形态，供调用方自行处理拆分结果。详见
+[从名字到角色](../core-guide/name-to-player.md#文本里的三种关系)。
+
 两条执行路径的判胜实现不同：`run_until_winner` 走 `sync_winner`（全量扫描实体表），`run_to_completion` / `run_to_completion_prevalidated` 走 `sync_winner_from_alive_views`（只读存活视图）。两者结论必须一致；语义、历史缺陷与回归测试见[判胜语义](../mechanics/winner.md)。任何入口都不要用 `alive_group_count()` 判断胜负；它保留 legacy 计数语义，参与多人目标选择与死亡行动者的 post-action 提前退出。
 
 ## 会话与结果

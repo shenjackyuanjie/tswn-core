@@ -1,5 +1,9 @@
 # 更新日志
 
+## 未发布
+
+- raw 文本构造与胜率/分组胜率等 C ABI 入口改用严格 seed 拆分：只有 `seed:<非空字符串>@!` 行被识别为 seed，且最多一条；多条 seed 返回 `TSWN_ERR_RUNNER`，战队名不是 `!` 的 `seed:` 开头行按普通玩家处理。
+
 ## [0.8.0] - 2026-12-08
 
 - 新增 `tswn_rank_distribution_json` 和 `tswn_rank_distribution_json_with_eval_rq`。返回的 JSON 按输入顺序列出所有队伍的各名次场数和百分比，并给出总场数和未决场数。调用方使用 `tswn_str_free` 释放结果。

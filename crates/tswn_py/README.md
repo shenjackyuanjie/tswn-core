@@ -127,6 +127,11 @@ overlay = tswn_py.to_diy("mario@red+fire", minions=True)
 
 `Runner`、`PreparedRunner`、RC4 与基础 `win_rate` 是 Advanced API。`PreparedRunner.eval_rq` 在创建时固定；`win_rate(..., eval_rq=...)` 只能省略或传入该相同值。
 
+原始输入中的 seed 行只接受完整格式 `seed:<非空字符串>@!`，且每条输入最多一条；
+`seed:demo@red` 等战队名不是 `!` 的行按普通玩家解析。需要显式捕获多条 seed 错误时
+使用 `Runner.try_split_namerena_into_groups(raw)`（多条时抛出 `RunnerError`）；
+`Runner.split_namerena_into_groups(raw)` 保留原有返回形态以兼容调用方。
+
 ### 直播回放辅助
 
 `Runner` 提供面向服务端直播/回放的高层接口：

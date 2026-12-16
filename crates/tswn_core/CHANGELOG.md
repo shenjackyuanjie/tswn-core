@@ -2,6 +2,14 @@
 
 ## 未发布
 
+### 输入与 seed 校验
+
+- `NamerenaInput` / `PlayerSpec` 只把完整一行 `seed:<非空字符串>@!` 识别为 seed；前缀区分大小写，seed 值不能为空且不能包含 `@` 或 `+`。缺少 `@!`、战队名不是 `!`（包括无 `@!` 后缀）或带武器分隔符的 `seed:` 开头行按普通玩家解析，不再进入 seed 列表或标记为 `PlayerClass::Seed`。
+- 每条输入最多一条合法 seed。`NamerenaInput::parse` / `from_raw_groups` 返回 `PlayerSpecError::MultipleSeeds`；`RuntimeRunner` / `PreparedRuntimeRunner` 初始化入口返回 `RuntimeBattleInitError::MultipleSeeds`（通过 `CustomRuntimeImportError::BattleInit` 包装），不再静默去重或忽略多余 seed。
+- 新增 `PreparedBattleInit::try_split_namerena_raw` 与 `RuntimeRunner::try_split_namerena_into_groups`；CLI 战斗、胜率摘要/评分、排名分布、Python/WASM/C ABI 等需要完整校验的入口改用严格拆分。底层 `split_namerena_into_groups` 保留原有返回形态以维持兼容性。
+- `ScoreTestSession` 改用同一 seed 判定：只有完整 seed 行会被拒绝，`seed:demo@red` 等战队名不是 `!` 的行按普通名字接受。
+- 回归测试覆盖严格格式识别、非 `!` 战队普通玩家、seed 值含 `+`/`@` 边界、多条 seed 在 `NamerenaInput`、Runtime 与 prepared runner 入口的明确错误。
+
 ### 联合评分与战斗循环
 
 - `tswn-cli namer-pf` 和 `cli_api::namer_pf` 可将 `pp/pd`、`qp/qd` 分别配对，按数字陪测编号复用组队升级前的名字基数和技能排列。各项仍独立构建阵容、推进战斗随机流和计分，不减少场数。单项和不适用的输入仍独立运行；调试日志可能交错，省去的计算不再打印。

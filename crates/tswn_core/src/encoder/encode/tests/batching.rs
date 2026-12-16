@@ -123,7 +123,7 @@ fn out_of_range_encode_does_not_modify_batch() {
 
 #[test]
 fn reused_slot_does_not_keep_stale_values() {
-    let mut rich = battle_state(8);
+    let mut rich = battle_state(16);
     rich.entities[0].runtime.protect_to = Some(rich.entities[1].id);
     rich.entities[0].runtime.hide = Some(crate::runtime::entity::HideRuntime {
         level: 2,

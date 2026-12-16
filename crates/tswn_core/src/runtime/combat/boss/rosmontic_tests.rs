@@ -3,7 +3,7 @@
 use super::super::*;
 fn battle(name: &str) -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let config = default_custom_runtime_import_config().unwrap();
-    let runner = RuntimeRunner::from_custom_mixed_namerena_raw(format!("{name}@!\n\nalpha\n\nseed:2"), config).unwrap();
+    let runner = RuntimeRunner::from_custom_mixed_namerena_raw(format!("{name}@!\n\nalpha\n\nseed:2@!"), config).unwrap();
     let boss = runner.runtime().entities.iter().find(|(_, e)| e.template.name == name).unwrap().0;
     let enemy = runner.runtime().entities.iter().find(|(_, e)| e.template.name == "alpha").unwrap().0;
     (runner, boss, enemy)
@@ -184,7 +184,7 @@ fn rin_immunity_also_covers_attacks_that_skip_dodge() {
 #[test]
 fn transformed_rumia_reflects_a_rumia_attack_only_once() {
     let config = default_custom_runtime_import_config().unwrap();
-    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("rumia@!\n\nrumia@!\n\nseed:2".into(), config).unwrap();
+    let mut runner = RuntimeRunner::from_custom_mixed_namerena_raw("rumia@!\n\nrumia@!\n\nseed:2@!".into(), config).unwrap();
     let rt = runner.runtime_mut();
     let (attacker, target) = {
         let mut bosses = rt.entities.iter().map(|(idx, _)| idx);

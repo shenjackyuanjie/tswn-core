@@ -18,7 +18,7 @@ mod seed;
 #[cfg(test)]
 mod tests;
 
-/// 对局初始化失败：单个玩家构造错误，或准备好的实体数与 Runtime 不一致。
+/// 对局初始化失败：单个玩家构造错误、seed 行数量超过一条，或准备好的实体数与 Runtime 不一致。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuntimeBattleInitError {
     Player {
@@ -30,6 +30,9 @@ pub enum RuntimeBattleInitError {
     EntityCountMismatch {
         prepared: usize,
         runtime: usize,
+    },
+    MultipleSeeds {
+        count: usize,
     },
 }
 
@@ -52,6 +55,7 @@ impl std::fmt::Display for RuntimeBattleInitError {
                     "runtime battle init entity count mismatch: prepared={prepared}, runtime={runtime}"
                 )
             }
+            Self::MultipleSeeds { count } => write!(f, "multiple seed lines are not allowed: found {count}"),
         }
     }
 }

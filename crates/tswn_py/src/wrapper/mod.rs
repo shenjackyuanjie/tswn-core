@@ -82,6 +82,13 @@ impl PyRunner {
         Runner::split_namerena_into_groups(raw_str)
     }
 
+    /// 校验原始文本并拆分分组；多条 seed 行会抛出 RunnerError。
+    #[staticmethod]
+    fn try_split_namerena_into_groups(raw_str: String) -> PyResult<(Vec<Vec<String>>, Vec<String>)> {
+        let split = Runner::try_split_namerena_into_groups(raw_str).map_err(error::PyRunnerError::new)?;
+        Ok(split)
+    }
+
     #[staticmethod]
     /// 由分组与 seed 构造 Runner。
     fn new_from_groups_with_seed(groups: Vec<Vec<String>>, seed: Vec<String>) -> PyResult<Self> {

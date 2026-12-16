@@ -2,6 +2,9 @@ use super::*;
 
 impl PreparedBattleInit {
     /// 把 namerena 原始文本拆成输入分组与 seed 行：空行分队，纯 seed 组并入相邻队伍。
+    ///
+    /// 只有 `seed:<非空字符串>@!` 形式的行会被视为 seed；其他 `seed:` 开头的行
+    /// 留在玩家组中。这里保留全部合法 seed 行，数量校验由构造入口执行。
     pub fn split_namerena_raw(raw_input: String) -> (Vec<Vec<String>>, Vec<String>) {
         let raw_input = raw_input.replace("\r\n", "\n").replace('\r', "\n");
         let mut lines = raw_input.split('\n').map(trim_js_line_end).map(str::to_owned).collect::<Vec<_>>();
@@ -59,6 +62,21 @@ impl PreparedBattleInit {
         (groups, seed)
     }
 
+    /// 校验显式传入的 seed 行最多一条；多条时返回明确的初始化错误。
+    pub fn validate_seed_lines(seed: &[String]) -> Result<(), RuntimeBattleInitError> {
+        if seed.len() > 1 {
+            return Err(RuntimeBattleInitError::MultipleSeeds { count: seed.len() });
+        }
+        Ok(())
+    }
+
+    /// 与 [`Self::split_namerena_raw`] 相同，但拒绝输入中出现多条合法 seed 行。
+    pub fn try_split_namerena_raw(raw_input: String) -> Result<(Vec<Vec<String>>, Vec<String>), RuntimeBattleInitError> {
+        let split = Self::split_namerena_raw(raw_input);
+        Self::validate_seed_lines(&split.1)?;
+        Ok(split)
+    }
+
     /// 用默认 eval_rq 从原始分组构造完整初始状态。
     pub fn from_groups(
         raw_groups: &[Vec<String>],
@@ -75,6 +93,7 @@ impl PreparedBattleInit {
         eval_rq: f64,
         registry: &ExtensionRegistry,
     ) -> Result<Self, RuntimeBattleInitError> {
+        Self::validate_seed_lines(seed)?;
         Ok(PreparedBattleRoster::from_groups_with_eval_rq(raw_groups, eval_rq, registry)?.with_seed(seed))
     }
 

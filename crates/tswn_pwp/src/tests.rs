@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 fn args(root: &std::path::Path) -> GenerateArgs {
     let input = root.join("case.txt");
-    fs::write(&input, "left@red\nfriend@red\n\nright@blue\n\nthird@green\nseed:ignored").unwrap();
+    fs::write(&input, "left@red\nfriend@red\n\nright@blue\n\nthird@green\nseed:ignored@!").unwrap();
     GenerateArgs {
         input: Some(input),
         names: None,

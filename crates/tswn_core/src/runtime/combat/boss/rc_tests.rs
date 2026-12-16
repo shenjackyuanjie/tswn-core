@@ -5,7 +5,7 @@ use super::super::*;
 
 fn battle() -> (RuntimeRunner, EntityIdx, EntityIdx) {
     let r = RuntimeRunner::from_custom_mixed_namerena_raw(
-        "rc@!\n\nalpha\n\nseed:rc-test".to_owned(),
+        "rc@!\n\nalpha\n\nseed:rc-test@!".to_owned(),
         default_custom_runtime_import_config().unwrap(),
     )
     .unwrap();
@@ -346,7 +346,7 @@ fn rc_small_fire_disperse_and_poison_damage_follow_retaliation_rules() {
 #[test]
 fn rc_battles_match_captured_and_fast_execution() {
     for seed in [1, 19, 37] {
-        let raw = format!("rc@!\n\nalpha\nbeta\ngamma\n\nseed:{seed}");
+        let raw = format!("rc@!\n\nalpha\nbeta\ngamma\n\nseed:{seed}@!");
         let config = default_custom_runtime_import_config().unwrap();
         let mut captured = RuntimeRunner::from_custom_mixed_namerena_raw(raw.clone(), config.clone()).unwrap();
         let mut fast = captured.clone();

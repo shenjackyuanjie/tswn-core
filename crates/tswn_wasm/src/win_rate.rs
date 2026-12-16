@@ -43,7 +43,8 @@ fn build_prepared_runner(raw_input: String, eval_rq: f64) -> WasmResult<Prepared
         return Err(invalid_input("rawInput is empty"));
     }
 
-    let (groups, _) = Runner::split_namerena_into_groups(raw_input);
+    let (groups, _) = Runner::try_split_namerena_into_groups(raw_input)
+        .map_err(|error| invalid_input(error.to_string()))?;
     let group_count = groups.iter().filter(|group| !group.is_empty()).count();
     if group_count < 2 {
         return Err(win_rate_invalid_groups());

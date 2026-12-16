@@ -66,8 +66,9 @@ pub struct RuntimeCompletionSummary {
 /// 模板本身不随战斗改变，不记录之前局的胜者、召唤物或随机流位置。
 /// 准备输入须至少含一个非 seed 玩家；空阵容没有可用的初始化密钥，不属于此入口的支持域。
 ///
-/// seed 是完整文本材料，常用形式为 `seed:值@!`。初始化将它与玩家身份键排序去重，
-/// 用回车连接后派生随机流；空 seed 仍由阵容决定随机流，重复材料或材料排列不改变密钥。
+/// raw 输入中的 seed 行必须是 `seed:<非空字符串>@!`，且最多一条；显式 seed 列表也最多一条。
+/// 初始化将它与玩家身份键排序去重，用回车连接后派生随机流；空 seed 仍由阵容决定随机流，
+/// 重复材料或材料排列不改变密钥。
 /// 对局内随机方法和实体遍历顺序仍参与确定性契约，不能仅凭相同 seed 跨规则版本复现。
 #[derive(Debug, Clone)]
 pub struct PreparedRuntimeRunner {
@@ -746,6 +747,7 @@ impl PreparedRuntimeRunner {
     /// 创建不会推进战斗。seed 只改变初始化随机流、行动顺序、运行时队伍编号与初始移动点，
     /// 阵容身份及名字评估口径沿用准备模板；输入组索引仍用于关联原始队伍。
     pub fn new_with_seed(&self, seed: &[String]) -> Result<RuntimeRunner, CustomRuntimeImportError> {
+        PreparedBattleInit::validate_seed_lines(seed)?;
         let mut runner = self.new_reusable_runner();
         self.reset_with_seed(&mut runner, seed)?;
         Ok(runner)
@@ -767,6 +769,7 @@ impl PreparedRuntimeRunner {
     /// `runner` 应来自此模板；注册表、handler 与模板配置不在此入口重装，调用方
     /// 不应替换它们。失败不保证保留旧对局，调用方可从模板重新创建 runner。
     pub fn reset_with_seed(&self, runner: &mut RuntimeRunner, seed: &[String]) -> Result<(), CustomRuntimeImportError> {
+        PreparedBattleInit::validate_seed_lines(seed)?;
         self.reset_with_seed_state(runner, |roster, state| roster.refill_seed_state(seed, state))
     }
 
@@ -822,6 +825,7 @@ impl PreparedRuntimeRunner {
         seed: &[String],
         eval_rq: f64,
     ) -> Result<(), CustomRuntimeImportError> {
+        PreparedBattleInit::validate_seed_lines(seed)?;
         let battle_roster = PreparedBattleRoster::from_groups_with_eval_rq_and_skill_import(
             raw_groups,
             eval_rq,
@@ -845,6 +849,7 @@ impl PreparedRuntimeRunner {
         seed: &[String],
         eval_rq: f64,
     ) -> Result<(), CustomRuntimeImportError> {
+        PreparedBattleInit::validate_seed_lines(seed)?;
         assert_eq!(
             skill_buffers.len(),
             profile_player_ids.len(),

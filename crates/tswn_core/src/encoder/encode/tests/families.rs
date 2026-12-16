@@ -395,13 +395,16 @@ fn skill_bearing_battles_encode_end_to_end() {
     // 覆盖火焰/治疗/幻影/毒/冰/急速/魅惑/诅咒/保护/强化/反射/铁壁/分身/召唤/复活等技能，
     // 让状态载荷、幻影与蓝图在真实对局里被编码。
     let pools = [
-        "mario@red+fire\nluigi@red+heal\n\npeach@blue+shadow\nbowser@blue+poison\nseed:s1",
-        "a@red+ice\nb@red+haste\n\nc@blue+charm\nd@blue+curse\nseed:s2",
-        "e@red+protect\nf@red+upgrade\n\ng@blue+reflect\nh@blue+iron\nseed:s3",
-        "i@red+clone\nj@red+shadow\n\nk@blue+summon\nl@blue+revive\nseed:s4",
-        "m@red+charge\nn@red+accumulate\n\no@blue+hide\np@blue+assassinate\nseed:s5",
+        "mario@red+fire\nluigi@red+heal\n\npeach@blue+shadow\nbowser@blue+poison\nseed:s1@!",
+        "a@red+ice\nb@red+haste\n\nc@blue+charm\nd@blue+curse\nseed:s2@!",
+        "e@red+protect\nf@red+upgrade\n\ng@blue+reflect\nh@blue+iron\nseed:s3@!",
+        "i@red+clone\nj@red+shadow\n\nk@blue+summon\nl@blue+revive\nseed:s4@!",
+        "m@red+charge\nn@red+accumulate\n\no@blue+hide\np@blue+assassinate\nseed:s5@!",
         // 武器修正会使部分对局提前收尾，另加一局实际包含分身的普通对局保留覆盖。
         "Charlie\nJohnny\n\nAlice\nBob",
+        "mario@red+fire\nluigi@red+heal\n\npeach@blue+shadow\nbowser@blue+poison\nseed:s1-extra@!",
+        "a@red+ice\nb@red+haste\n\nc@blue+charm\nd@blue+curse\nseed:s2-extra@!",
+        "e@red+protect\nf@red+upgrade\n\ng@blue+reflect\nh@blue+iron\nseed:s3-extra@!",
     ];
     let encoder = encoder();
     let mut frames = 0;

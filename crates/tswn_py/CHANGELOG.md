@@ -1,5 +1,10 @@
 # 更新日志
 
+## 未发布
+
+- 新增 `Runner.try_split_namerena_into_groups(raw)`：返回 `(groups, seed)`，多条合法 seed 行会抛出 `RunnerError`；原有 `Runner.split_namerena_into_groups(raw)` 保留兼容返回形态。顶层胜率、评分和排名等 raw 输入入口遵循 core 的严格 seed 校验。
+- seed 格式与错误约定见 [从名字到角色](../../docs/core-guide/name-to-player.md#文本里的三种关系)。
+
 ## [0.7.0] - 2026-12-08
 
 - 新增 `tswn_py.rank_distribution(raw, n, eval_rq=None, thread=0)`，返回 `RankDistribution` 对象。`counts[i][r]` 和 `percentages[i][r]` 分别给出输入下标为 `i` 的队伍取得第 `r + 1` 名的场数和百分比。

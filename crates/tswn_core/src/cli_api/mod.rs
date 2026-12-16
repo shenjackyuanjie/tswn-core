@@ -409,7 +409,8 @@ pub struct BatchSummary {
 /// → `WinRateResult`（公共 DTO，把 timing 拍平成两个纳秒字段）。
 pub fn win_rate_summary(raw: &str, n: usize, eval_rq: Option<f64>, thread: u32) -> CliApiResult<WinRateResult> {
     let eval_rq = eval_rq.unwrap_or(eval_name::WIN_RATE_EVAL_RQ);
-    let groups = RuntimeRunner::split_namerena_into_groups(raw.to_owned()).0;
+    let (groups, _) =
+        RuntimeRunner::try_split_namerena_into_groups(raw.to_owned()).map_err(|error| invalid_input(error.to_string()))?;
     ensure_win_rate_group_count(&groups)?;
     runtime_groups_win_rate_timed(&groups, n.max(1), eval_rq, thread)
         .map(Into::into)
@@ -451,7 +452,8 @@ pub fn group_win_rate_summary(
 /// 对第一组名字计算所选 profile 模式的万分制评分。
 pub fn score(raw: &str, n: usize, mode: &str, eval_rq: Option<f64>, thread: u32) -> CliApiResult<ScoreResult> {
     let score_mode = parse_score_mode(mode)?;
-    let (groups, _) = RuntimeRunner::split_namerena_into_groups(raw.to_owned());
+    let (groups, _) =
+        RuntimeRunner::try_split_namerena_into_groups(raw.to_owned()).map_err(|error| invalid_input(error.to_string()))?;
     let target_group = groups.into_iter().next().unwrap_or_default();
     if target_group.is_empty() {
         return Err(invalid_input("score requires at least one player"));

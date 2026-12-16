@@ -8,7 +8,7 @@ use crate::runtime::RuntimeRunner;
 
 /// 构造固定输入（带 seed）的测试 runner。
 fn runner() -> RuntimeRunner {
-    RuntimeRunner::new_from_namerena_raw("private-left@red\n\nprivate-right@blue\nseed:private-seed".into()).unwrap()
+    RuntimeRunner::new_from_namerena_raw("private-left@red\n\nprivate-right@blue\nseed:private-seed@!".into()).unwrap()
 }
 
 /// 跑若干回合后的状态；召唤/分身类 build 会带来更多实体与蓝图。

@@ -178,8 +178,8 @@ mod tests {
     use super::*;
     #[test]
     fn split_key_preserves_boundaries_and_ignores_order_and_seed() {
-        let first = case("a".into(), "a\nb\n\nc\nseed:one".into()).unwrap();
-        let reordered = case("b".into(), "seed:two\nc\n\nb\na".into()).unwrap();
+        let first = case("a".into(), "a\nb\n\nc\nseed:one@!".into()).unwrap();
+        let reordered = case("b".into(), "seed:two@!\nc\n\nb\na".into()).unwrap();
         assert_eq!(first.matchup_id, reordered.matchup_id);
         assert_ne!(first.matchup_id, case("c".into(), "a\n\nb\nc".into()).unwrap().matchup_id);
         assert_ne!(
@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn ffa_and_long_ignored_seed_follow_engine_input_rules() {
-        let input = case("ffa".into(), format!("a\rb\rseed:{}\r", "x".repeat(1000))).unwrap();
+        let input = case("ffa".into(), format!("a\rb\rseed:{}@!\r", "x".repeat(1000))).unwrap();
         assert_eq!(input.groups, vec![vec!["a"], vec!["b"]]);
         assert_eq!(input.matchup_id, case("other".into(), "b\n\na\n".into()).unwrap().matchup_id);
     }
