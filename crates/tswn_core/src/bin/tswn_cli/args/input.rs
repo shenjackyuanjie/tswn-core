@@ -13,6 +13,10 @@ use std::path::{Path, PathBuf};
 
 use clap::CommandFactory;
 use clap::error::ErrorKind;
+pub use tswn_core::cli_api::{
+    parse_group_lines as parse_plus_separated_groups, parse_line_list, parse_player_groups_with_labels,
+};
+use tswn_core::namerena::normalize_player_member;
 use tswn_core::text_input::{decode_utf8_lines, read_text_file};
 
 use super::cli::Cli;
@@ -118,32 +122,6 @@ pub fn parse_to_diy_file_names(content: &str) -> Result<Vec<String>, clap::Error
     }
 }
 
-/// 解析“每个非空行是一项”的纯行列表。
-pub fn parse_line_list(content: &str) -> Vec<String> {
-    content
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(ToOwned::to_owned)
-        .collect()
-}
-
-/// 解析“每个非空行都是一个 `+` 分隔组”的文件内容。
-///
-/// 返回转换后的 namerena 组字符串列表，组内成员之间用 `\n` 分隔。
-/// 这是 `bench batch-rate` / `bench pair` 的靶子列表和部分玩家列表的标准格式。
-/// `double_plus=true` 时组内分隔符改成 `++`，避免拆开名字里的 `+diy[...]` /
-/// `+ol:...`。
-pub fn parse_plus_separated_groups(content: &str, double_plus: bool) -> Vec<String> {
-    let separator = if double_plus { "++" } else { "+" };
-    content
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(|line| parse_group_line(line, separator))
-        .collect()
-}
-
 /// 解析 `namer-pf --metric` 的单项规格。
 ///
 /// 语法为 `NAME[:MIN_SCREEN[:FILE[:MIN_FILE]]]`，空段表示跳过该可选项，
@@ -239,10 +217,9 @@ pub fn parse_factored_target_groups(content: &str) -> Result<(Vec<String>, Vec<f
         for player in players {
             let name = player
                 .as_str()
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
+                .and_then(normalize_player_member)
                 .ok_or_else(|| cli_error(format!("带权靶子 targets[{index}].players 不能为空或包含空名字")))?;
-            names.push(name.to_string());
+            names.push(name.into_owned());
         }
         if names.is_empty() {
             return Err(cli_error(format!("带权靶子 targets[{index}].players 不能为空")));
@@ -257,13 +234,7 @@ pub fn parse_factored_target_groups(content: &str) -> Result<(Vec<String>, Vec<f
 ///
 /// 输入中每个非空行是一队；默认队内用 `+` 分隔，`double_plus=true` 时改用 `++` 分隔。
 pub fn parse_win_rate_teams(content: &str, double_plus: bool) -> Result<(String, String), clap::Error> {
-    let separator = if double_plus { "++" } else { "+" };
-    let teams = content
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(|line| parse_group_line(line, separator))
-        .collect::<Vec<_>>();
+    let teams = parse_plus_separated_groups(content, double_plus);
 
     match teams.as_slice() {
         [team1, team2] => Ok((team1.clone(), team2.clone())),
@@ -274,27 +245,22 @@ pub fn parse_win_rate_teams(content: &str, double_plus: bool) -> Result<(String,
     }
 }
 
-/// 与 `parse_plus_separated_groups` 相同，但会额外保留每行原始文本作为展示标签。
-///
-/// `double_plus=true` 时，组内分隔符改成 `++`，用来避免把玩家名字里的 `+diy[...]`
-/// 或 `+ol:...` 误切开。返回的 groups 与 labels 等长，展示标签保留去除首尾空白后的整行文本。
-pub fn parse_player_groups_with_labels(content: &str, double_plus: bool) -> (Vec<String>, Vec<String>) {
-    let mut groups = Vec::new();
-    let mut labels = Vec::new();
-    let separator = if double_plus { "++" } else { "+" };
-    for line in content.lines().map(str::trim).filter(|line| !line.is_empty()) {
-        labels.push(line.to_string());
-        groups.push(parse_group_line(line, separator));
-    }
-    (groups, labels)
-}
-
-/// 把一行按分隔符拆出的成员 trim 后用换行连接，转为单组多行文本。
-fn parse_group_line(line: &str, separator: &str) -> String { line.split(separator).map(str::trim).collect::<Vec<_>>().join("\n") }
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invisible_team_members_are_cleaned_before_counting_and_labeling() {
+        let raw = "\u{2028}@ali\u{200b}ce+\u{2060}+  @bob@red\r\nse\u{200b}ed:7@!\n\u{2800}\ncarol";
+        let (groups, labels) = parse_player_groups_with_labels(raw, false);
+        assert_eq!(groups, ["alice\nbob@red", "carol"]);
+        assert_eq!(labels, ["alice+bob@red", "carol"]);
+        assert_eq!(
+            parse_win_rate_teams(raw, false).unwrap(),
+            (groups[0].clone(), groups[1].clone())
+        );
+        assert!(parse_factored_target_groups("[[targets]]\nfactor = 1\nplayers = [\"\u{200b}\"]").is_err());
+    }
 
     #[test]
     fn player_groups_default_split_uses_single_plus() {

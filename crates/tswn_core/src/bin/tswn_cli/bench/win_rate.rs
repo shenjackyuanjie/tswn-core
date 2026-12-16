@@ -39,12 +39,13 @@ pub fn run_benchmark(
     perf: bool,
     buckets_step: Option<usize>,
 ) {
-    let raw = raw.trim();
-    let (groups, _) = RuntimeRunner::split_namerena_into_groups(raw.to_owned());
-    let group_count = groups.iter().filter(|g| !g.is_empty()).count();
-    match group_count {
-        0 => eprintln!("benchmark: 输入为空或无有效玩家"),
-        1 => run_bench_score(&groups_to_raw(&groups), n, mode, threads, perf, buckets_step),
+    let (groups, _) = match RuntimeRunner::try_split_namerena_roster(raw.to_owned()) {
+        Ok(split) => split,
+        Err(error) => return eprintln!("benchmark: {error}"),
+    };
+    match groups.as_slice() {
+        [] => eprintln!("benchmark: 输入为空或无有效玩家"),
+        [team] => run_bench_score(team, n, mode, threads, perf, buckets_step),
         _ => run_bench_win_rate(&groups_to_raw(&groups), n, mode, threads, WIN_RATE_EVAL_RQ, perf, buckets_step),
     }
 }
@@ -169,7 +170,21 @@ pub fn bench_win_rate_summary(
     eval_rq: f64,
     timed: bool,
 ) -> BenchSummary {
-    let (groups, _) = RuntimeRunner::split_namerena_into_groups(raw.to_string());
+    let groups = match RuntimeRunner::try_split_namerena_roster(raw.to_owned()) {
+        Ok((groups, _)) if groups.len() >= 2 => groups,
+        result => {
+            match result {
+                Err(err) => eprintln!("执行胜率测试失败: {err}"),
+                Ok(_) => eprintln!("执行胜率测试失败: 至少需要两支非空队伍"),
+            }
+            return BenchSummary {
+                wins: 0,
+                total: 0,
+                timing: WinRateTiming::default(),
+                elapsed: Duration::default(),
+            };
+        }
+    };
     let started_at = Instant::now();
 
     let thread = match mode {

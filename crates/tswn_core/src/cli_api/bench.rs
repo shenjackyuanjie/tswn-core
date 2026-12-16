@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use crate::namerena::{is_seed_line, normalized_namerena_lines, raw_namerena_to_id_name};
 use crate::win_rate::WinRateTiming;
 
 use super::{BatchSummary, CliApiResult, PairRateEntry, PairRateResult};
@@ -126,11 +127,10 @@ pub fn pair_rate_for_player(
 }
 
 /// 返回对阵中第一个重复出现的归一化玩家名。
-fn first_duplicate_name_in_matchup(groups: &[&str]) -> Option<String> {
+pub fn first_duplicate_name_in_matchup(groups: &[&str]) -> Option<String> {
     let mut seen = HashSet::new();
     for group in groups {
-        for name in group.lines().map(str::trim).filter(|line| !line.is_empty()) {
-            let id_name = crate::namerena::raw_namerena_to_id_name(name);
+        for id_name in group_player_ids(group) {
             if !seen.insert(id_name.clone()) {
                 return Some(id_name);
             }
@@ -140,23 +140,26 @@ fn first_duplicate_name_in_matchup(groups: &[&str]) -> Option<String> {
 }
 
 /// 判断两组文本的玩家集合是否相同：归一化后排序比较。
-fn groups_have_same_players(left: &str, right: &str) -> bool {
-    let mut left = group_player_ids(left);
-    let mut right = group_player_ids(right);
-    left.sort_unstable();
-    right.sort_unstable();
-    left == right
+pub fn groups_have_same_players(left: &str, right: &str) -> bool {
+    let left = normalized_group_players(left);
+    !left.is_empty() && left == normalized_group_players(right)
 }
 
-/// 把组文本转换为归一化玩家 id 列表。
-fn group_player_ids(group: &str) -> Vec<String> {
-    group
-        .lines()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(crate::namerena::raw_namerena_to_id_name)
-        .collect()
+/// 返回排序后的玩家身份，供带权对局预先缓存，重复成员的数量参与比较。
+pub fn normalized_group_players(group: &str) -> Vec<String> {
+    let mut players = group_player_ids(group);
+    players.sort_unstable();
+    players
 }
+
+/// 与开局共用缩进、空行和 seed 规则，防止在重名检查时把阵营标题误当成玩家。
+fn group_members(group: &str) -> impl Iterator<Item = String> {
+    normalized_namerena_lines(group)
+        .into_iter()
+        .filter(|line| !line.is_empty() && !is_seed_line(line))
+}
+
+fn group_player_ids(group: &str) -> Vec<String> { group_members(group).map(|name| raw_namerena_to_id_name(&name)).collect() }
 
 /// 选手与队友共用：一组输入里的每个成员单独导出成 `+ol`。
 ///
@@ -172,9 +175,9 @@ fn member_to_ol(raw: &str) -> CliApiResult<String> {
 
 /// 把组文本整体转换为 ol 格式多行文本。
 fn group_to_ol(group: &str) -> CliApiResult<String> {
-    group
-        .lines()
-        .map(member_to_ol)
-        .collect::<CliApiResult<Vec<_>>>()
-        .map(|members| members.join("\n"))
+    let members = group_members(group).map(|name| member_to_ol(&name)).collect::<CliApiResult<Vec<_>>>()?;
+    if members.is_empty() {
+        return Err(super::invalid_input("pair_rate requires at least one player per group"));
+    }
+    Ok(members.join("\n"))
 }

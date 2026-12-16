@@ -371,7 +371,7 @@ impl RuntimeRunner {
         eval_rq: f64,
         config: CustomRuntimeImportConfig<'_>,
     ) -> Result<Self, CustomRuntimeImportError> {
-        let (raw_groups, seed) = PreparedBattleInit::split_namerena_raw(raw_input);
+        let (raw_groups, seed) = Self::try_split_namerena_roster(raw_input)?;
         let mut runner = Self::from_custom_mixed_roster(&raw_groups, config)?;
         let init = PreparedBattleInit::from_groups_with_eval_rq(&raw_groups, &seed, eval_rq, &runner.runtime.registry)?;
         runner.input_groups = init.input_groups().to_vec();

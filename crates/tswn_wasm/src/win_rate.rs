@@ -39,14 +39,12 @@ impl RankDistributionSession {
 
 /// 校验输入并构建预备 runner：至少需要两支非空队伍。
 fn build_prepared_runner(raw_input: String, eval_rq: f64) -> WasmResult<PreparedRuntimeRunner> {
-    if raw_input.trim().is_empty() {
+    let (groups, _) = Runner::try_split_namerena_roster(raw_input).map_err(|error| invalid_input(error.to_string()))?;
+    if groups.is_empty() {
         return Err(invalid_input("rawInput is empty"));
     }
 
-    let (groups, _) = Runner::try_split_namerena_into_groups(raw_input)
-        .map_err(|error| invalid_input(error.to_string()))?;
-    let group_count = groups.iter().filter(|group| !group.is_empty()).count();
-    if group_count < 2 {
+    if groups.len() < 2 {
         return Err(win_rate_invalid_groups());
     }
 

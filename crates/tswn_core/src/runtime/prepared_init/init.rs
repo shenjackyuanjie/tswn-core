@@ -6,60 +6,7 @@ impl PreparedBattleInit {
     /// 只有 `seed:<非空字符串>@!` 形式的行会被视为 seed；其他 `seed:` 开头的行
     /// 留在玩家组中。这里保留全部合法 seed 行，数量校验由构造入口执行。
     pub fn split_namerena_raw(raw_input: String) -> (Vec<Vec<String>>, Vec<String>) {
-        let raw_input = raw_input.replace("\r\n", "\n").replace('\r', "\n");
-        let mut lines = raw_input.split('\n').map(trim_js_line_end).map(str::to_owned).collect::<Vec<_>>();
-        while lines.last().is_some_and(|line| line.is_empty()) {
-            lines.pop();
-        }
-
-        let seed = lines.iter().filter(|line| is_seed_line(line)).cloned().collect::<Vec<_>>();
-        if !lines.iter().any(|line| line.is_empty()) {
-            return (lines.into_iter().map(|line| vec![line]).collect(), seed);
-        }
-
-        let mut groups = Vec::new();
-        let mut current_group = Vec::new();
-        for line in lines {
-            if line.is_empty() {
-                if !current_group.is_empty() {
-                    groups.push(std::mem::take(&mut current_group));
-                }
-            } else {
-                current_group.push(line);
-            }
-        }
-        if !current_group.is_empty() {
-            groups.push(current_group);
-        }
-
-        let is_seed_only = |group: &Vec<String>| !group.is_empty() && group.iter().all(|name| is_seed_line(name));
-        let mut index = 0;
-        while index < groups.len() {
-            if !is_seed_only(&groups[index]) {
-                index += 1;
-                continue;
-            }
-
-            let previous = (0..index).rev().find(|candidate| !is_seed_only(&groups[*candidate]));
-            let next = ((index + 1)..groups.len()).find(|candidate| !is_seed_only(&groups[*candidate]));
-            let Some(target_index) = previous.or(next) else {
-                index += 1;
-                continue;
-            };
-
-            let seed_group = groups.remove(index);
-            if target_index < index {
-                groups[target_index].extend(seed_group);
-                index = target_index + 1;
-            } else {
-                let adjusted = target_index - 1;
-                let mut merged = seed_group;
-                merged.extend(groups[adjusted].clone());
-                groups[adjusted] = merged;
-                index = adjusted + 1;
-            }
-        }
-        (groups, seed)
+        crate::namerena::NamerenaInput::split_raw(&raw_input)
     }
 
     /// 校验显式传入的 seed 行最多一条；多条时返回明确的初始化错误。
@@ -667,6 +614,9 @@ impl PreparedBattleInit {
         for raw in raw_groups.iter().flatten().filter(|raw| !is_seed_line(raw)) {
             let name = &mut names[index];
             raw_namerena_to_id_name_into(raw, name);
+            if name.is_empty() {
+                continue;
+            }
             if let Some(combat_identity) = boss_combat_identity_override(name) {
                 name.replace_range(.., combat_identity);
             }
@@ -679,7 +629,12 @@ impl PreparedBattleInit {
 
     pub fn refill_rc4_key_with_seed(base_names_sorted: &[String], seed: &[String], output: &mut String) {
         output.clear();
-        if seed.is_empty() {
+        // 绑定和复用会话可直接传入 seed，不一定经过文本拆分；清洗后再参与排序与去重。
+        let single = match seed {
+            [raw] => Some(normalize_player_line(raw)),
+            _ => None,
+        };
+        if seed.is_empty() || single.as_deref() == Some("") {
             for (index, name) in base_names_sorted.iter().enumerate() {
                 if index > 0 {
                     output.push('\r');
@@ -689,11 +644,11 @@ impl PreparedBattleInit {
             return;
         }
 
-        if let [seed_name] = seed {
+        if let Some(seed_name) = single.as_deref() {
             let mut first = true;
             let mut seed_written = false;
             for name in base_names_sorted {
-                if !seed_written && seed_name < name {
+                if !seed_written && seed_name < name.as_str() {
                     Self::push_rc4_key_name(output, &mut first, seed_name);
                     seed_written = true;
                 } else if seed_name == name {
@@ -707,14 +662,18 @@ impl PreparedBattleInit {
             return;
         }
 
-        let mut names = base_names_sorted.iter().chain(seed).collect::<smallvec::SmallVec<[&String; 8]>>();
+        let mut names = base_names_sorted
+            .iter()
+            .map(|name| std::borrow::Cow::Borrowed(name.as_str()))
+            .chain(seed.iter().map(|name| normalize_player_line(name)).filter(|name| !name.is_empty()))
+            .collect::<smallvec::SmallVec<[_; 8]>>();
         names.sort_unstable();
         names.dedup();
         for (index, name) in names.into_iter().enumerate() {
             if index > 0 {
                 output.push('\r');
             }
-            output.push_str(name);
+            output.push_str(&name);
         }
     }
 

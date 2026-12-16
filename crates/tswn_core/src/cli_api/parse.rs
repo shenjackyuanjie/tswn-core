@@ -1,7 +1,7 @@
 use crate::namerena::{
     BuiltinSkillRef, MinionKind, NamerenaInput, PreparedMinionBlueprint, PreparedPlayer, PreparedRoster, SkillBoost,
     SkillEntrySpec, SkillLoadoutSpec, classified_player_skill_name_for_export, classified_summon_minion_skill_name_for_export,
-    skill_name_for_export,
+    normalize_player_line, normalize_player_member, skill_name_for_export,
 };
 
 use super::CliApiResult;
@@ -29,9 +29,7 @@ pub fn export_player_with_separator(raw: &str, old: bool, minions: bool, separat
 
 /// 把 raw 输入解析为多个 to-diy 组：显式 `++` 或整组都带队伍名时按 `+` 拆分，否则整行视为单个玩家。
 fn parse_to_diy_groups(raw: &str) -> Vec<Vec<String>> {
-    raw.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
+    raw.split(['\r', '\n'])
         .map(|line| {
             let parsed = parse_plus_group_line(line);
             let explicit_double_plus = has_double_plus_outside_quotes(line);
@@ -39,9 +37,10 @@ fn parse_to_diy_groups(raw: &str) -> Vec<Vec<String>> {
             if explicit_double_plus || unambiguous_teamed_group {
                 parsed
             } else {
-                vec![line.to_owned()]
+                normalize_player_member(line).map(|member| vec![member.into_owned()]).unwrap_or_default()
             }
         })
+        .filter(|group| !group.is_empty())
         .collect()
 }
 
@@ -319,56 +318,61 @@ fn minion_to_json(blueprint: &PreparedMinionBlueprint) -> String {
     format!("{{{}}}", fields.join(","))
 }
 
-/// 把 raw 按非空行解析为多个 `+` 分组，空组过滤。
+/// 命配组合每行独立；在识别 overlay 之前清洗，再剔除无名成员、seed 和空组。
 pub fn parse_plus_separated_groups(raw: &str) -> Vec<Vec<String>> {
-    raw.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
+    raw.split(['\r', '\n'])
         .map(parse_plus_group_line)
         .filter(|group| !group.is_empty())
         .collect()
 }
 
-/// 解析单行 `+` 分组：引号内与 diy/ol 后缀中的 `+` 不当分隔符。
+/// 解析单行 `+` 分组：完整引号片段与 diy/ol 后缀中的 `+` 不当分隔符。
+/// 普通名字内部的双引号本身是身份的一部分，不能吞掉后续成员。
 fn parse_plus_group_line(line: &str) -> Vec<String> {
     let mut group = Vec::new();
-    let mut current = String::new();
+    let mut start = 0;
     let mut idx = 0usize;
+    let mut quoted = false;
+    let mut escaped = false;
 
     while idx < line.len() {
-        let rest = &line[idx..];
-        if rest.starts_with('+') {
-            let after_plus = &line[idx + 1..];
-            if let Some(overlay_end) = overlay_suffix_end(after_plus) {
-                current.push('+');
-                current.push_str(&after_plus[..overlay_end]);
-                idx += 1 + overlay_end;
-                continue;
+        // 仅在 ASCII 加号处切片，避免在每个 UTF-8 字符上构造临时字符串。
+        let byte = line.as_bytes()[idx];
+        if escaped {
+            escaped = false;
+        } else if quoted && byte == b'\\' {
+            escaped = true;
+        } else if byte == b'"' && (quoted || idx == start && line[idx + 1..].contains('"')) {
+            quoted = !quoted;
+        } else if !quoted && byte == b'+' {
+            // 覆盖配置与前一个成员一起清洗，配置里的加号（如 7+7 或 1e+2）不是分隔符。
+            if let Some(end) = overlay_suffix_end(&line[idx + 1..]) {
+                idx += end;
+            } else {
+                push_group_segment(&mut group, &line[start..idx]);
+                start = idx + 1;
             }
-
-            push_group_segment(&mut group, &mut current);
-            idx += 1;
-            continue;
         }
-
-        let ch = rest.chars().next().expect("slice should contain a character");
-        current.push(ch);
-        idx += ch.len_utf8();
+        idx += 1;
     }
 
-    push_group_segment(&mut group, &mut current);
+    push_group_segment(&mut group, &line[start..]);
     group
 }
 
 /// 定位 `ol:` / `diy[...]` 后缀的结束位置，供分组切分时跳过。
 fn overlay_suffix_end(rest: &str) -> Option<usize> {
-    if rest.starts_with("ol:") {
-        let mut idx = 3usize;
-        skip_ascii_ws(rest, &mut idx);
-        return consume_balanced_ascii(rest, idx, b'{', b'}');
+    // 只看本段的前缀。若清洗整行，后续成员的行首标记和评分控制符会丢失。
+    let open = rest.find(['+', '{', '['])?;
+    if rest.as_bytes()[open] == b'+' {
+        return None;
     }
-    if rest.starts_with("diy[") {
-        let mut idx = consume_balanced_ascii(rest, 3, b'[', b']')?;
+    let prefix = normalize_player_line(&rest[..open]);
+    if prefix == "ol:" {
+        return consume_balanced_ascii(rest, open, b'{', b'}');
+    }
+    if prefix == "diy" {
+        let mut idx = consume_balanced_ascii(rest, open, b'[', b']')?;
         skip_ascii_ws(rest, &mut idx);
         if rest.as_bytes().get(idx).copied() == Some(b'{') {
             idx = consume_balanced_ascii(rest, idx, b'{', b'}')?;
@@ -430,13 +434,11 @@ fn consume_balanced_ascii(raw: &str, start: usize, open: u8, close: u8) -> Optio
     None
 }
 
-/// 把累积片段 trim 后追加到组并清空缓冲；空片段忽略。
-fn push_group_segment(group: &mut Vec<String>, current: &mut String) {
-    let trimmed = current.trim();
-    if !trimmed.is_empty() {
-        group.push(trimmed.to_string());
+/// 各成员独立清洗，避免误删后续成员的前导标记及评分阵营。
+fn push_group_segment(group: &mut Vec<String>, raw: &str) {
+    if let Some(segment) = normalize_player_member(raw) {
+        group.push(segment.into_owned());
     }
-    current.clear();
 }
 
 #[cfg(test)]
@@ -597,6 +599,29 @@ mod tests {
         let roster = PreparedRoster::build(&input, crate::namerena::eval_name::DEFAULT_EVAL_RQ).unwrap();
         let error = crate::cli_api::to_diy_prepared(&roster.players[0], true, true).unwrap_err();
         assert_eq!(error.code(), crate::cli_api::CliApiErrorCode::InvalidInput);
+    }
+
+    #[test]
+    fn invisible_each_score_member_has_its_own_prefix_and_profile_marker() {
+        let raw = "alice+\u{2028}@bob@red+user@\x02\rcarol+\"x+y\"";
+        assert_eq!(
+            parse_plus_separated_groups(raw),
+            [vec!["alice", "bob@red", "user@\x02"], vec!["carol", "\"x+y\""]]
+        );
+        let raw = "J\"x+o\u{2060}l:{\"power\":1e+2,\"text\":\"a+b\"}+\u{2028}@bob";
+        assert_eq!(
+            parse_plus_separated_groups(raw),
+            [vec![r#"J"x+ol:{"power":1e+2,"text":"a+b"}"#, "bob"]]
+        );
+    }
+
+    #[test]
+    fn invisible_namer_pf_cleans_labels_and_detects_overlay_before_splitting() {
+        let raw = "\u{2028}@al\u{200b}ice+o\u{2060}l:{\"skills\":{\"fire\":\"40+30\"}}+\u{200b}+  @bob@red\n\u{200b}seed:1@!";
+        assert_eq!(
+            parse_plus_separated_groups(raw),
+            [vec![r#"alice+ol:{"skills":{"fire":"40+30"}}"#, "bob@red"]]
+        );
     }
 
     #[test]

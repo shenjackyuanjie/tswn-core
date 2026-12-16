@@ -1,28 +1,12 @@
-//! 输入文本解析工具。
-//!
-//! 将多行文本解析为玩家列表（`parse_line_list`）、加号分组（`parse_plus_separated_groups`）、
-//! 带标签的玩家分组（`parse_player_groups_with_labels`）等格式，供各工具后端调用。
-
-use std::collections::HashSet;
+//! 桌面端与 CLI 共用名单、分组和重名检查，避免显示标签与实际参与对局的身份不一致。
 
 use serde::Deserialize;
-use tswn_core::namerena::{PlayerOverlay, raw_namerena_to_id_name};
-
-/// 把文本逐行去空白解析为非空行列表。
-pub fn parse_line_list(content: &str) -> Vec<String> {
-    content
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(ToOwned::to_owned)
-        .collect()
-}
-
-/// 按分隔符（+ 或 ++）解析靶子分组。
-pub fn parse_target_groups(content: &str, double_plus: bool) -> Vec<String> {
-    let separator = if double_plus { "++" } else { "+" };
-    parse_separated_groups(content, separator)
-}
+#[cfg(test)]
+pub use tswn_core::cli_api::groups_have_same_players;
+pub use tswn_core::cli_api::{
+    first_duplicate_name_in_matchup, normalized_group_players, parse_group_lines as parse_target_groups, parse_line_list,
+    parse_player_groups_with_labels, parse_plus_separated_groups as parse_namer_pf_groups,
+};
 
 #[derive(Debug, Deserialize)]
 /// 带权靶子 TOML 的顶层结构。
@@ -50,8 +34,8 @@ pub fn parse_factored_target_groups(content: &str) -> Result<(Vec<String>, Vec<f
         if !target.factor.is_finite() || target.factor <= 0.0 {
             return Err(format!("带权靶子 targets[{}].factor 必须是有限正数。", index));
         }
-        let players = target.players.into_iter().map(|player| player.trim().to_string()).collect::<Vec<_>>();
-        if players.is_empty() || players.iter().any(String::is_empty) {
+        let players = tswn_core::namerena::normalize_player_group(&target.players);
+        if players.is_empty() || players.len() != target.players.len() {
             return Err(format!("带权靶子 targets[{}].players 不能为空或包含空名字。", index));
         }
         groups.push(players.join("\n"));
@@ -60,129 +44,29 @@ pub fn parse_factored_target_groups(content: &str) -> Result<(Vec<String>, Vec<f
     Ok((groups, factors))
 }
 
-/// 按分隔符把每行拆成一组，成员以换行连接。
-fn parse_separated_groups(content: &str, separator: &str) -> Vec<String> {
-    content
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(|line| line.split(separator).map(str::trim).collect::<Vec<_>>().join("\n"))
-        .collect()
-}
-
-/// 解析玩家分组，并保留原始行作为展示标签。
-pub fn parse_player_groups_with_labels(content: &str, double_plus: bool) -> (Vec<String>, Vec<String>) {
-    let mut groups = Vec::new();
-    let mut labels = Vec::new();
-    for line in content.lines().map(str::trim).filter(|line| !line.is_empty()) {
-        labels.push(line.to_string());
-        let separator = if double_plus { "++" } else { "+" };
-        groups.push(line.split(separator).map(str::trim).collect::<Vec<_>>().join("\n"));
-    }
-    (groups, labels)
-}
-
-/// 解析 namer-pf 输入：每行一个分组，成员为名字列表。
-pub fn parse_namer_pf_groups(raw: &str) -> Vec<Vec<String>> {
-    raw.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(parse_namer_pf_group_line)
-        .filter(|group| !group.is_empty())
-        .collect()
-}
-
-/// 返回对局中第一个重复出现的名字（按 id 归一化）；无重复返回 None。
-pub fn first_duplicate_name_in_matchup(groups: &[&str]) -> Option<String> {
-    let mut seen = HashSet::new();
-    for group in groups {
-        for name in group.lines().map(str::trim).filter(|line| !line.is_empty()) {
-            let id_name = raw_namerena_to_id_name(name);
-            if !seen.insert(id_name.clone()) {
-                return Some(id_name);
-            }
-        }
-    }
-    None
-}
-
-/// 判断两组文本的玩家集合是否相同（测试辅助）。
-#[cfg(test)]
-pub fn groups_have_same_players(left: &str, right: &str) -> bool {
-    normalized_group_players(left) == normalized_group_players(right)
-}
-
-/// 把分组规范化为排序后的玩家标识列表，用于镜像判定。
-pub fn normalized_group_players(group: &str) -> Vec<String> {
-    let mut players: Vec<_> = group
-        .lines()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(raw_namerena_to_id_name)
-        .collect();
-    players.sort_unstable();
-    players
-}
-
-/// 解析 namer-pf 的一行分组：行内覆盖层并入前一成员。
-fn parse_namer_pf_group_line(line: &str) -> Vec<String> {
-    let mut group: Vec<String> = Vec::new();
-    for segment in split_plus_outside_quotes(line) {
-        let segment = segment.trim();
-        if segment.is_empty() {
-            continue;
-        }
-        if PlayerOverlay::parse_inline(segment).is_some()
-            && let Some(previous) = group.last_mut()
-        {
-            previous.push('+');
-            previous.push_str(segment);
-            continue;
-        }
-        group.push(segment.to_string());
-    }
-    group
-}
-
-/// 按 + 拆分，但跳过引号字符串内的 +。
-fn split_plus_outside_quotes(raw: &str) -> Vec<String> {
-    let mut segments = Vec::new();
-    let mut current = String::new();
-    let mut in_string = false;
-    let mut escaped = false;
-
-    for ch in raw.chars() {
-        if in_string {
-            current.push(ch);
-            if escaped {
-                escaped = false;
-                continue;
-            }
-            match ch {
-                '\\' => escaped = true,
-                '"' => in_string = false,
-                _ => {}
-            }
-        } else if ch == '+' {
-            segments.push(std::mem::take(&mut current));
-        } else {
-            current.push(ch);
-            if ch == '"' {
-                in_string = true;
-            }
-        }
-    }
-
-    segments.push(current);
-    segments
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
         groups_have_same_players, parse_factored_target_groups, parse_namer_pf_groups, parse_player_groups_with_labels,
         parse_target_groups,
     };
+
+    #[test]
+    fn invisible_desktop_lists_use_actual_members_and_labels() {
+        let raw = "\u{2028}@al\u{200b}ice+\u{2060}+  @bob@red\r\nse\u{200b}ed:7@!\n\u{2800}\ncarol";
+        let (groups, labels) = parse_player_groups_with_labels(raw, false);
+        assert_eq!(groups, ["alice\nbob@red", "carol"]);
+        assert_eq!(labels, ["alice+bob@red", "carol"]);
+        assert_eq!(parse_target_groups(raw, false), groups);
+        assert_eq!(parse_namer_pf_groups(raw), [vec!["alice", "bob@red"], vec!["carol"]]);
+        assert_eq!(super::parse_line_list("\u{200b}\r\u{2028}@a\r\nb"), ["a", "b"]);
+        assert!(parse_factored_target_groups("[[targets]]\nfactor = 1\nplayers = [\"\u{200b}\"]").is_err());
+        assert!(groups_have_same_players("red\n  @a\nseed:7@!", "a@red"));
+        assert_eq!(
+            super::first_duplicate_name_in_matchup(&["red\n  @a", "a@red"]),
+            Some("a@red".into())
+        );
+    }
 
     #[test]
     fn namer_pf_keeps_overlay_suffix() {

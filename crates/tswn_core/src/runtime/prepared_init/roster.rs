@@ -327,6 +327,10 @@ impl PreparedBattleRoster {
                 groups.push(group);
             }
         }
+        // 即便调用方传入了 seed，预构建模板也要先用无 seed 状态初始化，不能把空密钥交给 RC4。
+        if groups.is_empty() {
+            return Err(RuntimeBattleInitError::EmptyRoster);
+        }
         let input = crate::namerena::NamerenaInput {
             groups,
             seed: Vec::new(),

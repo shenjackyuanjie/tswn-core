@@ -33,7 +33,9 @@ impl BattleDriver {
     /// 从 namerena 文本构建驱动：校验输入非空、`max_rounds` 为正、`eval_rq` 有限，
     /// 解析队伍与 seed 后构造 `RuntimeRunner`。
     pub fn from_raw(raw: &str, options: BattleOptions) -> CliApiResult<Self> {
-        if raw.trim().is_empty() {
+        let (groups, seed) =
+            RuntimeRunner::try_split_namerena_roster(raw.to_owned()).map_err(|e| invalid_input(e.to_string()))?;
+        if groups.is_empty() {
             return Err(invalid_input("raw_input is empty"));
         }
         if options.max_rounds == 0 {
@@ -42,7 +44,6 @@ impl BattleDriver {
         if !options.eval_rq.is_finite() {
             return Err(CliApiError::InvalidArgument("battle eval_rq must be finite".into()));
         }
-        let (groups, seed) = RuntimeRunner::split_namerena_into_groups(raw.to_owned());
         let runner = RuntimeRunner::new_from_groups_with_options(&groups, &seed, options.eval_rq, options.team_upgrades)
             .map_err(|e| CliApiError::RunnerInit(e.to_string()))?;
         Self::new(runner, options.max_rounds)

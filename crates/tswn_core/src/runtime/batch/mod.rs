@@ -584,12 +584,15 @@ impl ScoreMatchGroups {
         let mut profile_slots = Vec::with_capacity(profile_count);
 
         if !target_group.is_empty() {
-            let mut target_team = target_group.iter().take(tracked_targets).cloned().collect::<Vec<_>>();
-            if target_group.len() == 1 {
-                target_team.push(String::with_capacity(modifier.len() + 24));
-                profile_slots.push((0, target_team.len() - 1));
+            // 陪测人数由原始队形决定，但实体编号必须按小队展开、去重后的真实人数计算。
+            groups.push(target_group[..tracked_targets].to_vec());
+            if let std::borrow::Cow::Owned(expanded) = crate::namerena::expand_boss_squads(&groups) {
+                groups = expanded;
             }
-            groups.push(target_team);
+            if target_group.len() == 1 {
+                profile_slots.push((0, groups[0].len()));
+                groups[0].push(String::with_capacity(modifier.len() + 24));
+            }
 
             let mut profile_team = Vec::with_capacity(profile_count - usize::from(target_group.len() == 1));
             for _ in profile_slots.len()..profile_count {

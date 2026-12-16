@@ -12,6 +12,8 @@ pub fn runtime_score_suite(
     eval_rq: f64,
     thread: u32,
 ) -> Vec<Result<RuntimeBatchSummary, RuntimeBatchError>> {
+    let normalized = crate::namerena::normalize_player_group(base_group);
+    let base_group = normalized.as_ref();
     let doubled = std::cell::LazyCell::new(|| [base_group, base_group].concat());
     let mut results = Vec::with_capacity(modes.len());
     while let Some((&(modifier, duplicate), rest)) = modes.split_first() {
@@ -49,6 +51,8 @@ pub fn run_score_range<const TIMED: bool>(
     eval_rq: f64,
     thread: u32,
 ) -> Result<RuntimeBatchSummary, RuntimeBatchError> {
+    let normalized = crate::namerena::normalize_player_group(targets);
+    let targets = normalized.as_ref();
     let prepared = prepare_score_batch(targets, modifier, eval_rq)?;
     let suite = PreparedScoreSuite {
         primary: (targets, &prepared),
@@ -197,6 +201,15 @@ mod tests {
             }
             let reference = runtime_score(&group, modifier, n, WIN_RATE_EVAL_RQ, 1);
             assert_eq!(result.map(counts), reference.map(counts), "{group:?}, {modifier:?}, n={n}");
+        }
+    }
+
+    #[test]
+    fn invisible_boss_alias_cannot_shift_profile_ids_after_squad_deduplication() {
+        let group = ["f\u{200b}ox@!", "fox1@!", "fox2@!", "fox3@!", "fox4@!"].map(str::to_owned);
+        for result in runtime_score_suite(&group, &ALL, 3, WIN_RATE_EVAL_RQ, 1) {
+            let result = result.unwrap();
+            assert_eq!((result.total, result.errors), (3, 0));
         }
     }
 

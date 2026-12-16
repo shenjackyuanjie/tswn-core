@@ -1,4 +1,4 @@
-use crate::namerena::{eval_name::WIN_RATE_EVAL_RQ, is_seed_line};
+use crate::namerena::eval_name::WIN_RATE_EVAL_RQ;
 use crate::runtime::{
     PreparedRuntimeRunner, RankCounts, RuntimeRunner, default_custom_runtime_import_config, prepared_rank_counts,
 };
@@ -28,12 +28,8 @@ pub struct RankDistributionSession {
 impl RankDistributionSession {
     /// 输入按普通对局规则分队，采样使用固定阵容胜率的 seed 序列。
     pub fn new(raw: &str, eval_rq: Option<f64>) -> CliApiResult<Self> {
-        let (mut teams, _) =
-            RuntimeRunner::try_split_namerena_into_groups(raw.to_owned()).map_err(|error| invalid_input(error.to_string()))?;
-        for team in &mut teams {
-            team.retain(|name| !is_seed_line(name));
-        }
-        teams.retain(|team| !team.is_empty());
+        let (teams, _) =
+            RuntimeRunner::try_split_namerena_roster(raw.to_owned()).map_err(|error| invalid_input(error.to_string()))?;
         ensure_win_rate_group_count(&teams)?;
         let config = default_custom_runtime_import_config().map_err(default_custom_runtime_profile_error)?;
         let prepared =
@@ -123,5 +119,19 @@ mod tests {
         assert_eq!((empty.total, empty.unresolved), (0, 0));
         assert_eq!(empty.counts, [[0, 0], [0, 0]]);
         assert_eq!(empty.percentages, [[0.0, 0.0], [0.0, 0.0]]);
+    }
+
+    #[test]
+    fn invisible_seed_is_not_a_team_or_score_target() {
+        use super::super::{score, win_rate_summary};
+
+        let seed = "\u{200b}se\u{2060}ed:7@!";
+        let raw = format!("{seed}\n甲");
+        assert!(rank_distribution(&raw, 1, None, 1).is_err());
+        assert!(win_rate_summary(&raw, 1, None, 1).is_err());
+        assert!(score(seed, 1, "normal", None, 1).is_err());
+        let actual = score(&raw, 64, "normal", None, 1).unwrap();
+        let expected = score("甲", 64, "normal", None, 1).unwrap();
+        assert_eq!((actual.wins, actual.total, actual.errors), (expected.wins, 64, 0));
     }
 }

@@ -62,15 +62,16 @@ const SKILL_NAMES: [&str; 40] = [
 /// 只接受一个原始名字：空输入、多行输入、`+diy` / `+ol` / 武器后缀以及非普通
 /// 名字都会返回错误文本，由调用方决定如何呈现（CLI 打到 stderr，GUI 打到日志）。
 pub fn run_base(raw: &str) -> Result<String, String> {
-    let raw = raw.trim();
-    if raw.is_empty() {
-        return Err("base 需要一个名字。".to_string());
-    }
-    if raw.lines().filter(|line| !line.trim().is_empty()).count() != 1 {
+    let mut lines = raw
+        .split(['\r', '\n'])
+        .map(tswn_core::namerena::normalize_player_line)
+        .filter(|line| !line.is_empty());
+    let raw = lines.next().ok_or_else(|| "base 需要一个名字。".to_string())?;
+    if lines.next().is_some() {
         return Err("base 一次只支持一个名字（避免刷屏）。".to_string());
     }
 
-    let spec = PlayerSpec::parse(raw).map_err(|err| format!("名字解析失败: {err}"))?;
+    let spec = PlayerSpec::parse(&raw).map_err(|err| format!("名字解析失败: {err}"))?;
     if spec.overlay.is_some() || spec.weapon.is_some() {
         return Err("base 只支持原始名字，不支持 +diy / +ol / 武器后缀。".to_string());
     }
@@ -78,7 +79,7 @@ pub fn run_base(raw: &str) -> Result<String, String> {
         return Err("base 只支持普通名字。".to_string());
     }
 
-    let input = NamerenaInput::from_raw_groups(&[vec![raw.to_owned()]]).map_err(|err| format!("构建输入失败: {err}"))?;
+    let input = NamerenaInput::from_raw_groups(&[vec![raw.into_owned()]]).map_err(|err| format!("构建输入失败: {err}"))?;
     let roster = match PreparedRoster::build(&input, DEFAULT_EVAL_RQ) {
         Ok(roster) => roster,
         Err(error) => match error {},
@@ -243,6 +244,13 @@ HP: 327 / 349
 #15 空技能";
 
         assert_eq!(run_base("霸绩往官脸瞒烤@Hell").expect("base should run"), expected);
+    }
+
+    #[test]
+    fn invisible_base_keeps_the_same_identity_as_battle() {
+        assert_eq!(run_base("\u{2028}@al\u{200b}ice@red").unwrap(), run_base("alice@red").unwrap());
+        assert!(run_base("a\rb").is_err());
+        assert!(run_base("\u{200b}").is_err());
     }
 
     #[test]

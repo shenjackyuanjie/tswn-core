@@ -99,8 +99,7 @@ fn name_to_icon_rgba(name: String) -> Vec<u8> { tswn_core::namerena::icon_render
 #[pyfunction(signature = (raw, n, eval_rq=None, thread=0))]
 fn win_rate(raw: String, n: usize, eval_rq: Option<f64>, thread: u32) -> PyResult<f64> {
     let eval_rq = eval_rq.unwrap_or(tswn_core::namerena::eval_name::WIN_RATE_EVAL_RQ);
-    let (groups, _) = Runner::try_split_namerena_into_groups(raw)
-        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    let (groups, _) = Runner::try_split_namerena_roster(raw).map_err(|error| PyValueError::new_err(error.to_string()))?;
     ensure_win_rate_group_count(&groups)?;
     let prepared = Runner::prepare_groups_with_eval_rq(&groups, eval_rq).map_err(wrapper::error::PyRunnerError::new)?;
     run_prepared_win_rate(&prepared, n, thread)

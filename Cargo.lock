@@ -4483,6 +4483,7 @@ dependencies = [
  "sha2",
  "smallvec",
  "toml",
+ "unicode-properties",
 ]
 
 [[package]]

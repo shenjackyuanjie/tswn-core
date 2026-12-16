@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- `win_rate` 按[清洗后的玩家名单](../../docs/reference/namerena-input.md)校验队伍数量。仅有一个玩家和一条 seed 时，不再误判为两队。
 - 新增 `Runner.try_split_namerena_into_groups(raw)`：返回 `(groups, seed)`，多条合法 seed 行会抛出 `RunnerError`；原有 `Runner.split_namerena_into_groups(raw)` 保留兼容返回形态。顶层胜率、评分和排名等 raw 输入入口遵循 core 的严格 seed 校验。
 - seed 格式与错误约定见 [从名字到角色](../../docs/core-guide/name-to-player.md#文本里的三种关系)。
 

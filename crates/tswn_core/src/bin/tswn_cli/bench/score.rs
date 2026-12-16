@@ -12,10 +12,10 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use tswn_core::bench_sched::{low_accuracy_outer_workers, run_outer_parallel_ordered};
+use tswn_core::cli_api::parse_plus_separated_groups;
 use tswn_core::namerena::eval_name::WIN_RATE_EVAL_RQ;
 use tswn_core::runtime::{
-    RuntimeBatchSummary, RuntimeRunner, runtime_score, runtime_score_range, runtime_score_range_timed, runtime_score_suite,
-    runtime_score_timed,
+    RuntimeBatchSummary, runtime_score, runtime_score_range, runtime_score_range_timed, runtime_score_suite, runtime_score_timed,
 };
 use tswn_core::win_rate::WinRateTiming;
 
@@ -27,15 +27,13 @@ use super::skill_board::{SkillBoardConfig, evaluate_skill_board};
 
 /// 标准 score benchmark 入口，同时输出普通评分与 `!评分`。
 pub fn run_bench_score(
-    raw: &str,
+    target_group: &[String],
     n: usize,
     mode: BenchThreadMode,
     threads: Option<usize>,
     perf: bool,
     buckets_step: Option<usize>,
 ) {
-    let (groups, _) = RuntimeRunner::split_namerena_into_groups(raw.to_string());
-    let target_group = groups.into_iter().next().unwrap_or_default();
     let target_count = target_group.len();
     if target_count == 0 {
         eprintln!("评分: 无目标玩家");
@@ -48,9 +46,9 @@ pub fn run_bench_score(
 
     print!("[普通评分] ");
     let normal = if let Some(step) = buckets_step.filter(|step| *step > 0) {
-        run_bench_score_with_bucket_output(&target_group, "\u{0002}", n, step, perf)
+        run_bench_score_with_bucket_output(target_group, "\u{0002}", n, step, perf)
     } else {
-        run_bench_score_inner(&target_group, "\u{0002}", n, mode, threads, WIN_RATE_EVAL_RQ, perf)
+        run_bench_score_inner(target_group, "\u{0002}", n, mode, threads, WIN_RATE_EVAL_RQ, perf)
     };
     let ns = normal.wins as f64 * 10_000.0 / normal.total.max(1) as f64;
     println!("普通评分: {:.0} / 10000  ({}/{})", ns, normal.wins, normal.total);
@@ -60,9 +58,9 @@ pub fn run_bench_score(
 
     print!("[!评分]    ");
     let bang = if let Some(step) = buckets_step.filter(|step| *step > 0) {
-        run_bench_score_with_bucket_output(&target_group, "!", n, step, perf)
+        run_bench_score_with_bucket_output(target_group, "!", n, step, perf)
     } else {
-        run_bench_score_inner(&target_group, "!", n, mode, threads, WIN_RATE_EVAL_RQ, perf)
+        run_bench_score_inner(target_group, "!", n, mode, threads, WIN_RATE_EVAL_RQ, perf)
     };
     let bs = bang.wins as f64 * 10_000.0 / bang.total.max(1) as f64;
     println!("!评分:     {:.0} / 10000  ({}/{})", bs, bang.wins, bang.total);
@@ -442,128 +440,6 @@ fn create_output_file(path: &Path) -> Result<fs::File, String> {
         fs::create_dir_all(parent).map_err(|err| format!("创建输出目录失败: {}: {err}", parent.display()))?;
     }
     fs::File::create(path).map_err(|err| format!("打开输出文件失败: {}: {err}", path.display()))
-}
-
-/// 解析 `namer-pf` 每行一组、组内 `+` 分隔的输入。
-fn parse_plus_separated_groups(raw: &str) -> Vec<Vec<String>> {
-    raw.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(parse_namer_pf_group_line)
-        .filter(|group| !group.is_empty())
-        .collect()
-}
-
-/// 解析 `namer-pf` 的单行组输入，并保留 overlay 后缀。
-fn parse_namer_pf_group_line(line: &str) -> Vec<String> {
-    let mut group: Vec<String> = Vec::new();
-    let mut current = String::new();
-    let mut idx = 0usize;
-
-    while idx < line.len() {
-        let rest = &line[idx..];
-        if rest.starts_with('+') {
-            let after_plus = &line[idx + 1..];
-            if let Some(overlay_end) = overlay_suffix_end(after_plus) {
-                current.push('+');
-                current.push_str(&after_plus[..overlay_end]);
-                idx += 1 + overlay_end;
-                continue;
-            }
-
-            push_namer_pf_segment(&mut group, &mut current);
-            idx += 1;
-            continue;
-        }
-
-        let ch = rest.chars().next().expect("rest should contain a char");
-        current.push(ch);
-        idx += ch.len_utf8();
-    }
-    push_namer_pf_segment(&mut group, &mut current);
-
-    group
-}
-
-/// 把当前累积片段 trim 后追加到组列表并清空缓冲；空片段忽略。
-fn push_namer_pf_segment(group: &mut Vec<String>, current: &mut String) {
-    let segment = current.trim();
-    if !segment.is_empty() {
-        group.push(segment.to_string());
-    }
-    current.clear();
-}
-
-/// 如果 `raw` 是紧跟在 `+` 后面的 overlay 后缀，返回该 overlay 的结束 byte index。
-fn overlay_suffix_end(raw: &str) -> Option<usize> {
-    if raw.starts_with("ol:") {
-        let mut idx = 3usize;
-        skip_ascii_ws(raw, &mut idx);
-        return consume_balanced_ascii(raw, idx, b'{', b'}');
-    }
-
-    if raw.starts_with("diy[") {
-        let mut idx = consume_balanced_ascii(raw, 3, b'[', b']')?;
-        skip_ascii_ws(raw, &mut idx);
-        if raw.as_bytes().get(idx).copied() == Some(b'{') {
-            idx = consume_balanced_ascii(raw, idx, b'{', b'}')?;
-        }
-        return Some(idx);
-    }
-
-    None
-}
-
-/// 把索引向后跳过连续的 ASCII 空白字符。
-fn skip_ascii_ws(raw: &str, idx: &mut usize) {
-    let bytes = raw.as_bytes();
-    while *idx < bytes.len() && bytes[*idx].is_ascii_whitespace() {
-        *idx += 1;
-    }
-}
-
-/// 从 start 处消费一对平衡定界符（跳过字符串与转义），返回定界符结束后的索引；起始字符不匹配返回 None。
-fn consume_balanced_ascii(raw: &str, start: usize, open: u8, close: u8) -> Option<usize> {
-    let bytes = raw.as_bytes();
-    if bytes.get(start).copied() != Some(open) {
-        return None;
-    }
-
-    let mut depth = 0usize;
-    let mut in_string = false;
-    let mut escaped = false;
-    let mut idx = start;
-
-    while idx < bytes.len() {
-        let byte = bytes[idx];
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else {
-                match byte {
-                    b'\\' => escaped = true,
-                    b'"' => in_string = false,
-                    _ => {}
-                }
-            }
-        } else {
-            match byte {
-                b'"' => in_string = true,
-                b if b == open => depth += 1,
-                b if b == close => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        return Some(idx + 1);
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        idx += 1;
-    }
-
-    None
 }
 
 #[cfg(test)]

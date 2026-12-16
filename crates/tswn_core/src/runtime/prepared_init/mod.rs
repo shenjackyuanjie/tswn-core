@@ -7,7 +7,7 @@
 use super::*;
 use crate::namerena::{
     PlayerStats, RINICK_MODIFIER_BOSS_ALIAS, SAITAMA_RETIREMENT_WINNER, boss_combat_identity_override, is_seed_line,
-    raw_namerena_to_id_name_into, trim_js_line_end,
+    normalize_player_line, raw_namerena_to_id_name_into,
 };
 use crate::rc4::Rc4KeySchedulePrefix;
 use crate::runtime::entity::ScoreCloneSkillBoostPlan;
@@ -18,9 +18,10 @@ mod seed;
 #[cfg(test)]
 mod tests;
 
-/// 对局初始化失败：单个玩家构造错误、seed 行数量超过一条，或准备好的实体数与 Runtime 不一致。
+/// 对局初始化失败：清洗后没有玩家、单个玩家构造错误、seed 行数量超过一条，或准备好的实体数与 Runtime 不一致。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuntimeBattleInitError {
+    EmptyRoster,
     Player {
         team_index: usize,
         player_index: usize,
@@ -40,6 +41,7 @@ impl std::fmt::Display for RuntimeBattleInitError {
     /// 显示初始化错误：区分具体玩家构造失败与准备/运行实体数不匹配两类。
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::EmptyRoster => f.write_str("battle requires at least one named player"),
             Self::Player {
                 team_index,
                 player_index,

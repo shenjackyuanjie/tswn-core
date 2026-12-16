@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::{BATCH_MAX_ROUNDS, ScoreMatchGroups, js_score_targets_per_round};
+use super::{BATCH_MAX_ROUNDS, ScoreMatchGroups};
 use crate::namerena::eval_name::WIN_RATE_EVAL_RQ;
-use crate::namerena::{is_seed_line, trim_js_line_end};
+use crate::namerena::{is_seed_line, normalized_namerena_lines};
 use crate::runtime::{PreparedRuntimeRunner, RunUpdate, RuntimeRunner, default_custom_runtime_import_config};
 
 /// 评分测试会话的错误：输入非法、runner 初始化失败与运行时推进失败三类。
@@ -74,13 +74,14 @@ pub struct ScoreTestSession {
 impl ScoreTestSession {
     /// 接收剥掉网页指令后的单队文本。强化仅切换陪测 profile 的修饰符。
     pub fn new(raw: &str, enhanced: bool) -> Result<Self, ScoreTestError> {
-        let raw = raw.replace("\r\n", "\n").replace('\r', "\n");
-        let targets = raw.trim().lines().map(trim_js_line_end).map(str::to_owned).collect::<Vec<_>>();
+        let targets = normalized_namerena_lines(raw)
+            .into_iter()
+            .skip_while(String::is_empty)
+            .collect::<Vec<_>>();
         if targets.is_empty()
-            || targets.iter().any(|name| {
-                let trimmed = name.trim();
-                trimmed.is_empty() || matches!(trimmed, "!" | "!test!") || is_seed_line(name)
-            })
+            || targets
+                .iter()
+                .any(|name| matches!(name.as_str(), "" | "!" | "!test!") || is_seed_line(name))
         {
             return Err(ScoreTestError::InvalidInput("评分需要一组名字；不能分队或指定 seed。".into()));
         }
@@ -93,8 +94,9 @@ impl ScoreTestSession {
         Ok(Self {
             prepared,
             runner,
+            // 小队别名可能展开为多名玩家，首个陪测实体之前才是被测成员。
+            subject_count: groups.profile_player_ids[0],
             groups,
-            subject_count: js_score_targets_per_round(&targets),
             completed: 0,
             wins: 0,
             truncated: 0,
@@ -284,6 +286,10 @@ mod tests {
         for raw in [
             "",
             "alpha\n \nbeta",
+            "alpha\n\u{200b}\nbeta",
+            "\u{200d}",
+            "\u{2066}!test!\u{2069}\nalpha",
+            "alpha\n\u{2028}se\u{2060}ed:123@!",
             "alpha\n\nseed:123",
             "alpha\nseed:123@!",
             "!test!\nalpha",
@@ -297,5 +303,27 @@ mod tests {
         for raw in ["alpha\nSEED:123", "alpha\nseed:123"] {
             assert!(ScoreTestSession::new(raw, false).is_ok(), "{raw:?}");
         }
+    }
+
+    #[test]
+    fn invisible_seed_does_not_shift_dynamic_profile_slots() {
+        let seed = "\u{200b}seed:7@!".to_owned();
+        assert!(runtime_score(std::slice::from_ref(&seed), "!", 1, WIN_RATE_EVAL_RQ, 1).is_err());
+        let actual = runtime_score(&[seed, "alpha".into()], "!", 64, WIN_RATE_EVAL_RQ, 1).unwrap();
+        let expected = runtime_score(&["alpha".into()], "!", 64, WIN_RATE_EVAL_RQ, 1).unwrap();
+        assert_eq!((actual.wins, actual.total, actual.errors), (expected.wins, 64, 0));
+    }
+
+    #[test]
+    fn invisible_duplicate_targets_use_the_same_score_layout() {
+        let raw = ["a\u{200b}lpha".to_owned(), "alpha".to_owned()];
+        let clean = ["alpha".to_owned(), "alpha".to_owned()];
+        let mut session = ScoreTestSession::new(&raw.join("\n"), false).unwrap();
+        session.step(64).unwrap();
+        let actual = runtime_score(&raw, "\x02", 64, WIN_RATE_EVAL_RQ, 1).unwrap();
+        let expected = runtime_score(&clean, "\x02", 64, WIN_RATE_EVAL_RQ, 1).unwrap();
+        assert_eq!(actual.wins, expected.wins);
+        assert_eq!(session.progress().wins, expected.wins);
+        assert_eq!(actual.errors, 0);
     }
 }

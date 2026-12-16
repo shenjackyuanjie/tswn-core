@@ -1,6 +1,73 @@
 use super::*;
 
 #[test]
+fn invisible_input_matches_clean_roster_rng_and_rounds() {
+    for (raw, clean) in [
+        ("\u{2028}seed:52@!\nalice\nbob", "seed:52@!\nalice\nbob"),
+        ("alice\n\u{2028}:\nbob", "alice\n\nbob"),
+        ("alice\n\u{2029}@\nbob", "alice\n\nbob"),
+        ("\u{2028}yuri@!\n\nd", "yuri@!\n\nd"),
+        ("red\n\t:@ a\n\u{3000}b\n\nblue\n c\n d", "a@red\nb@red\n\nc@blue\nd@blue"),
+        ("al\0ice@red\u{3000}+fire\n\u{200b}\nbo\u{202e}b", "alice@red+fire\n\nbob"),
+    ] {
+        let [mut actual, mut expected] = [raw, clean].map(|s| RuntimeRunner::new_from_namerena_raw(s.into()).unwrap());
+        assert_eq!(actual.player_snapshots(), expected.player_snapshots(), "{raw:?}");
+        assert_eq!(actual.runtime().rng.main_val, expected.runtime().rng.main_val, "{raw:?}");
+        assert_eq!(
+            actual.run_until_winner_normalized_rounds(1024),
+            expected.run_until_winner_normalized_rounds(1024),
+            "{raw:?}"
+        );
+    }
+}
+
+#[test]
+fn invisible_noise_inside_valid_text_sequences_preserves_the_battle() {
+    for (dirty, clean) in [
+        ("👩\u{200d}\u{200b}💻", "👩\u{200d}💻"),
+        ("5\u{fe0f}\u{2060}\u{20e3}", "5\u{fe0f}\u{20e3}"),
+        ("می\u{200c}\u{202e}روم", "می\u{200c}روم"),
+        ("क्\u{200d}\u{feff}ष", "क्\u{200d}ष"),
+    ] {
+        let [mut actual, mut expected] =
+            [dirty, clean].map(|name| RuntimeRunner::new_from_namerena_raw(format!("{name}\n\nopponent")).unwrap());
+        assert_eq!(actual.player_snapshots()[0].id_key_name, clean);
+        assert_eq!(
+            actual.run_until_winner_normalized_rounds(1024),
+            expected.run_until_winner_normalized_rounds(1024)
+        );
+    }
+}
+
+#[test]
+fn invisible_grouped_input_and_explicit_seed_use_the_same_normalization() {
+    let groups = [
+        vec!["\u{2028}seed:52@!".into(), "\u{200b}".into(), "a\u{2060}lice".into()],
+        vec!["bob".into()],
+    ];
+    let actual = RuntimeRunner::new_from_groups_with_seed(&groups, &["\u{2028}se\u{200b}ed:52@!".into()]).unwrap();
+    let expected = RuntimeRunner::new_from_namerena_raw("seed:52@!\nalice\nbob".into()).unwrap();
+    assert_eq!(actual.player_snapshots(), expected.player_snapshots());
+    assert_eq!(actual.runtime().rng.main_val, expected.runtime().rng.main_val);
+}
+
+#[test]
+fn invisible_empty_battle_is_an_error_not_an_empty_rc4_key() {
+    for raw in [
+        "\u{feff}",
+        "\u{200b}\n\u{2028}@",
+        "\u{301}",
+        "seed:7@!\n\u{202e}",
+        "@",
+        "+weapon",
+    ] {
+        assert!(RuntimeRunner::new_from_namerena_raw(raw.into()).is_err(), "{raw:?}");
+        let (groups, seed) = RuntimeRunner::split_namerena_into_groups(raw.into());
+        assert!(RuntimeRunner::new_from_groups_with_seed(&groups, &seed).is_err(), "{raw:?}");
+    }
+}
+
+#[test]
 fn split_namerena_raw_normalizes_crlf_and_cr_before_parsing() {
     fn roster(runner: &RuntimeRunner) -> Vec<Vec<(&str, &str)>> {
         runner

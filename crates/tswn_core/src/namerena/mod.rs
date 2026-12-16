@@ -6,7 +6,7 @@
 //!
 //! # 队伍与阵营各自的作用
 //!
-//! 有空行时，连续名字组成一支对战队伍；没有空行时，每行各自成队。
+//! 清洗控制字符并展开 JS 缩进阵营后，有空行时连续名字组成一支对战队伍；没有空行时，每名玩家各自成队。
 //! `name@clan` 的 `clan` 影响角色构建和阵营机制，不直接决定输入分组。
 //! `seed:<非空字符串>@!` 行作为本场初始化材料提取，且最多一条；
 //! 战队名不是 `!` 的 `seed:` 开头行按普通玩家处理。
@@ -63,6 +63,7 @@ pub use input::{
     raw_namerena_to_id_name,
 };
 pub use input::{RINICK_MODIFIER_BOSS_ALIAS, raw_namerena_to_id_name_into, trim_js_line_end};
+pub use input::{normalize_player_group, normalize_player_line, normalize_player_member, normalized_namerena_lines};
 pub use overlay::{EffectiveSkillWeight, MinionOverlay, PlayerOverlay};
 pub use rules::{
     BOOST_NAMES, BOSS_NAMES, BossActionSkill, boost_value, boss_action_prob_count, boss_action_skills, boss_append_attr,

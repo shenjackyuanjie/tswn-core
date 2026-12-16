@@ -6,14 +6,13 @@
 //! - 输出文件已存在时怎样交互确认；
 //! - JSONL / log / pure 三种记录格式如何编码。
 
-use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write as _};
 use std::path::Path;
 use std::time::Duration;
 
 use tswn_core::cli_api;
-use tswn_core::namerena::raw_namerena_to_id_name;
+pub use tswn_core::cli_api::{first_duplicate_name_in_matchup, groups_have_same_players};
 use tswn_core::text_input::read_text_file;
 use tswn_core::win_rate::WinRateTiming;
 
@@ -43,42 +42,11 @@ pub fn print_perf_lines(total_elapsed: Duration, timing: WinRateTiming, total: u
 
 /// 把一组 raw 名字打印成更适合终端展示的逗号分隔格式。
 pub fn display_group(raw: &str) -> String {
-    raw.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(", ")
-}
-
-/// 检查一次 matchup 中是否出现了同名玩家。
-///
-/// 比较时会先转成 id_name，因此 overlay 后缀不会绕过重复号检查。
-pub fn first_duplicate_name_in_matchup(groups: &[&str]) -> Option<String> {
-    let mut seen = HashSet::new();
-    for group in groups {
-        for name in group.lines().map(str::trim).filter(|line| !line.is_empty()) {
-            let id_name = raw_namerena_to_id_name(name);
-            if !seen.insert(id_name.clone()) {
-                return Some(id_name);
-            }
-        }
-    }
-    None
-}
-
-/// 判断两组文本的玩家集合是否相同：归一化为 id 名称后排序比较。
-pub fn groups_have_same_players(left: &str, right: &str) -> bool {
-    let mut left = normalized_group_players(left);
-    let mut right = normalized_group_players(right);
-    left.sort_unstable();
-    right.sort_unstable();
-    left == right
-}
-
-/// 把组文本逐行转换为归一化玩家名，忽略空行。
-fn normalized_group_players(group: &str) -> Vec<String> {
-    group
-        .lines()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(raw_namerena_to_id_name)
-        .collect()
+    tswn_core::namerena::normalized_namerena_lines(raw)
+        .into_iter()
+        .filter(|name| !name.is_empty() && !tswn_core::namerena::is_seed_line(name))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// 文件已存在时用户可选的动作。
@@ -395,6 +363,18 @@ fn escape_json_string(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invisible_duplicate_check_uses_real_players_and_inherited_clans() {
+        let group = "red\n  @al\u{200b}ice\nse\u{200b}ed:7@!";
+        assert!(groups_have_same_players(group, "alice@red"));
+        assert_eq!(
+            first_duplicate_name_in_matchup(&[group, "alice@red+fire"]).as_deref(),
+            Some("alice@red")
+        );
+        assert_eq!(first_duplicate_name_in_matchup(&["a\n\u{200b}", "b\n\u{2060}"]), None);
+        assert!(!groups_have_same_players("\u{200b}", "\u{2060}"));
+    }
 
     #[test]
     fn duplicate_name_check_detects_cross_group_duplicate() {

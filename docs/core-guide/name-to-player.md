@@ -28,6 +28,8 @@ seed。例如 `seed:demo@red` 是名字为 `seed:demo`、阵营为 `red` 的普�
 `PlayerSpecError::MultipleSeeds`，Runtime 构造入口返回
 `RuntimeBattleInitError::MultipleSeeds`（包装为 `CustomRuntimeImportError::BattleInit`）。
 
+对局先过滤危险不可见字符，再识别 seed 和玩家。缩进行可以继承上一行声明的阵营，调用方不要提前逐行 `trim()`。示例与例外见[对局输入规则](../reference/namerena-input.md)。
+
 有空行时，连续行作为一组；全部角色行连续且没有空行时，每行各自组成一组。队伍分组、名字阵营和本场运行时 team 分别承担不同职责，后续输出会保留它们的映射。
 
 单个角色通常写成 `name@clan+weapon`。后缀也可以包含 `ol:{...}` 或 `diy[...]`。解析器在引号外拆分 `+`，因此 JSON 字符串中的 `+` 可以保留自己的含义。

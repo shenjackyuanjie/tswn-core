@@ -18,6 +18,7 @@ sha2 = "0.11"
 # 用来优化性能
 smallvec = "1.16.6"
 toml = "1.2.3"
+unicode-properties = "0.1.5"
 
 # wasm32-unknown-unknown 上 std::time::Instant 未实现，`src/time.rs` 改用 js-sys 的
 # Date::now()；该 target 由 tswn_wasm 经 wasm-bindgen 运行，链路里已有 js-sys。

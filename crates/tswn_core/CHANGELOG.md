@@ -2,6 +2,12 @@
 
 ## 未发布
 
+### 不可见字符、分队与评分
+
+- `PlayerSpec::raw` 保存清洗后的行。名字、阵营、后缀和显式 seed 在身份判定或参与随机流前过滤危险字符，保留有效连写和内部空白；多行输入按 JS 前导标记与缩进规则识别阵营。详见[对局输入规则](../../docs/reference/namerena-input.md)。
+- 新增 `RuntimeRunner::try_split_namerena_roster`，返回不含 seed 的玩家组和独立 seed 列表。战斗初始化对空阵容返回 `RuntimeBattleInitError::EmptyRoster`。原有拆分接口保留兼容返回形态。
+- 修复隐藏 seed、兔狐小队重复别名导致的评分实体编号错位。CLI 批量标签、重名和镜像判断使用清洗后的身份；`namer-pf` 逐成员解析前导标记，保留 DIY / OL 配置内的加号。
+
 ### 输入与 seed 校验
 
 - `NamerenaInput` / `PlayerSpec` 只把完整一行 `seed:<非空字符串>@!` 识别为 seed；前缀区分大小写，seed 值不能为空且不能包含 `@` 或 `+`。缺少 `@!`、战队名不是 `!`（包括无 `@!` 后缀）或带武器分隔符的 `seed:` 开头行按普通玩家解析，不再进入 seed 列表或标记为 `PlayerClass::Seed`。

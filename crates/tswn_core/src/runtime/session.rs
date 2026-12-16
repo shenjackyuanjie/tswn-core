@@ -81,6 +81,18 @@ impl RuntimeRunner {
         PreparedBattleInit::try_split_namerena_raw(raw_input)
     }
 
+    /// 对局、胜率和评分按真实玩家计数。保留旧拆分 API 的原始分组契约，单独返回已剔除 seed 的阵容。
+    pub fn try_split_namerena_roster(raw_input: String) -> Result<(Vec<Vec<String>>, Vec<String>), RuntimeBattleInitError> {
+        let (mut groups, seed) = Self::try_split_namerena_into_groups(raw_input)?;
+        if let [seed_line] = seed.as_slice() {
+            for group in &mut groups {
+                group.retain(|line| line != seed_line);
+            }
+            groups.retain(|group| !group.is_empty());
+        }
+        Ok((groups, seed))
+    }
+
     /// 按默认 eval_rq 从分组与 seed 行构造会话。
     pub fn new_from_groups_with_seed(groups: &[Vec<String>], seed: &[String]) -> Result<Self, RuntimeBuildError> {
         Self::new_from_groups_with_seed_and_eval_rq(groups, seed, crate::namerena::eval_name::DEFAULT_EVAL_RQ)

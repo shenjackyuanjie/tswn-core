@@ -20,6 +20,8 @@ mod bench;
 /// to-diy 导出与组文本解析实现。
 mod parse;
 mod rank;
+pub use bench::{first_duplicate_name_in_matchup, groups_have_same_players, normalized_group_players};
+pub use parse::parse_plus_separated_groups;
 pub use rank::{RankDistribution, RankDistributionSession, rank_distribution};
 
 pub use crate::runtime::{PlannedAction, PlannedActionError, PlannedSkill};
@@ -410,7 +412,7 @@ pub struct BatchSummary {
 pub fn win_rate_summary(raw: &str, n: usize, eval_rq: Option<f64>, thread: u32) -> CliApiResult<WinRateResult> {
     let eval_rq = eval_rq.unwrap_or(eval_name::WIN_RATE_EVAL_RQ);
     let (groups, _) =
-        RuntimeRunner::try_split_namerena_into_groups(raw.to_owned()).map_err(|error| invalid_input(error.to_string()))?;
+        RuntimeRunner::try_split_namerena_roster(raw.to_owned()).map_err(|error| invalid_input(error.to_string()))?;
     ensure_win_rate_group_count(&groups)?;
     runtime_groups_win_rate_timed(&groups, n.max(1), eval_rq, thread)
         .map(Into::into)
@@ -453,7 +455,7 @@ pub fn group_win_rate_summary(
 pub fn score(raw: &str, n: usize, mode: &str, eval_rq: Option<f64>, thread: u32) -> CliApiResult<ScoreResult> {
     let score_mode = parse_score_mode(mode)?;
     let (groups, _) =
-        RuntimeRunner::try_split_namerena_into_groups(raw.to_owned()).map_err(|error| invalid_input(error.to_string()))?;
+        RuntimeRunner::try_split_namerena_roster(raw.to_owned()).map_err(|error| invalid_input(error.to_string()))?;
     let target_group = groups.into_iter().next().unwrap_or_default();
     if target_group.is_empty() {
         return Err(invalid_input("score requires at least one player"));
@@ -701,21 +703,36 @@ pub fn icon_info(name: &str) -> IconInfo {
     }
 }
 
-/// 把行文本按 `+`（`double_plus` 时为 `++`）拆成同输出行的成员，
-/// 每个非空行展开为一个组，成员间用换行连接；空行与空成员被忽略。
-pub fn parse_group_lines(content: &str, double_plus: bool) -> Vec<String> {
+/// 每行独立处理一个名字，不推断上下行之间的阵营关系。
+pub fn parse_line_list(content: &str) -> Vec<String> {
     content
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
+        .split(['\r', '\n'])
+        .filter_map(crate::namerena::normalize_player_member)
+        .map(|line| line.into_owned())
+        .collect()
+}
+
+/// 使用清洗后实际参赛的成员还原展示标签，保留名单使用的 `+` / `++` 分隔符。
+pub fn parse_player_groups_with_labels(content: &str, double_plus: bool) -> (Vec<String>, Vec<String>) {
+    let groups = parse_group_lines(content, double_plus);
+    let separator = if double_plus { "++" } else { "+" };
+    let labels = groups.iter().map(|group| group.replace('\n', separator)).collect();
+    (groups, labels)
+}
+
+/// 把行文本按 `+`（`double_plus` 时为 `++`）拆成同输出行的成员，
+/// 每行独立成组，成员间用换行连接；清洗后忽略空成员、seed 和空组。
+pub fn parse_group_lines(content: &str, double_plus: bool) -> Vec<String> {
+    let sep = if double_plus { "++" } else { "+" };
+    content
+        .split(['\r', '\n'])
         .map(|line| {
-            let sep = if double_plus { "++" } else { "+" };
             line.split(sep)
-                .map(str::trim)
-                .filter(|part| !part.is_empty())
+                .filter_map(crate::namerena::normalize_player_member)
                 .collect::<Vec<_>>()
                 .join("\n")
         })
+        .filter(|group| !group.is_empty())
         .collect()
 }
 

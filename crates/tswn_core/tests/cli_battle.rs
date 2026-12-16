@@ -32,6 +32,19 @@ fn stdout(output: &Output) -> String { String::from_utf8_lossy(&output.stdout).i
 fn stderr(output: &Output) -> String { String::from_utf8_lossy(&output.stderr).into_owned() }
 
 #[test]
+fn invisible_benchmark_auto_counts_players_not_seed_lines() {
+    let args = ["bench", "auto", "-n", "2"];
+    let only_seed = run(&args, Some("\u{200b}seed:52@!"));
+    assert!(!stderr(&only_seed).contains("panicked"));
+    assert!(stderr(&only_seed).contains("无有效玩家"));
+    for input in ["\u{2028}@alice@red", "\u{200b}seed:52@!\n\u{200b}alice@red"] {
+        let scored = run(&args, Some(input));
+        assert!(scored.status.success(), "{}", stderr(&scored));
+        assert!(stdout(&scored).contains("目标: alice@red"), "{}", stdout(&scored));
+    }
+}
+
+#[test]
 fn fight_skips_invalid_utf8_lines_from_file_and_stdin() {
     let clean = "马里奥\r\n\r\n路易基";
     let mut mixed = b"\xef\xbb\xbf".to_vec();

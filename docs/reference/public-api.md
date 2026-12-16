@@ -13,7 +13,9 @@
 
 需要自行管理 seed 行格式、模板复用、生命周期或批量并行策略时，可以使用 `Advanced / Compatibility` 入口。根级 `Runner` / `PreparedRunner` 是底层的执行内核，CLI 战斗经由 `BattleSession` 调用它，胜率与评分接口则直接复用它；数据集生成会在 prepared 阵容上通过 `BattleModelSession` 执行两遍对局并采集状态。分层原因见 [会话设计](../design/battle-session.md)，旧版本替代关系见 [Runtime 迁移指南](../guides/runtime-0.5-migration.md)。
 
-原始输入中的 seed 行只接受完整格式 `seed:<非空字符串>@!`（前缀区分大小写，
+原始输入先[清洗不可见字符并解析缩进](namerena-input.md)，再识别 seed。Rust 调用方需要按实际玩家统计队伍时，用 `RuntimeRunner::try_split_namerena_roster` 返回剔除 seed 的组和独立 seed 列表；清洗后没有玩家时，战斗初始化返回 `RuntimeBattleInitError::EmptyRoster`。
+
+seed 行只接受完整格式 `seed:<非空字符串>@!`（前缀区分大小写，
 seed 值不能为空，也不能包含 `@` 或 `+`），且每条输入最多一条。`seed:` 开头但
 战队名不是 `!`（例如 `seed:demo@red`）、缺少 `@!` 或带武器分隔符的行按普通玩家
 解析，不参与 seed 提取。`NamerenaInput::parse` / `from_raw_groups` 遇到多条 seed

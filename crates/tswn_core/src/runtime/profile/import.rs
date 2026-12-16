@@ -3,8 +3,8 @@ use super::*;
 impl CustomBed2Import {
     /// 解析 bed2 行格式：名字、可选队伍标记与 `+` 段体力；无法解析返回 None。
     pub fn parse(raw: &str) -> Option<Self> {
-        let raw = raw.trim();
-        if raw.is_empty() {
+        let raw = crate::namerena::normalize_player_line(raw);
+        if raw.is_empty() || raw.starts_with(['@', '+']) {
             return None;
         }
 
@@ -29,7 +29,7 @@ impl CustomBed2Import {
     /// 按玩家外观格式解析 bed2 行；体力取外观值，缺省时用标记值。
     pub fn parse_player_facade_raw(raw: &str) -> Option<Self> {
         let marker_import = Self::parse(raw)?;
-        let id_name = crate::namerena::raw_namerena_to_id_name(raw.trim());
+        let id_name = crate::namerena::raw_namerena_to_id_name(raw);
         let (name, team, facade_hp) = Self::parse_facade_id_name(&id_name);
         Some(Self {
             name,
@@ -243,10 +243,8 @@ impl CustomBed2Import {
         let mut players = Vec::new();
         let mut next_id = 1;
         for (team_index, group) in raw_groups.iter().enumerate() {
+            let group = crate::namerena::normalize_player_group(group);
             for (player_index, raw) in group.iter().enumerate() {
-                if crate::namerena::is_seed_line(raw.trim()) {
-                    continue;
-                }
                 let Some(import) = Self::parse_player_facade_raw(raw) else {
                     return Err(CustomBed2RosterImportError {
                         team_index,
@@ -333,12 +331,11 @@ impl CustomBed2Import {
         let mut next_id = 1;
         for (team_index, group) in raw_groups.iter().enumerate() {
             for (player_index, raw) in group.iter().enumerate() {
-                let raw_trimmed = raw.trim();
-                if crate::namerena::is_seed_line(raw_trimmed) {
+                if crate::namerena::is_seed_line(raw) {
                     continue;
                 }
 
-                let template = if let Some(import) = Self::parse_player_facade_raw(raw_trimmed) {
+                let template = if let Some(import) = Self::parse_player_facade_raw(raw) {
                     import.into_player_template(next_id, bed2_kind, team_index, bed2_summon_skill)
                 } else {
                     // 外层已展开整队，这里只构建当前成员，避免单行解析再次补队。
@@ -448,7 +445,7 @@ impl CustomBed2Import {
     ) -> Option<PlayerTemplate> {
         for (team_index, group) in raw_groups.iter().enumerate() {
             for raw in group {
-                if crate::namerena::is_seed_line(raw.trim()) {
+                if crate::namerena::is_seed_line(raw) {
                     continue;
                 }
                 let Some(import) = Self::parse_player_facade_raw(raw) else {
@@ -481,7 +478,7 @@ impl CustomBed2Import {
     ) -> Option<PlayerTemplate> {
         for (team_index, group) in raw_groups.iter().enumerate() {
             for raw in group {
-                if crate::namerena::is_seed_line(raw.trim()) {
+                if crate::namerena::is_seed_line(raw) {
                     continue;
                 }
                 let Some(import) = Self::parse_player_facade_raw(raw) else {
@@ -514,7 +511,7 @@ impl CustomBed2Import {
     ) -> Result<Option<PlayerTemplate>, CustomBed2ZombieTemplateImportError> {
         for (team_index, group) in raw_groups.iter().enumerate() {
             for raw in group {
-                if crate::namerena::is_seed_line(raw.trim()) {
+                if crate::namerena::is_seed_line(raw) {
                     continue;
                 }
                 let Some(import) = Self::parse_player_facade_raw(raw) else {
@@ -755,7 +752,7 @@ impl CustomBed2Import {
 
     /// 从原始行解析玩家 overlay：按 JSON 外的 `+` 分段，取最后一段可解析的 overlay。
     fn player_overlay_from_raw(raw: &str) -> Option<crate::namerena::PlayerOverlay> {
-        Self::split_by_plus_outside_json(raw)
+        Self::split_by_plus_outside_json(&crate::namerena::normalize_player_line(raw))
             .into_iter()
             .filter_map(|segment| crate::namerena::PlayerOverlay::parse_inline(segment.trim()))
             .last()

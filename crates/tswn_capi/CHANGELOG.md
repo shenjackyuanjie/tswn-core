@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 胜率与分组胜率接口改按[清洗后的实际队伍](../../docs/reference/namerena-input.md)校验输入，排除 seed 和无名项；C ABI 签名不变。
 - raw 文本构造与胜率/分组胜率等 C ABI 入口改用严格 seed 拆分：只有 `seed:<非空字符串>@!` 行被识别为 seed，且最多一条；多条 seed 返回 `TSWN_ERR_RUNNER`，战队名不是 `!` 的 `seed:` 开头行按普通玩家处理。
 
 ## [0.8.0] - 2026-12-08
