@@ -2,6 +2,11 @@
 
 ## [0.5.6] - 2026-12-08
 
+### 技能榜更新
+
+- GUI 启动时下载最新技能榜。本地缺少 `setting/score_now.toml` 时直接使用下载结果；已有文件时逐字节比较，内容不同才询问是否替换。
+- 下载超时、失败或榜单无效时保留本地文件，缺失则使用内置榜单。`openbox-cli` 不联网检查更新。
+
 ### 构建与特性
 
 - 新增默认开启的 `new_skills` feature，转发至 `tswn_core/new_skills`、`tswn_openbox_backend/new_skills` 与可选 `tswn_ds4?/new_skills`，将陷阱与衰亡技能纳入 `tswn_openbox` 与 `openbox-cli` 默认构建；`tswn_core` 依赖改为 `default-features = false` 并显式启用 `no_debug`、`png_render`。

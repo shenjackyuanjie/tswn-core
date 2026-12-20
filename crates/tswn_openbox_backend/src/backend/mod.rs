@@ -47,6 +47,7 @@ pub use base::run_base;
 pub use batch::{run_batch_rate, run_batch_rate_observed};
 pub use namer_pf::{run_namer_pf, run_namer_pf_observed};
 pub use pair::{run_pair, run_pair_observed};
+pub use skill_board::is_valid_skill_board;
 pub use to_diy::{run_to_diy, run_to_diy_observed};
 pub use types::{
     BatchRateInput, CommonBenchOptions, NamerPfInput, NamerPfMetric, NamerPfMetricOptions, NamerPfSkillBoardOptions, OutputMode,

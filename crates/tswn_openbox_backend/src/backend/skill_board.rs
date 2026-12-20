@@ -47,6 +47,19 @@ const LESS_SKILL_CN_NAME: &str = "白板";
 /// 判定白板组的等级上限：30（严格小于）。
 const LESS_SKILL_MAX_LEVEL: u64 = 30;
 
+/// 下载的榜单必须能按本地配置格式解析，并且至少包含一个可用的技能阈值。
+pub fn is_valid_skill_board(bytes: &[u8]) -> bool {
+    let Ok(raw) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    toml::from_str::<HashMap<String, SkillBoardThreshold>>(raw).is_ok_and(|entries| {
+        entries.iter().any(|(key, row)| {
+            (key == LESS_SKILL_KEY || skill_name_to_id(key).is_some())
+                && [row.pp, row.pd, row.qp, row.qd, row.all].iter().any(Option::is_some)
+        })
+    })
+}
+
 impl SkillBoardConfig {
     /// 从显式路径加载技能榜阈值（CLI 入口）。
     ///

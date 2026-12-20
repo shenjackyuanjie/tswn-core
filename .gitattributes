@@ -1,0 +1,3 @@
+# 技能榜与接口响应逐字节比较，检出时保留 LF。
+/crates/tswn_openbox_backend/assets/score_now.toml text eol=lf
+/setting/score_now.toml text eol=lf

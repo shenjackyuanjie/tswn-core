@@ -9,6 +9,7 @@
 
 /// GUI 应用模块。
 mod app;
+mod score_update;
 
 /// 入口：请求截图校验时走一次性驱动，否则启动主界面。
 fn main() -> eframe::Result<()> {
@@ -16,5 +17,7 @@ fn main() -> eframe::Result<()> {
     if let Some(result) = app::capture::run_if_requested() {
         return result;
     }
+    // 初始化预设会自动补齐缺失文件，必须在此之前判断是否为首次安装。
+    score_update::check_on_startup();
     app::run()
 }

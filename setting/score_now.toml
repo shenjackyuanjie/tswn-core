@@ -1,38 +1,38 @@
 [sklfire]
 pp = 8674
-qp = 6461
+qp = 6566
 qd = 7464
 all = 31881
 
 [sklice]
 pp = 8619
 qp = 6438
-qd = 7259
-all = 31562
+qd = 7344
+all = 31694
 
 [sklthunder]
-pp = 8633
+pp = 8684
 qp = 6469
-qd = 7025
-all = 30681
+qd = 7207
+all = 31349
 
 [sklquake]
 pp = 8630
-qp = 6445
+qp = 6553
 qd = 7084
 all = 30971
 
 [sklabsorb]
 pp = 8806
 qp = 6415
-qd = 7198
+qd = 7369
 all = 31509
 
 [sklpoison]
-pp = 8643
+pp = 8683
 qp = 6384
 qd = 7297
-all = 31106
+all = 31544
 
 [sklrapid]
 pp = 8607
@@ -47,10 +47,10 @@ qd = 7187
 all = 31978
 
 [sklhalf]
-pp = 8572
-qp = 6491
-qd = 7199
-all = 31446
+pp = 8651
+qp = 6636
+qd = 7367
+all = 31920
 
 [sklexchange]
 pp = 8434
@@ -60,13 +60,14 @@ qd = 7119
 [sklberserk]
 pp = 8627
 qp = 6395
-qd = 7225
-all = 31248
+qd = 7238
+all = 31296
 
 [sklcharm]
-pp = 8365
+pp = 8466
 qp = 6458
-qd = 7037
+qd = 7060
+all = 30451
 
 [sklhaste]
 pp = 8439
@@ -81,10 +82,10 @@ qd = 7414
 all = 31655
 
 [sklcurse]
-pp = 8613
-qp = 6309
+pp = 8622
+qp = 6328
 qd = 7140
-all = 30820
+all = 31323
 
 [sklheal]
 pp = 8788
@@ -95,7 +96,7 @@ all = 31328
 [sklrevive]
 pp = 8448
 qp = 6026
-qd = 6599
+qd = 6627
 
 [skldisperse]
 pp = 8650
@@ -105,18 +106,19 @@ all = 32721
 
 [skliron]
 pp = 8761
-qp = 6552
+qp = 6610
 qd = 7241
 all = 31073
 
 [sklcharge]
-pp = 8495
+pp = 8546
 qp = 6278
-qd = 7093
+qd = 7351
+all = 30865
 
 [sklaccumulate]
 pp = 8762
-qp = 6408
+qp = 6447
 qd = 7182
 all = 31788
 
@@ -129,7 +131,7 @@ all = 31185
 [sklsummon]
 pp = 8491
 qp = 6099
-qd = 6891
+qd = 6924
 
 [sklclone]
 pp = 8274
@@ -137,21 +139,21 @@ qp = 6378
 qd = 6701
 
 [sklshadow]
-pp = 8855
+pp = 8885
 qp = 6844
-qd = 7371
-all = 32166
+qd = 7603
+all = 32380
 
 [skldefend]
 pp = 8640
 qp = 6324
 qd = 7163
-all = 31098
+all = 31180
 
 [sklprotect]
-pp = 8427
+pp = 8474
 qp = 6490
-qd = 6415
+qd = 6427
 
 [sklreflect]
 pp = 8564
@@ -163,19 +165,19 @@ all = 30964
 pp = 8561
 qp = 6444
 qd = 7184
-all = 30625
+all = 31418
 
 [sklshield]
 pp = 8683
-qp = 6501
-qd = 7362
+qp = 6785
+qd = 7399
 all = 31364
 
 [sklcounter]
-pp = 8589
+pp = 8596
 qp = 6340
-qd = 7256
-all = 30820
+qd = 7402
+all = 31191
 
 [sklmerge]
 pp = 8653
@@ -190,10 +192,10 @@ qd = 6575
 [sklupgrade]
 pp = 8686
 qp = 6566
-qd = 7286
+qd = 7332
 all = 31920
 
 [sklhide]
 pp = 8491
 qp = 6200
-qd = 6599
+qd = 6699

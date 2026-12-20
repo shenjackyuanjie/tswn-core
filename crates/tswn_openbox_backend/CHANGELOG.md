@@ -6,6 +6,10 @@
 
 ## [0.5.6] - 2026-12-08
 
+### 技能榜更新
+
+- 更新内置 `score_now.toml`，新增 `backend::is_valid_skill_board` 供 GUI 在写入前校验下载内容。后端加载预设时仍只补齐缺失文件。
+
 ### 构建与修复
 
 - `backend/base.rs` 改用 `tswn_core::rc4::RC4::new_prefixed` 统一构造前导零 RC4 密钥，消除重复的定长栈缓冲编码。
