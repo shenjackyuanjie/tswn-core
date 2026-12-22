@@ -1,5 +1,16 @@
 # namerena 但是 rust 版
 
+- 虽说这份文档已经是 archive 了，但是还是定期过来记录一下新使用的 AI
+  - GPT 6.2 Astra
+  - GPT 6.3 Astra
+  - DeepSeek V4.1 Flash 1214
+    - 我的天哪 DSF 大人
+  - Gemini 4 Neon
+  - Gemini 4 Hydrogen
+  - Step 5 Preview
+  - Step 5
+- 20261223
+
 - 好了好了好了，这下好了
 - 我现在要宣布 DeepSeek 天下第一了
 - 自从上次记录，在项目里使用过的AI
