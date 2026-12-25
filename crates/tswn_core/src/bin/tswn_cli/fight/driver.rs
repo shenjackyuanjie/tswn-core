@@ -81,7 +81,7 @@ fn write_battle(session: &mut BattleSession, out: &mut impl Write, jsonl: bool) 
         }
         out.flush()?;
     }
-    let mut scores = HashMap::<usize, u64>::new();
+    let mut scores = HashMap::<usize, i64>::new();
     while let Some(frame) = session.next_frame()? {
         if jsonl {
             write_event(out, BattleEvent::Frame(&frame))?;
@@ -98,7 +98,7 @@ fn write_battle(session: &mut BattleSession, out: &mut impl Write, jsonl: bool) 
             }
             for update in &frame.updates {
                 if let Some(caster) = update.caster_id {
-                    *scores.entry(caster).or_default() += u64::from(update.score);
+                    *scores.entry(caster).or_default() += i64::from(update.score);
                 }
             }
             out.flush()?;
@@ -125,7 +125,7 @@ fn write_battle(session: &mut BattleSession, out: &mut impl Write, jsonl: bool) 
         } else {
             writeln!(out, "对局截断: {:?}（推进 {} 轮）", result.stop_reason, result.rounds_advanced)?;
         }
-        writeln!(out, "总战斗分: {}", scores.values().sum::<u64>())?;
+        writeln!(out, "总战斗分: {}", scores.values().sum::<i64>())?;
         out.flush()?;
     }
     Ok(())

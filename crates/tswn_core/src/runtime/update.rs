@@ -107,8 +107,8 @@ pub struct RunUpdateHp {
 pub struct RunUpdate {
     /// 纯台词事件；发动、伤害和状态效果均为 false。
     pub dialogue: bool,
-    /// 视觉分值（用于 UI 展示，影响动画强度）。
-    pub score: u32,
+    /// 事件分值；超上限吸血时可为负，区别于实际 HP 变化量。
+    pub score: i32,
     /// 可选数值参数，对应消息中 `[2]` 的纯数字情形（优先于 targets 列表）。
     pub param: Option<u32>,
     /// 动画延迟 0（毫秒，JS 端使用）。
@@ -199,7 +199,7 @@ impl RunUpdate {
     /// - `caster`：施法者 ID（替换 `[0]`）。
     /// - `target`：目标 ID（替换 `[1]`）。
     /// - `score`：UI 显示分值。
-    pub fn new(msg: impl Into<Cow<'static, str>>, caster: PlrId, target: PlrId, score: u32) -> Self {
+    pub fn new(msg: impl Into<Cow<'static, str>>, caster: PlrId, target: PlrId, score: i32) -> Self {
         RunUpdate {
             dialogue: false,
             score,
@@ -240,7 +240,7 @@ impl RunUpdate {
     /// let upd = RunUpdate::new_lang(keys::SKL_FIRE, caster_id, target_id, 1);
     /// // upd.message == "[0]使用[火球术]"
     /// ```
-    pub fn new_lang(key: &str, caster: PlrId, target: PlrId, score: u32) -> Self {
+    pub fn new_lang(key: &str, caster: PlrId, target: PlrId, score: i32) -> Self {
         Self::new(crate::runtime::lang::get_lang(key), caster, target, score)
     }
 

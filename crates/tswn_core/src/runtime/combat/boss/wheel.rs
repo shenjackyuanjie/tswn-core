@@ -196,7 +196,7 @@ impl CombatRuntime {
                 keys::SKL_EXCHANGED,
                 actor.0 as usize,
                 target.0 as usize,
-                ((target_hp - owner_hp) * 2).max(0) as u32,
+                ((target_hp - owner_hp) * 2).max(0),
             )
             .with_hp_changes([
                 RunUpdateHp {

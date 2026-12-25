@@ -228,7 +228,7 @@ impl CombatRuntime {
             "[1]回复体力[2]点",
             actor.0 as usize,
             target.0 as usize,
-            healed.max(0) as u32,
+            healed.max(0),
         ));
     }
 

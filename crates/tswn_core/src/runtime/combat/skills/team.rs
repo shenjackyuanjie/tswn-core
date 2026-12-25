@@ -499,7 +499,7 @@ impl CombatRuntime {
             "[0]使用[治愈魔法]",
             actor.0 as usize,
             target.0 as usize,
-            heal as u32,
+            heal,
         ));
 
         let (had_berserk, had_charm, had_curse, had_ice, had_poison, had_slow) = {

@@ -319,7 +319,7 @@ fn weapon_s11_break_branch_self_damages_and_rewrites_level() {
             "[1]受到[2]点伤害",
         ]
     );
-    assert_eq!(updates.updates.last().unwrap().score, damage as u32);
+    assert_eq!(updates.updates.last().unwrap().score, damage);
 }
 
 #[test]

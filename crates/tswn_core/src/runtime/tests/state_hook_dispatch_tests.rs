@@ -68,7 +68,7 @@ fn run_state_hooks_exposes_controlled_rng_to_state_handlers() {
         frame.updates.updates[0].message,
         format!("state-rng:{expected_value}:{expected_byte}")
     );
-    assert_eq!(frame.updates.updates[0].score, expected_value as u32);
+    assert_eq!(frame.updates.updates[0].score, expected_value as i32);
     assert_eq!(runtime.rng.i, expected_rng.i);
     assert_eq!(runtime.rng.j, expected_rng.j);
     assert_eq!(runtime.rng.main_val, expected_rng.main_val);
@@ -728,7 +728,7 @@ mod generation {
             "state clear",
             entry.owner.0 as usize,
             entry.owner.0 as usize,
-            entry.legacy_order_key,
+            entry.legacy_order_key as i32,
         ));
         context.clear_owner_state(22).expect("later state should exist before generation refresh");
     }
@@ -739,7 +739,7 @@ mod generation {
             "state mark",
             entry.owner.0 as usize,
             entry.owner.0 as usize,
-            entry.legacy_order_key,
+            entry.legacy_order_key as i32,
         ));
     }
 

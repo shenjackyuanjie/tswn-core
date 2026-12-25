@@ -339,7 +339,7 @@ fn flush_effects_exposes_controlled_rng_to_custom_handlers() {
         frame.updates.updates[0].message,
         format!("rng:{expected_value}:{expected_byte}")
     );
-    assert_eq!(frame.updates.updates[0].score, expected_value as u32);
+    assert_eq!(frame.updates.updates[0].score, expected_value as i32);
     assert_eq!(runtime.rng.i, expected_rng.i);
     assert_eq!(runtime.rng.j, expected_rng.j);
     assert_eq!(runtime.rng.main_val, expected_rng.main_val);

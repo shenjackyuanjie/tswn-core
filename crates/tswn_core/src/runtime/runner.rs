@@ -88,7 +88,7 @@ pub struct RuntimeNormalizedRun {
     pub rounds: Vec<NormalizedOutcome>,
     pub winner_team: Option<usize>,
     pub guard_exhausted: bool,
-    pub total_score: u64,
+    pub total_score: i64,
 }
 
 impl RuntimeNormalizedRun {

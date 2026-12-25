@@ -159,7 +159,7 @@ pub struct JsonRuntimeNormalizedRun {
     pub rounds: Vec<JsonRuntimeNormalizedOutcome>,
     pub winner_team: Option<usize>,
     pub guard_exhausted: bool,
-    pub total_score: u64,
+    pub total_score: i64,
 }
 
 /// 单回合末的规范化状态快照：RNG 位置、实体属性、存活与排序、行动边界和更新帧。
@@ -167,7 +167,7 @@ pub struct JsonRuntimeNormalizedRun {
 pub struct JsonRuntimeNormalizedOutcome {
     pub winner_team: Option<usize>,
     pub round: u64,
-    pub total_score: u64,
+    pub total_score: i64,
     pub rng_i: u32,
     pub rng_j: u32,
     pub entity_ids: Vec<usize>,
@@ -202,7 +202,7 @@ pub struct JsonRuntimeUpdateFrame {
     pub target: usize,
     pub targets: Vec<usize>,
     pub param: Option<u32>,
-    pub score: u32,
+    pub score: i32,
     pub delay0: i32,
     pub delay1: i32,
     pub update_type: &'static str,

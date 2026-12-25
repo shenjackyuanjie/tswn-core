@@ -9,7 +9,7 @@ pub struct RuntimeFrame {
 impl RuntimeFrame {
     /// 构造普通攻击的伤害消息，负伤害按 0 上报。
     pub fn damage_update(caster: usize, target: usize, amount: i32) -> RunUpdate {
-        RunUpdate::new("[0]攻击[1]", caster, target, amount.max(0) as u32)
+        RunUpdate::new("[0]攻击[1]", caster, target, amount.max(0))
     }
 
     /// 按原版口径构造受击消息：伤害分档选择文案，并按伤害设置延迟。
@@ -27,14 +27,14 @@ impl RuntimeFrame {
         } else {
             "[1]受到[2]点伤害"
         };
-        let mut update = RunUpdate::new(message, caster, target, amount as u32);
+        let mut update = RunUpdate::new(message, caster, target, amount);
         update.delay0 = if amount > 250 { 1500 } else { 1000 + amount * 2 };
         update
     }
 
     /// 构造回复体力消息，负回复按 0 上报。
     pub fn heal_update(caster: usize, target: usize, amount: i32) -> RunUpdate {
-        RunUpdate::new("[1]回复体力[2]点", caster, target, amount.max(0) as u32)
+        RunUpdate::new("[1]回复体力[2]点", caster, target, amount.max(0))
     }
 
     /// 构造召唤物出现消息。
@@ -50,7 +50,7 @@ impl RuntimeFrame {
 
     /// 构造复活消息，体力按上报值取非负。
     pub fn revive_update(caster: usize, target: usize, hp: i32) -> RunUpdate {
-        RunUpdate::new("[1][复活]了", caster, target, hp.max(0) as u32)
+        RunUpdate::new("[1][复活]了", caster, target, hp.max(0))
     }
 
     /// 构造目标消失消息。
@@ -61,7 +61,7 @@ impl RuntimeFrame {
         caster: usize,
         target: usize,
         message: impl Into<std::borrow::Cow<'static, str>>,
-        score: u32,
+        score: i32,
     ) -> RunUpdate {
         RunUpdate::new(message, caster, target, score)
     }

@@ -25,7 +25,7 @@ fn run_skill_hooks_dispatches_registered_skill_handlers() {
         .expect("skill handler should emit update");
 
     assert_eq!(frame.updates.updates[0].message, "skill mark");
-    assert_eq!(frame.updates.updates[0].score, marker.0);
+    assert_eq!(frame.updates.updates[0].score, marker.0 as i32);
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn run_skill_hooks_exposes_controlled_rng_to_skill_handlers() {
         frame.updates.updates[0].message,
         format!("skill-rng:{expected_value}:{expected_byte}")
     );
-    assert_eq!(frame.updates.updates[0].score, expected_value as u32);
+    assert_eq!(frame.updates.updates[0].score, expected_value as i32);
     assert_eq!(runtime.rng.i, expected_rng.i);
     assert_eq!(runtime.rng.j, expected_rng.j);
     assert_eq!(runtime.rng.main_val, expected_rng.main_val);
@@ -229,10 +229,10 @@ fn run_minimal_round_dispatches_damage_skill_hooks_around_attack() {
 
     assert_eq!(frame.updates.updates.len(), 3);
     assert_eq!(frame.updates.updates[0].message, "skill mark");
-    assert_eq!(frame.updates.updates[0].score, pre_damage.0);
+    assert_eq!(frame.updates.updates[0].score, pre_damage.0 as i32);
     assert_eq!(frame.updates.updates[1].message, "[0]攻击[1]");
     assert_eq!(frame.updates.updates[2].message, "skill mark");
-    assert_eq!(frame.updates.updates[2].score, post_damage.0);
+    assert_eq!(frame.updates.updates[2].score, post_damage.0 as i32);
     assert_eq!(runtime.entities.get(EntityIdx(1)).unwrap().runtime.hp, 7);
 }
 
@@ -283,7 +283,7 @@ fn run_minimal_round_dispatches_post_action_skill_before_state() {
     assert_eq!(frame.updates.updates.len(), 3);
     assert_eq!(frame.updates.updates[0].message, "[0]攻击[1]");
     assert_eq!(frame.updates.updates[1].message, "skill mark");
-    assert_eq!(frame.updates.updates[1].score, skill.0);
+    assert_eq!(frame.updates.updates[1].score, skill.0 as i32);
     assert_eq!(frame.updates.updates[2].message, "state mark");
     assert_eq!(frame.updates.updates[2].score, 55);
 }
@@ -366,10 +366,10 @@ fn run_minimal_round_dispatches_late_post_action_skill_after_state() {
             .collect::<Vec<_>>(),
         vec![
             ("[0]攻击[1]", 3),
-            ("skill mark", early.0),
+            ("skill mark", early.0 as i32),
             ("[1]状态改变", 0),
             ("state mark", 55),
-            ("skill mark", late.0),
+            ("skill mark", late.0 as i32),
         ]
     );
 }
@@ -421,7 +421,7 @@ fn post_action_merges_refresh_deferred_then_late_without_replaying_earlier_skill
         .filter(|update| update.message == "skill mark")
         .map(|update| update.score)
         .collect();
-    assert_eq!(marks, [early.0, deferred.0, late.0]);
+    assert_eq!(marks, [early.0 as i32, deferred.0 as i32, late.0 as i32]);
 }
 
 #[test]
@@ -529,10 +529,10 @@ fn run_minimal_round_interleaves_merge_registered_post_action_skill_between_exis
             .collect::<Vec<_>>(),
         vec![
             ("[0]攻击[1]", 3),
-            ("skill mark", initial_skill.0),
+            ("skill mark", initial_skill.0 as i32),
             ("state mark", 88),
             ("state mark", 55),
-            ("skill mark", merged_skill.0),
+            ("skill mark", merged_skill.0 as i32),
             ("state mark", 66),
             ("state mark", 77),
         ]
@@ -776,7 +776,7 @@ fn damage_phases_dispatch_custom_skills_after_unprepared_loadout_replacement() {
         .filter(|update| update.message == "skill mark")
         .map(|update| update.score)
         .collect();
-    assert_eq!(marks, vec![pre.0, post.0]);
+    assert_eq!(marks, vec![pre.0 as i32, post.0 as i32]);
 }
 
 #[test]

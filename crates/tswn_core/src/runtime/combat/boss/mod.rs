@@ -95,7 +95,7 @@ impl CombatRuntime {
         actor: EntityIdx,
         target: Option<EntityIdx>,
         text: &'static str,
-        score: u32,
+        score: i32,
         updates: &mut RunUpdates,
     ) {
         if updates.segment_had_updates() {

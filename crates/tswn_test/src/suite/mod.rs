@@ -147,19 +147,17 @@ fn collect_replay_events<E: EngineAdapter>(
     runner: &mut E::Runner,
     max_rounds: usize,
     normalize: bool,
-) -> (Vec<String>, usize, u64) {
+) -> (Vec<String>, usize, i64) {
     let mut events = Vec::new();
     let mut guard = 0usize;
-    let mut total_score = 0u64;
+    let mut total_score = 0i64;
     while !E::have_winner(runner) && guard < max_rounds {
         let updates = E::main_round(runner);
         for update in updates {
             if matches!(update.kind, SnapshotKind::NextLine) {
                 continue;
             }
-            if update.score > 0 {
-                total_score += update.score as u64;
-            }
+            total_score += i64::from(update.score);
             let mut msg = update.message;
             if normalize {
                 msg = normalize_trace_line(msg);
@@ -182,10 +180,10 @@ pub fn collect_replay_lines<E: EngineAdapter>(
     runner: &mut E::Runner,
     max_rounds: usize,
     normalize: bool,
-) -> (Vec<String>, usize, u64) {
+) -> (Vec<String>, usize, i64) {
     let mut lines = Vec::new();
     let mut guard = 0usize;
-    let mut total_score = 0u64;
+    let mut total_score = 0i64;
     let track_rc4 = std::env::var_os("TSWN_TRACK_RC4").is_some();
     let track_rc4_range: Option<(usize, usize)> = std::env::var("TSWN_TRACK_RC4").ok().and_then(|v| {
         let parts: Vec<&str> = v.split(',').collect();
@@ -214,9 +212,7 @@ pub fn collect_replay_lines<E: EngineAdapter>(
                 }
                 continue;
             }
-            if update.score > 0 {
-                total_score += update.score as u64;
-            }
+            total_score += i64::from(update.score);
             let mut msg = update.message;
             if normalize {
                 msg = normalize_trace_line(msg);
@@ -234,9 +230,9 @@ pub fn collect_replay_lines<E: EngineAdapter>(
 }
 
 /// 统计总分与按施法者累计的分数表。
-fn collect_battle_scores<E: EngineAdapter>(runner: &mut E::Runner, max_rounds: usize) -> (u64, HashMap<String, u64>) {
-    let mut total_score = 0u64;
-    let mut score_by_name: HashMap<String, u64> = HashMap::new();
+fn collect_battle_scores<E: EngineAdapter>(runner: &mut E::Runner, max_rounds: usize) -> (i64, HashMap<String, i64>) {
+    let mut total_score = 0i64;
+    let mut score_by_name: HashMap<String, i64> = HashMap::new();
     let mut guard = 0usize;
     while !E::have_winner(runner) && guard < max_rounds {
         let updates = E::main_round(runner);
@@ -244,8 +240,8 @@ fn collect_battle_scores<E: EngineAdapter>(runner: &mut E::Runner, max_rounds: u
             if matches!(update.kind, SnapshotKind::NextLine) || update.score == 0 {
                 continue;
             }
-            total_score += update.score as u64;
-            *score_by_name.entry(update.caster_name).or_insert(0) += update.score as u64;
+            total_score += i64::from(update.score);
+            *score_by_name.entry(update.caster_name).or_insert(0) += i64::from(update.score);
         }
         guard += 1;
     }

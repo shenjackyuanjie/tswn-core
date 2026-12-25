@@ -448,7 +448,7 @@ impl CombatRuntime {
                         caster.0 as usize,
                         target.0 as usize,
                         message,
-                        hp.max(0) as u32,
+                        hp.max(0),
                     ));
                 }
                 QueuedEffect::Remove { caster, target } => {

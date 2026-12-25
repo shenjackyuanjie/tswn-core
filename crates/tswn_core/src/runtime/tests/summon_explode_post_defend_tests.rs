@@ -70,7 +70,7 @@ fn summon_explode_runs_post_defend_skill_and_state_in_priority_order() {
     assert_eq!(frame.updates.updates[1].message, "post defend state");
     assert_eq!(frame.updates.updates[2].message, "post defend skill");
     assert_eq!(frame.updates.updates[3].message, "[1]受到[2]点伤害");
-    assert_eq!(frame.updates.updates[3].score, expected_amount as u32);
+    assert_eq!(frame.updates.updates[3].score, expected_amount);
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn summon_explode_post_defend_shield_breaks_before_remaining_damage() {
     assert_eq!(frame.updates.updates.len(), 2);
     assert_eq!(frame.updates.updates[0].message, "[0]使用[自爆]");
     assert_eq!(frame.updates.updates[1].message, "[1]受到[2]点伤害");
-    assert_eq!(frame.updates.updates[1].score, raw_amount as u32);
+    assert_eq!(frame.updates.updates[1].score, raw_amount);
 }
 
 #[test]
@@ -387,7 +387,7 @@ fn summon_explode_post_defend_iron_breaks_and_emits_cancel_replay() {
     assert_eq!(frame.updates.updates[2].caster, 2);
     assert_eq!(frame.updates.updates[2].target, 1);
     assert_eq!(frame.updates.updates[3].message, "[1]受到[2]点伤害");
-    assert_eq!(frame.updates.updates[3].score, (raw_amount - 3) as u32);
+    assert_eq!(frame.updates.updates[3].score, raw_amount - 3);
 }
 
 #[test]
@@ -514,7 +514,7 @@ fn summon_explode_post_defend_curse_doubles_damage_and_emits_replay() {
     assert_eq!(frame.updates.updates[1].target, 1);
     assert_eq!(frame.updates.updates[1].score, 0);
     assert_eq!(frame.updates.updates[2].message, "[1]受到[2]点伤害");
-    assert_eq!(frame.updates.updates[2].score, expected_amount as u32);
+    assert_eq!(frame.updates.updates[2].score, expected_amount);
 }
 
 #[test]
@@ -565,7 +565,7 @@ fn summon_explode_post_defend_curse_consumes_rng_without_trigger() {
     assert_eq!(frame.updates.updates.len(), 2);
     assert_eq!(frame.updates.updates[0].message, "[0]使用[自爆]");
     assert_eq!(frame.updates.updates[1].message, "[1]受到[2]点伤害");
-    assert_eq!(frame.updates.updates[1].score, raw_amount as u32);
+    assert_eq!(frame.updates.updates[1].score, raw_amount);
 }
 
 #[test]

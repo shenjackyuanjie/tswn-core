@@ -36,7 +36,7 @@ pub enum SnapshotKind {
 pub struct EventSnapshot {
     pub message: String,
     pub caster_name: String,
-    pub score: u32,
+    pub score: i32,
     pub kind: SnapshotKind,
 }
 

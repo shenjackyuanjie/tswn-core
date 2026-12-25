@@ -40,7 +40,7 @@ impl CombatRuntime {
                 ),
                 actor.0 as usize,
                 actor.0 as usize,
-                increment,
+                increment as i32,
             );
             update.param = Some(increment);
             updates.add(update);

@@ -81,8 +81,7 @@ impl CombatRuntime {
         // 瘟疫绕过普通受击链，仍需尊重钻被和飞翔。
         let damage = self.quilt_damage(target, (target_hp - new_hp).max(0));
         let new_hp = target_hp - damage;
-        let mut update =
-            crate::runtime::update::RunUpdate::new("[1]体力减少[2]%", actor.0 as usize, target.0 as usize, damage as u32);
+        let mut update = crate::runtime::update::RunUpdate::new("[1]体力减少[2]%", actor.0 as usize, target.0 as usize, damage);
         update.param = Some(if damage == 0 && self.quilt_minion_sleeping(target) {
             0
         } else {
@@ -647,7 +646,7 @@ impl CombatRuntime {
             "[1]的体力值与[0]互换",
             actor.0 as usize,
             target.0 as usize,
-            ((target_hp - owner_hp) * 2).max(0) as u32,
+            ((target_hp - owner_hp) * 2).max(0),
         ));
         if target_hp > owner_hp {
             self.relay_quilt_damage_with_trap(actor, target, target_hp - owner_hp, false, updates);

@@ -57,7 +57,7 @@ fn runtime_runner_constructs_and_runs_mixed_roster() {
     let expected = NormalizedOutcome {
         winner_team: None,
         round: 1,
-        total_score: actor_attack as u64,
+        total_score: i64::from(actor_attack),
         rng: crate::runtime::NormalizedRngCheckpoint::after_next_u8(1),
         entity_ids: vec![1, 2, 3],
         teams: vec![0, 0, 1],
@@ -82,7 +82,7 @@ fn runtime_runner_constructs_and_runs_mixed_roster() {
             target: 2,
             targets: Vec::new(),
             param: None,
-            score: actor_attack as u32,
+            score: actor_attack,
             delay0: crate::runtime::update::DEFAULT_DELAY0_MS,
             delay1: crate::runtime::update::DEFAULT_DELAY1_MS,
             update_type: crate::runtime::update::UpdateType::None,

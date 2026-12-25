@@ -2,6 +2,13 @@
 
 ## 未发布
 
+### 有符号事件分与超上限吸血对齐
+
+- `RunUpdate.score`、`BattleUpdate.score`、`NormalizedUpdateFrame.score`、`CoreReplayEvent.score` 及 `CoreShowEvent.score` 由 `u32` 迁移为 `i32`；`RuntimeNormalizedRun`、`NormalizedOutcome`、`TraceFrame`、`JsonRuntimeNormalizedRun`、`JsonRuntimeNormalizedOutcome` 与 CLI 追踪/汇总的 `total_score` 由 `u64` 迁移为 `i64`。
+- 修复超上限吸血（分身缩减上限后护符恢复超过 `max_hp`）时将负回复量 `as u32` 强转为接近 `u32::MAX` 正分的问题，现保留原版 `md5.js` 的有符号播报与事件分，仍由 `healed > 0` 保护不倒扣 HP。
+- `replay_view::hp_delta_value` 对负分取 `.max(0)`，避免把超上限吸血的负播报分误作伤害扣血。
+- 回归测试：`crates/tswn_test/cases/runtime_stress/absorb-overheal-reraise-5.txt` 与 `crates/tswn_test/tests/absorb_overheal.rs`。
+
 ### 不可见字符、分队与评分
 
 - `PlayerSpec::raw` 保存清洗后的行。名字、阵营、后缀和显式 seed 在身份判定或参与随机流前过滤危险字符，保留有效连写和内部空白；多行输入按 JS 前导标记与缩进规则识别阵营。详见[对局输入规则](../../docs/reference/namerena-input.md)。

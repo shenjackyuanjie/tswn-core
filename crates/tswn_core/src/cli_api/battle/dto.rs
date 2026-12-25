@@ -240,7 +240,8 @@ pub struct BattleUpdate {
     /// 已经精确采样的原版对象形参数；旧数值 param 保持不变。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub param_payload: Option<BattleUpdateParamPayload>,
-    pub score: u32,
+    /// 原始事件分，可能为负；网页排行榜另行过滤非正分。
+    pub score: i32,
     pub delay0: i32,
     pub delay1: i32,
     pub hp_delta: Option<i32>,

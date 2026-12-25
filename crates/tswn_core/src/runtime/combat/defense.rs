@@ -758,7 +758,7 @@ impl CombatRuntime {
                             crate::runtime::lang::keys::SKL_AOKIJI_DEFEND,
                             target.0 as usize,
                             target.0 as usize,
-                            damage as u32,
+                            damage,
                         )
                         .without_replay_target(),
                     );
@@ -783,7 +783,7 @@ impl CombatRuntime {
                             crate::runtime::lang::keys::SKL_IKARUGA_DEFEND,
                             target.0 as usize,
                             target.0 as usize,
-                            damage as u32,
+                            damage,
                         )
                         .without_replay_target()
                     });

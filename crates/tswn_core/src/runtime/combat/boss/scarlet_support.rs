@@ -123,7 +123,7 @@ impl CombatRuntime {
                 let heal = heal.min(e.template.max_hp - e.runtime.hp).max(0);
                 e.runtime.hp += heal;
                 self.ros_message(actor, target, "[0]发动[「妖精的祈愿」]", updates);
-                let mut u = RunUpdate::new("[1]回复体力[2]点", actor.0 as usize, target.0 as usize, heal as u32);
+                let mut u = RunUpdate::new("[1]回复体力[2]点", actor.0 as usize, target.0 as usize, heal);
                 u.param = Some(heal as u32);
                 updates.add(u);
                 self.ros_cleanse(target);

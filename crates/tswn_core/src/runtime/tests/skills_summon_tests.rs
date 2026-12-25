@@ -263,7 +263,7 @@ fn summon_explode_effect_emits_legacy_replay_and_kills_summon() {
     assert_eq!(frame.updates.updates[1].message, expected_damage_update.message);
     assert_eq!(frame.updates.updates[1].caster, 2);
     assert_eq!(frame.updates.updates[1].target, 1);
-    assert_eq!(frame.updates.updates[1].score, expected_amount as u32);
+    assert_eq!(frame.updates.updates[1].score, expected_amount);
     assert_eq!(frame.updates.updates[1].delay0, expected_damage_update.delay0);
 }
 

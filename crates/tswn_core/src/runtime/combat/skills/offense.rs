@@ -809,7 +809,7 @@ mod tests {
     }
 
     /// 测试辅助：抽取帧中非空消息的 `(message, score)` 列表。
-    fn visible_events(frame: &RuntimeFrame) -> Vec<(&str, u32)> {
+    fn visible_events(frame: &RuntimeFrame) -> Vec<(&str, i32)> {
         frame
             .updates
             .updates

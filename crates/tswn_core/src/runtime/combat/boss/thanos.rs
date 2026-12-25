@@ -98,7 +98,7 @@ pub fn snap_target_count(alive: usize) -> usize { alive / 2 }
 
 /// 灰烬帧的战斗分：JS 里 onDie 的第五参是 [_0x3018a2('ysFN'), hp + 0x32]，其中第二项进入
 /// 消息的 score 字段（不是 delay0），因此等于死者原体力 + 50。
-pub fn dust_score(hp_before: i32) -> u32 { (hp_before + DEFAULT_DIE_SCORE).max(0) as u32 }
+pub fn dust_score(hp_before: i32) -> i32 { (hp_before + DEFAULT_DIE_SCORE).max(0) }
 
 /// k4（Boss 主动技能扫描）条目；灭霸为空。
 ///
@@ -397,7 +397,7 @@ mod tests {
             "击杀回调",
             entry.owner.0 as usize,
             target.0 as usize,
-            u32::from(roll),
+            i32::from(roll),
         ));
     }
 

@@ -365,7 +365,7 @@ fn plain_revive_restores_world_emits_legacy_updates_and_halves_level() {
             .collect::<Vec<_>>(),
         vec![
             ("[0]使用[苏生术]", 1, None),
-            ("[1][复活]了", (expected_heal + 60) as u32, None),
+            ("[1][复活]了", expected_heal + 60, None),
             ("[1]回复体力[2]点", 0, Some(expected_heal as u32)),
         ]
     );

@@ -1437,7 +1437,7 @@ fn boss_ice_skill_kind_reaches_aokiji_absorb() {
         messages_of(&updates),
         ["[0]使用[冰冻术]", get_lang(keys::SKL_AOKIJI_DEFEND), "[1]回复体力[2]点"]
     );
-    assert_eq!(updates.updates[1].score, expected_damage);
+    assert_eq!(updates.updates[1].score, expected_damage as i32);
     assert_eq!(updates.updates[2].param, Some(expected_damage));
     assert_eq!(runtime.entities.get(EntityIdx(0)).unwrap().runtime.hp, 1000);
 }

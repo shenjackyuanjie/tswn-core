@@ -113,7 +113,7 @@ impl CombatRuntime {
             "[1][复活]了",
             actor.0 as usize,
             target.0 as usize,
-            (heal + 60) as u32,
+            heal + 60,
         ));
         let mut recover_update =
             crate::runtime::update::RunUpdate::new("[1]回复体力[2]点", actor.0 as usize, target.0 as usize, 0);

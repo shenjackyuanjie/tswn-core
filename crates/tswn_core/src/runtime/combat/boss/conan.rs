@@ -160,7 +160,7 @@ impl CombatRuntime {
         };
         // 处决本身结算体力；后续击倒只播放退场效果，死亡钩子仍按原顺序执行。
         updates.add_with(|| {
-            let kill_score = (old_hp + 80).max(0) as u32;
+            let kill_score = (old_hp + 80).max(0);
             RunUpdate::new_lang(kill_key, actor.0 as usize, target.0 as usize, kill_score).with_execution_damage(old_hp)
         });
         let target_team = self

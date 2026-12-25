@@ -184,7 +184,7 @@ fn summon_explode_fire_stack_respects_boss_fire_immune() {
     assert_eq!(frame.updates.updates.len(), 2);
     assert_eq!(frame.updates.updates[0].message, "[0]使用[自爆]");
     assert_eq!(frame.updates.updates[1].message, "[1]受到[2]点伤害");
-    assert_eq!(frame.updates.updates[1].score, expected_amount as u32);
+    assert_eq!(frame.updates.updates[1].score, expected_amount);
 }
 
 #[test]
@@ -239,12 +239,12 @@ fn summon_explode_skips_kill_hook_after_summon_self_death() {
     assert_eq!(frame.updates.updates[3].message, "[1]被击倒了");
     assert_eq!(frame.updates.updates[4].message, "skill mark");
     assert_eq!(frame.updates.updates[4].caster, 1);
-    assert_eq!(frame.updates.updates[4].score, die_skill.0);
+    assert_eq!(frame.updates.updates[4].score, die_skill.0 as i32);
     assert_eq!(frame.updates.updates[5].message, "skill mark");
     assert_eq!(frame.updates.updates[5].caster, 2);
     assert_eq!(frame.updates.updates[5].target, 2);
-    assert_eq!(frame.updates.updates[5].score, die_skill.0);
-    assert!(!frame.updates.updates.iter().any(|update| update.score == kill_skill.0));
+    assert_eq!(frame.updates.updates[5].score, die_skill.0 as i32);
+    assert!(!frame.updates.updates.iter().any(|update| update.score == kill_skill.0 as i32));
 }
 
 #[test]
@@ -460,7 +460,7 @@ fn summon_explode_runs_pre_defend_before_dodge_and_damage() {
     assert_eq!(frame.updates.updates[1].message, "pre defend skill");
     assert_eq!(frame.updates.updates[1].caster, 1);
     assert_eq!(frame.updates.updates[2].message, "[1]受到[2]点伤害");
-    assert_eq!(frame.updates.updates[2].score, expected_amount as u32);
+    assert_eq!(frame.updates.updates[2].score, expected_amount);
 }
 
 #[test]

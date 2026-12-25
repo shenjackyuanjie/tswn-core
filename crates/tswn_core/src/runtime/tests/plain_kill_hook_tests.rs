@@ -277,9 +277,9 @@ fn flush_effects_dispatches_die_and_kill_skill_hooks_while_enemy_remains() {
     assert_eq!(frame.updates.updates.len(), 3);
     assert_eq!(frame.updates.updates[0].message, "[0]攻击[1]");
     assert_eq!(frame.updates.updates[1].message, "skill mark");
-    assert_eq!(frame.updates.updates[1].score, die_skill.0);
+    assert_eq!(frame.updates.updates[1].score, die_skill.0 as i32);
     assert_eq!(frame.updates.updates[2].message, "skill mark");
-    assert_eq!(frame.updates.updates[2].score, kill_skill.0);
+    assert_eq!(frame.updates.updates[2].score, kill_skill.0 as i32);
 }
 
 #[test]

@@ -184,7 +184,7 @@ impl CombatRuntime {
                     let e = self.entities.get_mut(id).unwrap();
                     e.runtime.move_state.speed_points = e.runtime.move_state.speed_points.saturating_add(sp);
                     u.add(RunUpdate::new("[0]与[1]交换了当前生命值", id.0 as usize, t.0 as usize, 1));
-                    u.add(RunUpdate::new("[0]获得行动条[2]点", id.0 as usize, id.0 as usize, sp as u32));
+                    u.add(RunUpdate::new("[0]获得行动条[2]点", id.0 as usize, id.0 as usize, sp));
                 }
             }
             1 => {

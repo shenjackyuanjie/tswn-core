@@ -154,7 +154,7 @@ fn render_name(id: PlrId, names: &HashMap<PlrId, String>) -> Cow<'_, str> {
 /// 百分比伤害消息使用实际 `score`，不把 `param` 中的百分比当伤害值；
 /// 非百分比消息优先使用 `param`，并将绝对变化量限制在 `i32::MAX` 内。
 pub fn hp_delta_for_tone(tone: ReplayTone, update: &RunUpdate) -> Option<i32> {
-    let value = hp_delta_value(update).min(i32::MAX as u32) as i32;
+    let value = hp_delta_value(update);
     match tone {
         ReplayTone::Damage => Some(-value),
         ReplayTone::Recover => Some(value),
@@ -163,12 +163,14 @@ pub fn hp_delta_for_tone(tone: ReplayTone, update: &RunUpdate) -> Option<i32> {
 }
 
 /// 取更新中的 HP 变化量：百分比伤害取 score，其余取 param 或 score。
-fn hp_delta_value(update: &RunUpdate) -> u32 {
-    if is_percent_hp_damage_update(update) {
-        update.score
-    } else {
-        update.param.unwrap_or(update.score)
+fn hp_delta_value(update: &RunUpdate) -> i32 {
+    if !is_percent_hp_damage_update(update)
+        && let Some(param) = update.param
+    {
+        return param.min(i32::MAX as u32) as i32;
     }
+    // 超上限吸血的负分仅用于播报，不是伤害。
+    update.score.max(0)
 }
 
 /// 是否百分比体力减少消息。

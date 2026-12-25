@@ -131,7 +131,7 @@ fn custom_consumes_rng(context: &mut EffectContext<'_>, effect: &CustomEffect) {
         format!("rng:{value}:{next_byte}"),
         effect.caster.0 as usize,
         effect.target.unwrap().0 as usize,
-        value as u32,
+        value as i32,
     ));
 }
 
@@ -141,7 +141,7 @@ fn skill_marks_update(context: &mut SkillContext<'_>, entry: &SkillHookPlanEntry
         "skill mark",
         entry.owner.0 as usize,
         entry.owner.0 as usize,
-        entry.skill_id.0,
+        entry.skill_id.0 as i32,
     ));
 }
 
@@ -152,7 +152,7 @@ fn skill_marks_selected_target(context: &mut SkillContext<'_>, entry: &SkillHook
         "selected target",
         entry.owner.0 as usize,
         target.0 as usize,
-        target.0,
+        target.0 as i32,
     ));
 }
 
@@ -168,7 +168,7 @@ fn state_marks_charge_boost(context: &mut StateContext<'_>, entry: &StateHookPla
         message,
         entry.owner.0 as usize,
         entry.owner.0 as usize,
-        entry.legacy_order_key,
+        entry.legacy_order_key as i32,
     ));
 }
 
@@ -183,7 +183,7 @@ fn skill_clears_positive_runtime(context: &mut SkillContext<'_>, _: &SkillHookPl
             message,
             owner.0 as usize,
             owner.0 as usize,
-            priority as u32,
+            priority as i32,
         ));
     }
 }
@@ -197,7 +197,7 @@ fn skill_clears_positive_states(context: &mut SkillContext<'_>, _: &SkillHookPla
             message,
             owner.0 as usize,
             owner.0 as usize,
-            priority as u32,
+            priority as i32,
         ));
     }
 }
@@ -211,7 +211,7 @@ fn skill_clears_positive(context: &mut SkillContext<'_>, _: &SkillHookPlanEntry)
             message,
             owner.0 as usize,
             owner.0 as usize,
-            priority as u32,
+            priority as i32,
         ));
     }
 }
@@ -235,7 +235,7 @@ fn skill_halves_defend_atp(context: &mut SkillContext<'_>, entry: &SkillHookPlan
         "pre defend skill",
         entry.owner.0 as usize,
         entry.owner.0 as usize,
-        atp as u32,
+        atp as i32,
     ));
     context.set_defend_atp(atp / 2.0);
 }
@@ -247,7 +247,7 @@ fn skill_zeroes_defend_atp(context: &mut SkillContext<'_>, entry: &SkillHookPlan
         "pre defend zero",
         entry.owner.0 as usize,
         entry.owner.0 as usize,
-        entry.skill_id.0,
+        entry.skill_id.0 as i32,
     ));
     context.set_defend_atp(0.0);
 }
@@ -271,7 +271,7 @@ fn skill_halves_defend_damage(context: &mut SkillContext<'_>, entry: &SkillHookP
         "post defend skill",
         entry.owner.0 as usize,
         entry.owner.0 as usize,
-        damage as u32,
+        damage,
     ));
     context.set_defend_damage(damage / 2);
 }
@@ -309,7 +309,7 @@ fn skill_consumes_rng(context: &mut SkillContext<'_>, entry: &SkillHookPlanEntry
         format!("skill-rng:{value}:{next_byte}"),
         entry.owner.0 as usize,
         entry.owner.0 as usize,
-        value as u32,
+        value as i32,
     ));
 }
 
@@ -420,7 +420,7 @@ fn state_marks_update(context: &mut StateContext<'_>, entry: &StateHookPlanEntry
         "state mark",
         entry.owner.0 as usize,
         entry.owner.0 as usize,
-        entry.legacy_order_key,
+        entry.legacy_order_key as i32,
     ));
 }
 
@@ -441,7 +441,7 @@ fn state_consumes_rng(context: &mut StateContext<'_>, entry: &StateHookPlanEntry
         format!("state-rng:{value}:{next_byte}"),
         entry.owner.0 as usize,
         entry.owner.0 as usize,
-        value as u32,
+        value as i32,
     ));
 }
 
@@ -452,7 +452,7 @@ fn state_adds_defend_damage(context: &mut StateContext<'_>, entry: &StateHookPla
         "post defend state",
         entry.owner.0 as usize,
         entry.owner.0 as usize,
-        entry.legacy_order_key,
+        entry.legacy_order_key as i32,
     ));
     context.set_defend_damage(damage + 3);
 }
@@ -489,7 +489,7 @@ fn render_hp_marker_bar_show(frame: &RuntimeFrame) -> Option<RenderedShow> {
         format!(
             "hp-bar:actor={}:value={}:text={}",
             hp_report.caster,
-            hp_report.param.unwrap_or(hp_report.score),
+            hp_report.param.map(i64::from).unwrap_or_else(|| i64::from(hp_report.score)),
             hp_report.msg()
         ),
     ))

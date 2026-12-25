@@ -153,7 +153,7 @@ pub enum QueuedEffect {
         caster: EntityIdx,
         target: EntityIdx,
         message: String,
-        score: u32,
+        score: i32,
     },
     Custom(CustomEffect),
 }
@@ -366,14 +366,14 @@ pub struct CoreReplayEvent {
     pub target: usize,
     pub targets: Vec<usize>,
     pub param: Option<u32>,
-    pub score: u32,
+    pub score: i32,
 }
 
 /// 核心展示事件的投影字段，供渲染器直接引用。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreShowEvent {
     pub text: String,
-    pub score: u32,
+    pub score: i32,
 }
 
 /// 按 ReplayRendererId 索引的 replay 渲染器表。

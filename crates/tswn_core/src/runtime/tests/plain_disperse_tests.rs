@@ -230,7 +230,7 @@ fn flush_effects_disperse_attack_doubles_atp_against_minion_targets() {
     assert_eq!(runtime.entities.get(EntityIdx(1)).unwrap().runtime.hp, 10_000 - expected_amount);
     assert_eq!(frame.updates.updates.len(), 2);
     assert_eq!(frame.updates.updates[1].message, "[1]受到[2]点伤害");
-    assert_eq!(frame.updates.updates[1].score, expected_amount as u32);
+    assert_eq!(frame.updates.updates[1].score, expected_amount);
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn plain_disperse_damage_then_clears_positive_state_and_magic_point() {
     assert_eq!(frame.updates.updates[0].message, "[0]使用[净化]");
     assert_eq!(frame.updates.updates[0].score, 20);
     assert_eq!(frame.updates.updates[1].message, "[1]受到[2]点伤害");
-    assert_eq!(frame.updates.updates[1].score, expected_amount as u32);
+    assert_eq!(frame.updates.updates[1].score, expected_amount);
     assert_eq!(
         frame.updates.updates[2].update_type,
         crate::runtime::update::UpdateType::NextLine

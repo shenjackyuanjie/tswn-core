@@ -224,7 +224,7 @@ pub struct RuntimeNormalizedRunView {
     pub rounds: Vec<RuntimeNormalizedOutcomeView>,
     pub winner_team: Option<usize>,
     pub guard_exhausted: bool,
-    pub total_score: u64,
+    pub total_score: i64,
 }
 
 /// 单回合的规范化结局：胜者、回合、总分与 RNG 状态。
@@ -232,7 +232,7 @@ pub struct RuntimeNormalizedRunView {
 pub struct RuntimeNormalizedOutcomeView {
     pub winner_team: Option<usize>,
     pub round: u64,
-    pub total_score: u64,
+    pub total_score: i64,
     pub rng_i: u32,
     pub rng_j: u32,
     pub entity_ids: Vec<usize>,
@@ -268,7 +268,7 @@ pub struct RuntimeUpdateFrameView {
     pub targets: Vec<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub param: Option<u32>,
-    pub score: u32,
+    pub score: i32,
     pub delay0: i32,
     pub delay1: i32,
     pub update_type: UpdateTypeView,
@@ -295,7 +295,7 @@ pub enum MessageTone {
 /// 单条更新的展示视图：分数、延迟、目标与消息片段。
 #[derive(Debug, Clone, Serialize, Tsify)]
 pub struct UpdateView {
-    pub score: u32,
+    pub score: i32,
     pub delay0: i32,
     pub delay1: i32,
     pub caster_id: usize,

@@ -2350,7 +2350,12 @@ mod damage_phase_cache_tests {
 
     /// 测试钩子：上报一条 `post damage` 消息，分数取技能 ID。
     fn mark(context: &mut SkillContext<'_>, entry: &SkillHookPlanEntry) {
-        context.add_update(crate::runtime::update::RunUpdate::new("post damage", 0, 0, entry.skill_id.0));
+        context.add_update(crate::runtime::update::RunUpdate::new(
+            "post damage",
+            0,
+            0,
+            entry.skill_id.0 as i32,
+        ));
     }
 
     #[test]
@@ -2379,7 +2384,7 @@ mod damage_phase_cache_tests {
         runtime.drain_action_damage_phase_into(EntityIdx(0), ProcMask::POST_DAMAGE, &mut updates);
         assert_eq!(updates.updates.len(), 1);
         assert_eq!(updates.updates[0].message, "post damage");
-        assert_eq!(updates.updates[0].score, post.0);
+        assert_eq!(updates.updates[0].score, post.0 as i32);
     }
 
     #[test]

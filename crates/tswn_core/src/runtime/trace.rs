@@ -45,7 +45,7 @@ pub struct TraceAction {
 pub struct TraceFrame {
     pub round: u64,
     pub updates: Vec<NormalizedUpdateFrame>,
-    pub total_score: u64,
+    pub total_score: i64,
     pub winner_team: Option<usize>,
     pub rng_after: Option<RngCheckpoint>,
 }
@@ -75,7 +75,7 @@ impl RuntimeTrace {
             winner_team,
         };
         let updates = NormalizedUpdateFrame::from_outcome(&outcome);
-        let total_score = updates.iter().map(|update| u64::from(update.score)).sum();
+        let total_score = updates.iter().map(|update| i64::from(update.score)).sum();
         self.frames.push(TraceFrame {
             round,
             updates,

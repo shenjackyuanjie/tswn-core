@@ -53,10 +53,10 @@ fn normalize_diff_trace_line(line: String) -> String {
 }
 
 /// 推进最多 max_rounds 个回合并收集 diff 行，返回 (行, 回合数, 总分数)；normalize 控制是否规整行文本。
-pub fn collect_runtime_diff_lines(runner: &mut RuntimeRunner, max_rounds: usize, normalize: bool) -> (Vec<String>, usize, u64) {
+pub fn collect_runtime_diff_lines(runner: &mut RuntimeRunner, max_rounds: usize, normalize: bool) -> (Vec<String>, usize, i64) {
     let mut lines = Vec::new();
     let mut guard = 0usize;
-    let mut total_score = 0u64;
+    let mut total_score = 0i64;
     while guard < max_rounds {
         let outcome = runner.run_round();
         if let Some(frame) = outcome.frame {
@@ -69,7 +69,7 @@ pub fn collect_runtime_diff_lines(runner: &mut RuntimeRunner, max_rounds: usize,
                     }
                     continue;
                 }
-                total_score += u64::from(update.score);
+                total_score += i64::from(update.score);
                 let mut message = fmt_runtime_update_diff(runner, &update);
                 if normalize {
                     message = normalize_diff_trace_line(message);

@@ -140,7 +140,7 @@ pub struct StressCaseGolden {
     /// JS oracle 的可见帧数，不含空推进和单独的终局胜利播报。
     #[serde(default)]
     pub visible_rounds: Option<u64>,
-    pub total_score: u64,
+    pub total_score: i64,
     pub final_rc4: Rc4Golden,
     pub round_digests: Vec<String>,
 }
@@ -231,7 +231,7 @@ fn capture_case<E: EngineAdapter>(mut runner: E::Runner, spec: StressCaseSpec) -
     let input = spec.effective_input();
     let mut round_digests = Vec::new();
     let mut visible_rounds = 0;
-    let mut total_score = 0u64;
+    let mut total_score = 0i64;
 
     while !E::have_winner(&runner) && round_digests.len() < MAX_GOLDEN_ROUNDS {
         let events = E::main_round(&mut runner);
@@ -241,8 +241,8 @@ fn capture_case<E: EngineAdapter>(mut runner: E::Runner, spec: StressCaseSpec) -
         total_score += events
             .iter()
             .filter(|event| !matches!(event.kind, SnapshotKind::NextLine))
-            .map(|event| event.score as u64)
-            .sum::<u64>();
+            .map(|event| i64::from(event.score))
+            .sum::<i64>();
         round_digests.push(canonical_round_digest(
             round_digests.len(),
             &events,

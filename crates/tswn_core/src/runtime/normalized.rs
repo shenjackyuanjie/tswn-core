@@ -70,7 +70,7 @@ pub struct NormalizedUpdateFrame {
     pub target: usize,
     pub targets: Vec<usize>,
     pub param: Option<u32>,
-    pub score: u32,
+    pub score: i32,
     pub delay0: i32,
     pub delay1: i32,
     pub update_type: UpdateType,
@@ -107,7 +107,7 @@ impl NormalizedUpdateFrame {
 pub struct NormalizedOutcome {
     pub winner_team: Option<usize>,
     pub round: u64,
-    pub total_score: u64,
+    pub total_score: i64,
     pub rng: NormalizedRngCheckpoint,
     pub entity_ids: Vec<usize>,
     pub teams: Vec<usize>,
@@ -137,7 +137,7 @@ impl NormalizedOutcome {
             winner_team: outcome.winner_team,
             round: runtime.round,
             total_score: outcome.frame.as_ref().map_or(0, |frame| {
-                frame.updates.updates.iter().map(|update| u64::from(update.score)).sum()
+                frame.updates.updates.iter().map(|update| i64::from(update.score)).sum()
             }),
             rng: NormalizedRngCheckpoint::from_runtime(runtime),
             entity_ids: runtime.entities.iter().map(|(_, entity)| entity.template.id).collect(),
