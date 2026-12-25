@@ -476,6 +476,13 @@ fn plain_absorb_static_dispatch_heals_after_damage_and_preserves_zero_heal_frame
     assert_eq!(runtime.entities.get(EntityIdx(0)).unwrap().runtime.hp, 100);
     assert_eq!(updates.updates.last().unwrap().score, 0);
 
+    // 护身符等机制可能导致 hp > max_hp；对齐 md5.js SklAbsorb.onDamage，把 hp 扣回 max_hp，
+    // 并将有符号负数（-1）直接写入 score。
+    runtime.entities.get_mut(EntityIdx(0)).unwrap().runtime.hp = 101;
+    runtime.apply_absorb_on_damage(EntityIdx(0), 5, &mut updates);
+    assert_eq!(runtime.entities.get(EntityIdx(0)).unwrap().runtime.hp, 100);
+    assert_eq!(updates.updates.last().unwrap().score, -1);
+
     runtime.entities.get_mut(EntityIdx(0)).unwrap().runtime.hp = 0;
     let update_count = updates.updates.len();
     runtime.apply_absorb_on_damage(EntityIdx(0), 5, &mut updates);

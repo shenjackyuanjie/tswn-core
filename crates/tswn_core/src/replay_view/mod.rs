@@ -156,7 +156,7 @@ fn render_name(id: PlrId, names: &HashMap<PlrId, String>) -> Cow<'_, str> {
 pub fn hp_delta_for_tone(tone: ReplayTone, update: &RunUpdate) -> Option<i32> {
     let value = hp_delta_value(update);
     match tone {
-        ReplayTone::Damage => Some(-value),
+        ReplayTone::Damage => Some(-value.max(0)),
         ReplayTone::Recover => Some(value),
         _ => None,
     }
@@ -169,8 +169,8 @@ fn hp_delta_value(update: &RunUpdate) -> i32 {
     {
         return param.min(i32::MAX as u32) as i32;
     }
-    // 超上限吸血的负分仅用于播报，不是伤害。
-    update.score.max(0)
+    // 对齐 md5.js：超上限吸血的负分也会真实把 HP 扣回 max_hp。
+    update.score
 }
 
 /// 是否百分比体力减少消息。

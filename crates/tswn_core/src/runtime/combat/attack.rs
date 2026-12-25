@@ -897,11 +897,10 @@ impl CombatRuntime {
         if owner.runtime.hp <= 0 {
             return;
         }
-        // 分身后护符可能使 HP 超过上限。原版保留负回复播报和事件分，但不会倒扣 HP。
+        // 分身后护符可能使 HP 超过上限；对齐 md5.js SklAbsorb.onDamage (`a.fx = r + s`)：
+        // 负回复也会强制将 HP 扣回 max_hp，并保留有符号播报与事件分。
         let healed = (damage / 2 + damage % 2).min(owner.template.max_hp - owner.runtime.hp);
-        if healed > 0 {
-            owner.runtime.hp = (owner.runtime.hp + healed).min(owner.template.max_hp);
-        }
+        owner.runtime.hp = (owner.runtime.hp + healed).min(owner.template.max_hp);
         updates.add(crate::runtime::update::RunUpdate::new(
             "[1]回复体力[2]点",
             caster.0 as usize,
