@@ -65,12 +65,12 @@ cargo run -p tswn_core --bin tswn-cli -- runtime normalized-run -f input.txt --m
 0.5 迁移中 C 侧保留 opaque runner、prepared、updates、snapshot、score 与 win-rate 符号，删除 `tswn_default_custom_runtime_parity_json`，既有函数签名和结构体布局保持不变，ABI 查询值升为 4。当前还提供 `tswn_battle_session_*` 与 `tswn_battle_replay_json`；战斗选项 V1 prefix 和句柄生命周期见 [公共 API](../reference/public-api.md)。ABI 检查示例：
 
 ```c
-if (tswn_capi_abi_version() != 4) {
+if (tswn_capi_abi_version() != TSWN_CAPI_ABI_VERSION) {
     /* 拒绝加载不匹配的动态库 */
 }
 ```
 
-从 `tswn_capi 0.5.x` 升级的调用方必须重新编译并重新链接；当前 ABI 仍为 4，后续升级同样以 ABI 版本为准。
+当前 ABI 为 5，`tswn_update_snapshot_t.score` 已改为有符号 `int32_t`。从旧版本升级的调用方必须更新声明、重新编译并重新链接。
 
 ## WASM 与 replay
 

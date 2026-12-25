@@ -53,7 +53,7 @@ flowchart TD
 | 停止策略集中于 driver | 展示、机制采样和跨语言会话使用相同的真实回合预算与优先级 | [会话与结果](../reference/public-api.md#会话与结果)、[driver.rs](../../crates/tswn_core/src/cli_api/battle/driver.rs) |
 | 运行错误独立查询，并保留首个错误 | 正常终局结果与运行失败分别表达；重复推进能得到一致错误 | [错误与其他高层 API](../reference/public-api.md#错误与其他高层-api)、[session/mod.rs](../../crates/tswn_core/src/cli_api/battle/session/mod.rs) |
 | 身份区分直接 owner 和根 source | 多层召唤物可以同时表达直接所属与根来源 | [规范 DTO](../reference/public-api.md#规范-dto)、[兼容映射](../../crates/tswn_wasm/src/fight.rs) |
-| C options 读取固定 V1 prefix，并按大小识别后续字段 | 不同代 caller 与 library 可识别双方提供的选项范围；旧初始化器保持原写入尺寸 | [C ABI 4](../reference/public-api.md#c-abi-4)、[battle_api.rs](../../crates/tswn_capi/src/battle_api.rs) |
+| C options 读取固定 V1 prefix，并按大小识别后续字段 | 不同代 caller 与 library 可识别双方提供的选项范围；旧初始化器保持原写入尺寸 | [C ABI 5](../reference/public-api.md#c-abi-5)、[battle_api.rs](../../crates/tswn_capi/src/battle_api.rs) |
 | Rust DTO 是跨语言数据定义的共同来源 | Python dict、JS object、C JSON 与 CLI payload 可以逐字段对照 | [dto.rs](../../crates/tswn_core/src/cli_api/battle/dto.rs)、[真实跨绑定验证](../../scripts/verify_battle_cross_binding.py) |
 | 规范历史与显示模型分离 | 昵称、播放计划和检查点可以重建；源数据仍适合回放和对账 | [显示层](../../crates/tswn_wasm/examples/show-display.js)、[播放模块](../../crates/tswn_wasm/examples/show-playback.js) |
 | source 采用异步接口 | 现有同步 WASM 可以包装为 source，未来宿主调度也能复用 controller | [source 实现](../../crates/tswn_wasm/examples/show-wasm.js)、[controller](../../crates/tswn_wasm/examples/show-stream.js) |

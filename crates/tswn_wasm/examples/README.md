@@ -51,6 +51,7 @@
 - normal 播放模式下，对战结束后等待 `1500ms` 再显示底部结算表；fast / turbo / 单步跳转保持即时显示。左侧玩家 HP 条变化使用较慢动画，方便观察血量变化。
 - 页面与角色详情面板跟随明暗主题切换。深色模式的名字（侧栏 `.name`、正文 `.actor-name`）保持原有蓝灰底色但不描边，只靠底色与页面区分，死亡名字和状态标签保持可读；像素图标保留原图配色，通过浅色衬底区分原图的深色描边。
 - `show-wasm.js` 通过 `createBattleStreamSource()` 创建 `BattleSession`；页面先展示初始状态，再由 `BattleStreamController` 按需获取 core 提供的 `rows/clips/parts`。
+- 底部结算表仅累加 `update.score > 0` 的正分事件；召唤物/分身得分与击杀按 `root_owner_id`（缺失时沿 `owner_id` 迭代追溯）归属根玩家，击杀按精确 `[1]被击倒了` 事件计数（含护身符同帧复活），「致命一击」保留原始击倒单位与全局编号。
 
 #### 对局设置与 Boss 挑战
 

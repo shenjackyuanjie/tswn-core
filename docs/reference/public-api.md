@@ -167,15 +167,17 @@ try {
 }
 ```
 
-WASM 对象 handle 必须显式 `free()`。网页 source 在复制 terminal result、abort、重开或错误时释放，不依赖 GC。旧 `FightSession.run_to_end(limit)` 的 limit 只限制本次收集的帧数；未终止时可以继续调用，终止判断使用 `is_done()`。
+WASM 对象 handle 必须显式 `free()`。网页 source 在复制 terminal result、abort、重开或错误时释放，不依赖 GC。旧 `FightSession.run_to_end(limit)` 的 limit 只限制本次收集的帧数；未终止时可以继续调用，终止判断使用 `is_done()`。`score` 为有符号 `i32`（超上限吸血等场景可为负，如 `-1`），`total_score` 为有符号 `i64`；网页结算表仅累加正分事件。
 
 受控与脚本入口还提供 `battle_replay_with_actions(raw, actions, options)`（旧名 `battle_replay_forced`，签名相同）与 `forced_hits()` / `forced_taken()` 诊断计数。`actions` 是与 core 相同的 `[actor, skill, packed]` 扁平三元组数组。
 
-## C ABI 4
+## C ABI 5
+
+请先检查 `tswn_capi_abi_version() == TSWN_CAPI_ABI_VERSION`。ABI 5 将 `tswn_update_snapshot_t.score` 从 `uint32_t` 改为 `int32_t`，字段宽度不变但负值解释不同；旧调用方需要更新声明、重编译并重新链接。`param` 仍为 `uint32_t`。事件 JSON 的 `score` 同样可为负，归一化回合及整场的 `total_score` 为有符号 64 位原始事件分之和。
 
 使用 `tswn_battle_options_default(&options)` 初始化版本化 `tswn_battle_options_t` 后修改参数；传 NULL 使用默认值。`struct_size` 小于 V1 最小结构尺寸会拒绝，`include_icons` 只接受 0 / 1。
 
-V1 prefix 的字段顺序、类型和尺寸永久冻结，旧 caller 的已知 prefix 在新 library 中继续有效；新 library 对未提供的新尾字段使用 `BattleOptions::default()` 的默认值，旧 library 忽略未知尾部。未来每个版本都须永久保留其 prefix size 常量；新增字段的 offset 必须至少为 V1_SIZE，禁止复用 V1 tail padding，必要时显式增加 padding / reserved 区域。每个扩展字段按 `struct_size >= field_end_offset` 判断存在性并单独读取，不能读取整个未来 public struct。ABI 保持 4。
+V1 prefix 的字段顺序、类型和尺寸永久冻结，旧 caller 的已知 prefix 在新 library 中继续有效；新 library 对未提供的新尾字段使用 `BattleOptions::default()` 的默认值，旧 library 忽略未知尾部。未来每个版本都须永久保留其 prefix size 常量；新增字段的 offset 必须至少为 V1_SIZE，禁止复用 V1 tail padding，必要时显式增加 padding / reserved 区域。每个扩展字段按 `struct_size >= field_end_offset` 判断存在性并单独读取，不能读取整个未来 public struct。
 
 `tswn_battle_session_new()` 创建 opaque handle；`tswn_battle_session_initial_states_json()` / `current_states_json()` 返回快照；`next_frame_json()` / `result_json()` 通过 `has` 标志区分有无数据。没有值时输出 `{NULL, 0}`，终止后的重复读取也如此。状态和原因另有 `status()` / `stop_reason()` enum 查询。`tswn_battle_session_is_failed()` 返回 uint8_t（0/1），NULL 返回 0 且不修改 last_error。失败后 result 的 has=0、stop_reason=TSWN_BATTLE_STOP_NONE。
 
