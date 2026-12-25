@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import test from "node:test";
+import { buildReplayResultSummary } from "../crates/tswn_wasm/examples/show-replay.js";
 
 const require = createRequire(import.meta.url);
 const packagePath = resolve(process.env.TSWN_WASM_NODE_PACKAGE || "target/battle_wasm_node/tswn_wasm.js");
@@ -63,6 +64,24 @@ for (const fixture of fixtures) {
     }
   });
 }
+
+test("五人混战：有符号吸血、二代分身归属、护符同帧击倒与致命一击", () => {
+  const raw = readFileSync(resolve("crates/tswn_test/cases/runtime_stress/absorb-overheal-reraise-5.txt"), "utf8");
+  const replay = wasm.battle_replay(raw, { include_icons: false });
+  // 旧接口仅有直接主人，规范数据另有 root_owner_id；两条路径结算必须一致。
+  for (const input of [{ ...replay, players: replay.initial_states }, { ...wasm.fight(raw), initial_states: [] }]) {
+    const events = input.frames.flatMap(frame => frame.updates);
+    assert.deepEqual(events.filter(u => u.score < 0).map(u => [u.score, u.hp_delta, u.message_rendered]),
+      [[-1, 0, "犯罪心理学回复体力-1点"]]);
+    assert.equal(events.reduce((sum, u) => sum + u.score, 0), 9514);
+    const { winners, losers } = buildReplayResultSummary(input);
+    assert.deepEqual(winners.map(r => r.id), [0]);
+    const rows = [...winners, ...losers].sort((a, b) => a.id - b.id);
+    assert.deepEqual(rows.map(r => r.score), [3793, 1609, 2339, 1530, 244]);
+    assert.deepEqual(rows.map(r => r.kills), [12, 2, 6, 2, 0]);
+    assert.deepEqual(rows.map(r => r.killed_by_id), [9, 5, 5, 2, 5]);
+  }
+});
 
 test("canonical error codes are plain objects", () => {
   for (const [raw, options, code] of [

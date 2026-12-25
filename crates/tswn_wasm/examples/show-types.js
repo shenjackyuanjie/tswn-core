@@ -35,7 +35,8 @@
  *   frozen: boolean,
  *   team_index: number,
  *   input_team_index?: number|null,
- *   owner_id?: number,
+ *   owner_id?: number|null,
+ *   root_owner_id?: number|null,
  *   status_labels?: string[]
  * }} FightState
  *

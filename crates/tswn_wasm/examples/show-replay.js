@@ -174,46 +174,25 @@ function collectKnownStates(replay) {
  *
  * @param {FightReplay} replay
  * @param {Map<number, FightState>} statesById
- * @returns {Map<number, number>}
+ * @returns {Map<number, number|null>}
  */
 function buildRootOwnerMap(replay, statesById) {
     // 玩家自身即根拥有者
     const rootOwnerById = new Map(replay.players.map((player) => [player.id, player.id]));
-    // 非玩家单元通过 owner_id 归属到其主人，无 owner 则视作自身为根
-    for (const state of statesById.values()) {
-        rootOwnerById.set(state.id, state.owner_id ?? state.id);
+    // 旧回放只有直接主人。沿链查到玩家后缓存整条路径，断链和循环均不记入玩家。
+    for (const id of statesById.keys()) {
+        if (rootOwnerById.has(id)) continue;
+        const path = new Set();
+        let current = id;
+        while (current != null && !rootOwnerById.has(current) && !path.has(current)) {
+            path.add(current);
+            const state = statesById.get(current);
+            current = state?.root_owner_id ?? state?.owner_id;
+        }
+        const root = rootOwnerById.get(current) ?? null;
+        for (const unit of path) rootOwnerById.set(unit, root);
     }
     return rootOwnerById;
-}
-
-/**
- * 在某一帧中倒序查找对目标造成最后一击（非治疗）的施法者 id。
- *
- * @param {FrameUpdate} frame
- * @param {number} targetId
- * @returns {number|null}
- */
-function lastRelevantKillerId(frame, targetId) {
-    // 倒序遍历本帧所有 update，找到最后一个对 targetId 造成非治疗伤害的施法者
-    for (let index = frame.updates.length - 1; index >= 0; index -= 1) {
-        const update = frame.updates[index];
-        // 跳过无施法者或治疗效果的事件
-        if (update.caster_id == null) {
-            continue;
-        }
-        if (update.tone === 'recover') {
-            continue;
-        }
-        // 匹配单体目标
-        if (update.target_id === targetId) {
-            return update.caster_id;
-        }
-        // 匹配群体目标列表
-        if (Array.isArray(update.target_ids) && update.target_ids.includes(targetId)) {
-            return update.caster_id;
-        }
-    }
-    return null;
 }
 
 /**
@@ -222,9 +201,10 @@ function lastRelevantKillerId(frame, targetId) {
  * @param {number|null} actorId
  * @param {Map<number, FightPlayer>} replayPlayersById
  * @param {Map<number, FightState>} statesById
+ * @param {Map<number, number|null>} rootOwnerById
  * @returns {{ id: number, display_name: string, icon_png_base64: string|null, icon_class_id: number }|null}
  */
-function actorSummaryMeta(actorId, replayPlayersById, statesById) {
+function actorSummaryMeta(actorId, replayPlayersById, statesById, rootOwnerById) {
     // 无击杀者时返回 null
     if (actorId == null) {
         return null;
@@ -234,26 +214,17 @@ function actorSummaryMeta(actorId, replayPlayersById, statesById) {
     const state = statesById.get(actorId);
     // 使用最终可见状态的全局标签，缺状态时回退玩家元数据。
     const displayName = replayDisplayName(state ?? player, actorId);
-    let iconPngBase64 = player?.icon_png_base64 ?? state?.icon_png_base64 ?? null;
-
-    // 如果自身没有图标，尝试从主人继承
-    if (!iconPngBase64 && state?.owner_id != null) {
-        iconPngBase64 = replayPlayersById.get(state.owner_id)?.icon_png_base64 ?? null;
-    }
+    // 图标可借用根玩家，名字与全局编号始终指向实际击倒者。
+    const root = replayPlayersById.get(rootOwnerById.get(actorId));
 
     return {
         id: actorId,
         display_name: state?.display_name ?? player?.display_name,
         display_label: displayName,
-        icon_png_base64: iconPngBase64,
+        icon_png_base64: player?.icon_png_base64 ?? state?.icon_png_base64 ?? root?.icon_png_base64 ?? null,
         // 存活状态：有状态则用状态的 alive，否则默认存活
         alive: state?.alive ?? true,
-        // icon_class_id 优先级：玩家 > 状态自身 > 主人 > 状态的 owner > 自身 id
-        icon_class_id: player?.icon_class_id
-            ?? state?.icon_class_id
-            ?? replayPlayersById.get(state?.owner_id)?.icon_class_id
-            ?? state?.owner_id
-            ?? actorId,
+        icon_class_id: player?.icon_class_id ?? state?.icon_class_id ?? root?.icon_class_id ?? root?.id ?? actorId,
     };
 }
 
@@ -320,8 +291,8 @@ function actorSummaryHtml(actor, { showHp = false } = {}) {
 
 /**
  * 按原版 renderer 口径统计战斗结算数据：
- * - score：累加每条 update.score，召唤物/分身归属到 root owner
- * - kills：统计真实死亡或消失的单位数，归属到造成最后一击的 root owner
+ * - score：累加正分，召唤物/分身归属到 root owner
+ * - kills：每条击倒事件均计一次（含同帧复活），归属到击倒者的 root owner
  * - killed_by：记录原始最后一击单位，用于“致命一击”列显示
  *
  * @param {FightReplay} replay
@@ -352,63 +323,19 @@ export function buildReplayResultSummary(replay) {
     );
 
     // ---- 帧循环：统计得分与击杀 ----
-    // aliveById 追踪每个单元在当前帧之前的存活状态
-    let aliveById = new Map(replay.initial_states.map((state) => [state.id, state.alive]));
-
     for (const frame of replay.frames) {
-        // 构建本帧状态快照
-        const frameStateMap = new Map(frame.states.map((state) => [state.id, state]));
-
-        // 累加得分：只有正分且有施法者的 update 才计入，归属到根拥有者
         for (const update of frame.updates) {
-            if ((update.score ?? 0) <= 0 || update.caster_id == null) {
-                continue;
-            }
-            const ownerId = rootOwnerById.get(update.caster_id) ?? update.caster_id;
-            const row = rowsById.get(ownerId);
-            if (row) {
+            if (update.caster_id == null) continue;
+            const row = rowsById.get(rootOwnerById.get(update.caster_id));
+            if (row && update.score > 0) {
                 row.score += update.score;
             }
+            // knockout 色调还用于胜者公告、消失等；只有击倒事件本身计数。
+            if (update.message_template !== '[1]被击倒了' || update.target_id == null) continue;
+            if (row) row.kills += 1;
+            const target = rowsById.get(update.target_id);
+            if (target) target.killed_by_id = update.caster_id;
         }
-
-        // 统计击杀：检查从上一帧到本帧由存活→死亡/消失的单元
-        for (const [id, wasAlive] of aliveById) {
-            const isAliveNow = frameStateMap.get(id)?.alive ?? false;
-            if (!wasAlive || isAliveNow) {
-                continue;
-            }
-
-            // 找到谁造成了最后一击
-            const killerId = lastRelevantKillerId(frame, id);
-            if (killerId != null) {
-                // 击杀归属到击杀者的根拥有者
-                const ownerId = rootOwnerById.get(killerId) ?? killerId;
-                const killerRow = rowsById.get(ownerId);
-                if (killerRow) {
-                    killerRow.kills += 1;
-                }
-
-                // 记录被击杀者的致命一击来源
-                const targetRow = rowsById.get(id);
-                if (targetRow) {
-                    targetRow.killed_by_id = killerId;
-                }
-            }
-        }
-
-        // 推进存活状态到本帧之后的状态
-        const nextAliveById = new Map(aliveById);
-        // 本帧不再出现的单元标记为死亡（分身消失等）
-        for (const [id] of aliveById) {
-            if (!frameStateMap.has(id)) {
-                nextAliveById.set(id, false);
-            }
-        }
-        // 按本帧的最新状态更新
-        for (const state of frame.states) {
-            nextAliveById.set(state.id, state.alive);
-        }
-        aliveById = nextAliveById;
     }
 
     // ---- 排序与分组 ----
@@ -416,7 +343,7 @@ export function buildReplayResultSummary(replay) {
     // 为每个结算行补充致命一击的元信息
     const rows = [...rowsById.values()].map((row) => ({
         ...row,
-        killed_by: actorSummaryMeta(row.killed_by_id, replayPlayersById, statesById),
+        killed_by: actorSummaryMeta(row.killed_by_id, replayPlayersById, statesById, rootOwnerById),
     }));
     // 按得分降序排列，得分相同按原始顺序
     const sortRows = (left, right) => (right.score - left.score) || (left.order - right.order);

@@ -99,7 +99,10 @@ test("胜者片段、胜者概况、结算名字和致命一击均保留全局�
   assert.match(rendered(winnerFrame), /#7 A获胜/);
   const replay = { players: [a, b], initial_states: [a, { ...b, hp: 100, alive: true }],
     final_states: [a, b, clone], winner_ids: [0, 7], frames: [{
-      states: [a, b, clone], updates: [{ caster_id: 7, target_id: 2, tone: "damage", score: 10 }],
+      states: [a, b, clone], updates: [
+        { caster_id: 7, target_id: 2, tone: "damage", score: 10 },
+        { caster_id: 7, target_id: 2, tone: "knockout", message_template: "[1]被击倒了", score: 50 },
+      ],
     }] };
   assert.equal(winnerNamesText(replay), "#0 A、#7 A");
   const summary = buildReplayResultSummary(replay);
