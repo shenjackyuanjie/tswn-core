@@ -7,7 +7,7 @@ int main(void) {
     tswn_str_t json = {NULL, 0};
     uint8_t has = 0;
     int result = 1;
-    if (tswn_capi_abi_version() != 4) return 2;
+    if (tswn_capi_abi_version() != TSWN_CAPI_ABI_VERSION) return 2;
     tswn_battle_options_default(&options);
     if (!tswn_example_require(tswn_battle_session_new("left@red\n\nright@blue", &options, &session), "new")) goto cleanup;
     if (!tswn_example_require(tswn_battle_session_initial_states_json(session, &json), "initial")) goto cleanup;

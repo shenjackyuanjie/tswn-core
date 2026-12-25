@@ -51,7 +51,7 @@ uv run scripts/build_capi.py --release --with-example-build
 
 默认输出 `crates/tswn_capi/dist/capi/`，包含 `include/`、`lib/` 和 `examples/`；手动编译和动态库搜索路径说明见 [C 示例](examples/README.md)。
 
-## BattleSession（ABI 4）
+## BattleSession（ABI 5）
 
 发生 Runtime error 后，会话进入 sticky failure（poisoned）状态：`is_failed()` 为 `true`，`is_done()` 为 `false`，`result()` 与 `stop_reason()` 为空，`status()` 仍保持 `running`（不会变为 `truncated`）。`is_done()` 仅在产生正常的终局 `BattleResult` 时为 `true`；后续再调用 `next_frame()` 会返回同样的错误 code 和 message。此时调用方应停止推进并释放 session；`is_failed()` 只是查询方法，不增加 DTO 字段或 `BattleStatus` 枚举值。C 接口 `tswn_battle_session_is_failed()` 返回 `uint8_t`（`0`/`1`），传入 `NULL` 时返回 `0` 且不修改 `last_error`；此时 `result` 的 `has=0`，`stop_reason=TSWN_BATTLE_STOP_NONE`。
 
@@ -76,7 +76,8 @@ V1 prefix 永久兼容，旧调用方搭配新库时仍可正常使用：未提�
 - 版本查询：
   - `tswn_capi_version()`：返回 `tswn_capi` 包装层版本
   - `tswn_core_version()`：返回 `tswn_core` 版本
-- `tswn_capi_abi_version()`：当前返回 ABI `4`；从 ABI 3 升级的调用方需要重新编译并重新链接。
+- `tswn_capi_abi_version()`：当前返回 ABI `5`，请与头文件的 `TSWN_CAPI_ABI_VERSION` 比较。旧调用方应同步更新声明、重新编译并重新链接。
+- `tswn_update_snapshot_t.score` 是 `int32_t`（`ctypes.c_int32`），可为负；`param` 仍是 `uint32_t`（`ctypes.c_uint32`）。归一化运行的回合和整场 `total_score` 按 `int64_t` 读取，包括负分；它不是结算表的正分合计。
 - `tswn_player_snapshot_t` 的蓝量字段统一使用 `magic_point`；不再提供 `mp` 别名。
 
 ## 胜率接口线程参数

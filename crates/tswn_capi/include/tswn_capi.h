@@ -42,6 +42,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define TSWN_CAPI_ABI_VERSION 5u
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -104,7 +106,7 @@ typedef enum tswn_update_type_t {
 
 /* 更新的值拷贝。has_param=0 时忽略 param；target_count 给出 targets_copy 所需容量。 */
 typedef struct tswn_update_snapshot_t {
-    uint32_t score;
+    int32_t score; /* ABI 5：原始事件分可为负，累加请用 int64_t。 */
     uint32_t param;
     int32_t delay0;
     int32_t delay1;
@@ -116,7 +118,7 @@ typedef struct tswn_update_snapshot_t {
 } tswn_update_snapshot_t;
 
 /* 规范会话 API。raw_text_utf8 按空行分队；max_rounds 为正数 Runtime 回合上限，
- * 不是帧数。include_icons 仅接受 0/1；图标会增加快照和回放数据量。通过追加导出保持 ABI 4。 */
+ * 不是帧数。include_icons 仅接受 0/1；图标会增加快照和回放数据量。 */
 typedef struct tswn_battle_session_t tswn_battle_session_t;
 typedef struct tswn_battle_options_t {
     uint32_t struct_size;

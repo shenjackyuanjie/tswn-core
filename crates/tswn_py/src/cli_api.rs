@@ -813,8 +813,8 @@ mod tests {
                 dict.get_item("total_score")
                     .expect("total_score key should exist")
                     .expect("total_score should not be None")
-                    .extract::<u64>()
-                    .expect("total_score should be u64"),
+                    .extract::<i64>()
+                    .expect("total_score should be i64"),
                 77
             );
 
@@ -835,7 +835,7 @@ mod tests {
                     .is_none()
             );
             assert_eq!(round.get_item("round").unwrap().unwrap().extract::<u64>().unwrap(), 1);
-            assert_eq!(round.get_item("total_score").unwrap().unwrap().extract::<u64>().unwrap(), 77);
+            assert_eq!(round.get_item("total_score").unwrap().unwrap().extract::<i64>().unwrap(), 77);
             assert_eq!(round.get_item("rng_i").unwrap().unwrap().extract::<u32>().unwrap(), 74);
             assert_eq!(round.get_item("rng_j").unwrap().unwrap().extract::<u32>().unwrap(), 92);
             assert_eq!(
@@ -906,7 +906,7 @@ mod tests {
             assert_eq!(frame.get_item("target").unwrap().unwrap().extract::<usize>().unwrap(), 0);
             assert!(frame.get_item("targets").unwrap().unwrap().extract::<Vec<usize>>().unwrap().is_empty());
             assert!(frame.get_item("param").unwrap().unwrap().is_none());
-            assert_eq!(frame.get_item("score").unwrap().unwrap().extract::<u32>().unwrap(), 0);
+            assert_eq!(frame.get_item("score").unwrap().unwrap().extract::<i32>().unwrap(), 0);
             assert_eq!(frame.get_item("delay0").unwrap().unwrap().extract::<i32>().unwrap(), 1000);
             assert_eq!(frame.get_item("delay1").unwrap().unwrap().extract::<i32>().unwrap(), 100);
             assert_eq!(
@@ -924,7 +924,7 @@ mod tests {
             assert_eq!(frame.get_item("target").unwrap().unwrap().extract::<usize>().unwrap(), 0);
             assert!(frame.get_item("targets").unwrap().unwrap().extract::<Vec<usize>>().unwrap().is_empty());
             assert!(frame.get_item("param").unwrap().unwrap().is_none());
-            assert_eq!(frame.get_item("score").unwrap().unwrap().extract::<u32>().unwrap(), 77);
+            assert_eq!(frame.get_item("score").unwrap().unwrap().extract::<i32>().unwrap(), 77);
             assert_eq!(frame.get_item("delay0").unwrap().unwrap().extract::<i32>().unwrap(), 1154);
             assert_eq!(frame.get_item("delay1").unwrap().unwrap().extract::<i32>().unwrap(), 100);
             assert_eq!(
@@ -939,7 +939,7 @@ mod tests {
             assert_eq!(frame.get_item("target").unwrap().unwrap().extract::<usize>().unwrap(), 0);
             assert!(frame.get_item("targets").unwrap().unwrap().extract::<Vec<usize>>().unwrap().is_empty());
             assert!(frame.get_item("param").unwrap().unwrap().is_none());
-            assert_eq!(frame.get_item("score").unwrap().unwrap().extract::<u32>().unwrap(), 0);
+            assert_eq!(frame.get_item("score").unwrap().unwrap().extract::<i32>().unwrap(), 0);
             assert_eq!(frame.get_item("delay0").unwrap().unwrap().extract::<i32>().unwrap(), 0);
             assert_eq!(frame.get_item("delay1").unwrap().unwrap().extract::<i32>().unwrap(), 0);
             assert_eq!(

@@ -150,4 +150,4 @@ cd crates/tswn_capi/dist/capi
 
 ## 增量对局示例
 
-`battle_session.c` 使用 ABI 4 的正式 `BattleSession` 接口，按 initial、frame、result 顺序输出 JSON。先调用 `tswn_battle_options_default`，每个返回字符串使用 `tswn_str_free` 释放，最后使用 `tswn_battle_session_free` 释放会话。
+`battle_session.c` 使用 ABI 5 的正式 `BattleSession` 接口，按 initial、frame、result 顺序输出 JSON。先调用 `tswn_battle_options_default`，每个返回字符串使用 `tswn_str_free` 释放，最后使用 `tswn_battle_session_free` 释放会话。

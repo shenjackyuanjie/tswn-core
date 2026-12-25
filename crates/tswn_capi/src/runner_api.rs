@@ -89,6 +89,16 @@ fn update_snapshot(update: &RunUpdate) -> tswn_update_snapshot_t {
     }
 }
 
+#[test]
+fn update_snapshot_preserves_negative_score_and_unsigned_param() {
+    let mut update = RunUpdate::new("[1]回复体力[2]点", 0, 0, -1);
+    update.param = Some(u32::MAX);
+    let snapshot = update_snapshot(&update);
+    assert_eq!(snapshot.score, -1);
+    assert_eq!(snapshot.has_param, 1);
+    assert_eq!(snapshot.param, u32::MAX);
+}
+
 /// 对已准备的 runner 执行胜率统计并转换为 C 结果结构；core 错误映射 `TSWN_ERR_RUNNER`。
 fn run_prepared_win_rate(prepared: &PreparedRunner, n: usize, thread: u32) -> FfiResult<tswn_win_rate_result_t> {
     let summary = tswn_core::runtime::prepared_runtime_win_rate(prepared, n, thread)

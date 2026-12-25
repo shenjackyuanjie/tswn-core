@@ -325,6 +325,26 @@ def verify_battle_replay(tswn_py: Any) -> None:
     assert_equal(any(frame["rows"] for frame in replay["frames"]), True, "battle_replay rows")
 
 
+def verify_signed_event_scores(tswn_py: Any) -> None:
+    # 同一吸血用例覆盖规范回放、低层更新与归一化原始总分；不要按结算页规则过滤负分。
+    raw = (ROOT / "crates/tswn_test/cases/runtime_stress/absorb-overheal-reraise-5.txt").read_text(encoding="utf-8")
+    replay = tswn_py.battle_replay(raw, max_rounds=20_000)
+    updates = [u for frame in replay["frames"] for u in frame["updates"]]
+    assert_equal([(u["score"], u["param"]) for u in updates if u["score"] < 0], [(-1, None)], "signed replay score")
+    run = tswn_py.default_custom_runtime_normalized_run(raw, 20_000)
+    assert_equal(run["total_score"], 9514, "signed run total")
+    assert_equal(sum(r["total_score"] for r in run["rounds"]), 9514, "signed round totals")
+    runner = tswn_py.Runner.new_from_namerena_raw(raw)
+    for _ in range(20_000):
+        for update in runner.main_round().updates:
+            if update.score < 0:
+                assert_equal((update.score, update.to_dict()["score"], update.param), (-1, -1, None), "signed RunUpdate")
+                return
+        if runner.have_winner():
+            break
+    raise AssertionError("missing negative absorb score in Runner")
+
+
 def verify_battle_session(tswn_py: Any) -> None:
     dto_tree = ast.parse((CRATE_DIR / "tswn_py" / "_types_battle.pyi").read_text(encoding="utf-8"))
     dto_keys = {
@@ -440,6 +460,7 @@ def main(argv: list[str]) -> int:
         verify_to_diy_roundtrip,
         verify_icon_and_parsers,
         verify_battle_replay,
+        verify_signed_event_scores,
         verify_battle_session,
     ]
     for check in checks:

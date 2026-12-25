@@ -1,9 +1,11 @@
 #include "common.h"
+#include <inttypes.h>
 
 int main(void) {
     const char* raw = "114514\n\n1919810\nseed:33554431@!";
     tswn_runner_t* runner = NULL;
     tswn_updates_t* updates = NULL;
+    if (tswn_capi_abi_version() != TSWN_CAPI_ABI_VERSION) return 2;
     if (!tswn_example_require(tswn_runner_new_from_raw(raw, &runner), "create runner failed")) {
         return 1;
     }
@@ -21,7 +23,7 @@ int main(void) {
         }
         tswn_str_t raw_msg = tswn_updates_message(updates, i);
         tswn_str_t rendered = tswn_updates_message_rendered(updates, i);
-        printf("[%zu] type=%u score=%u raw=%.*s rendered=%.*s\n",
+        printf("[%zu] type=%u score=%" PRId32 " raw=%.*s rendered=%.*s\n",
                i,
                (unsigned)update.update_type,
                update.score,

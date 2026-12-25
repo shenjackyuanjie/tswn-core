@@ -59,8 +59,8 @@ use std::ptr;
 use tswn_core::runtime::update::RunUpdates;
 use tswn_core::{PreparedRunner, Runner};
 
-/// C ABI 版本号；FFI 结构体布局变化时必须递增，调用方据此拒绝不兼容的库版本。
-const TSWN_CAPI_ABI_VERSION: u32 = 4;
+/// C ABI 版本号；字段类型或布局不兼容时必须递增，调用方据此拒绝不兼容的库版本。
+const TSWN_CAPI_ABI_VERSION: u32 = 5;
 
 thread_local! {
     static LAST_ERROR: RefCell<Option<LastError>> = const { RefCell::new(None) };
@@ -155,7 +155,7 @@ pub enum tswn_update_type_t {
 #[derive(Clone, Copy, Debug, Default)]
 /// 单条更新的值拷贝；`has_param=0` 时忽略 param，目标数组通过 updates 接口另取。
 pub struct tswn_update_snapshot_t {
-    pub score: u32,
+    pub score: i32,
     pub param: u32,
     pub delay0: i32,
     pub delay1: i32,

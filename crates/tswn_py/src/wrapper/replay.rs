@@ -91,7 +91,7 @@ pub struct EventDto {
     pub target_id: Option<PlrId>,
     pub target_ids: Vec<PlrId>,
     pub param: Option<u32>,
-    pub score: Option<u32>,
+    pub score: Option<i32>,
     pub delay0: i32,
     pub delay1: i32,
     pub is_win: bool,
@@ -453,7 +453,7 @@ pub fn event_to_pydict<'py>(py: pyo3::Python<'py>, event: &EventDto) -> PyResult
     set_optional_usize(&dict, "target_id", event.target_id)?;
     dict.set_item("target_ids", &event.target_ids)?;
     set_optional_u32(&dict, "param", event.param)?;
-    set_optional_u32(&dict, "score", event.score)?;
+    dict.set_item("score", event.score)?;
     dict.set_item("delay0", event.delay0)?;
     dict.set_item("delay1", event.delay1)?;
     dict.set_item("is_win", event.is_win)?;

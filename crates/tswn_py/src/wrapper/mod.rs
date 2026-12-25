@@ -282,7 +282,7 @@ impl From<PyRunUpdate> for RunUpdate {
 impl PyRunUpdate {
     /// 更新的分数。
     #[getter]
-    pub fn get_score(&self) -> u32 { self.inner.score }
+    pub fn get_score(&self) -> i32 { self.inner.score }
 
     /// 更新的附加参数（可空）。
     #[getter]

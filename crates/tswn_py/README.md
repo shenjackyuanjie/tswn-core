@@ -165,6 +165,8 @@ timeline = tswn_py.compute_show_timeline(updates, player_count=len(states))
 `message_template`、`message_rendered`、`caster_id`、`target_id`、`target_ids`、
 `param`、`score`、`delay0`、`delay1`、`is_win` 和 `is_next_line`。
 
+`RunUpdate.score` 和回放事件的 `score` 是有符号整数，可为负；可选的 `param` 仍是无符号值或 `None`。`default_custom_runtime_normalized_run()` 的每回合及整场 `total_score` 都累加原始事件分（包括负值），与只累计正分的结算表不同。
+
 `build_replay()` 返回 `initial_states`、`events`、`frames`、`final_states`、`winner_team_index`、
 `winner_team_indices`、`winner_ids` 和 `winner_names`。`events` 保留兼容旧 timeline 消费方式；
 `frames[].rows[].clips[]` 是与 WASM 共用的 replay view 结构，clip 包含 `delay`、`parts`、`color`

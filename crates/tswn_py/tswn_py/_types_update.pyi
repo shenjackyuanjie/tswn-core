@@ -16,7 +16,7 @@ class RunUpdate:
     """单条战斗事件帧。"""
     @property
     def score(self) -> int:
-        """视觉分值。"""
+        """有符号的原始事件分值，可能为负。"""
         ...
     @property
     def param(self) -> int | None:

@@ -562,7 +562,7 @@ mod tests {
 
     #[test]
     fn versioned_options_accept_future_tails_and_reject_short_prefix() {
-        assert_eq!(crate::tswn_capi_abi_version(), 4);
+        assert_eq!(crate::tswn_capi_abi_version(), 5);
         let raw = CString::new("a\n\nb").unwrap();
         let mut handle = ptr::null_mut();
         unsafe {
